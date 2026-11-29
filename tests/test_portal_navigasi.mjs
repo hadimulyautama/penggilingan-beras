@@ -96,3 +96,26 @@ test('kegagalan baca dengan cache tetap menampilkan data lama dan tidak keluar p
  assert.deepEqual(s.views,[{html:'stok lama',url:'/pelanggan/barang-saya',push:true}]);
  assert.equal(s.redirects.length,0);assert.equal(s.statuses.at(-1)[0],'tertunda');
 });
+
+test('pembaruan tanpa perubahan tidak mengganti panel dan memakai entri cache yang sama',async()=>{
+ const window={};vm.runInNewContext(source,{window,document:{getElementById(){return null}},Map});
+ let saved,reads=0,renders=0;
+ const router=window.buatPengarahPortal({waktu:()=>0,kunci:u=>u.split('?')[0],sentuhan:()=>0,
+  ambil:async(u,known)=>{saved=known;reads++;return{html:known.html,etag:known.etag,unchanged:true}},
+  pasang:()=>{renders++;return true},status:()=>{},utuh:()=>assert.fail('unexpected navigation')});
+ router.ingat('/proses?tab_detail=ringkasan','empat panel','"revisi-a"');
+ await router.perbarui('/proses?tab_detail=bahan',200);
+ assert.equal(saved.html,'empat panel');assert.equal(saved.etag,'"revisi-a"');
+ assert.equal(reads,1);assert.equal(renders,0);
+});
+
+test('respons berubah memperbarui HTML dan revisi dalam cache tunggal',async()=>{
+ const window={};vm.runInNewContext(source,{window,document:{getElementById(){return null}},Map});
+ let last,renders=0;
+ const router=window.buatPengarahPortal({waktu:()=>0,sentuhan:()=>0,
+  ambil:async(u,known)=>{last=known;return{html:'baru',etag:'"b"'}},
+  pasang:()=>{renders++;return true},status:()=>{},utuh:()=>assert.fail('unexpected navigation')});
+ router.ingat('/proses','lama','"a"');await router.perbarui('/proses',0);
+ assert.equal(last.etag,'"a"');assert.equal(renders,1);
+ await router.perbarui('/proses',0);assert.equal(last.html,'baru');assert.equal(last.etag,'"b"');
+});

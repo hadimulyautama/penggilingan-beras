@@ -3,13 +3,15 @@
   'use strict';
   function pengarah(ops) {
     var cache = new Map(), urutan = 0, menavigasi = false, memperbarui = false;
-    function ingat(url, html) {
+    function kunci(url) { return ops.kunci ? ops.kunci(url) : url; }
+    function ingat(url, html, etag) {
       if (!html) return;
-      cache.delete(url); cache.set(url, { html: html, saat: ops.waktu() });
+      url = kunci(url);
+      cache.delete(url); cache.set(url, { html: html, etag: etag, saat: ops.waktu() });
       if (cache.size > 8) cache.delete(cache.keys().next().value);
     }
     function terakhir(url) {
-      var item = cache.get(url);
+      var item = cache.get(kunci(url));
       return item && ops.waktu() - item.saat < 30000 ? item.html : null;
     }
     async function pindah(url, dorong, gulung, judul) {
@@ -19,11 +21,11 @@
       if (bertahap && bertahap.historyReady) dorong = false;
       sentuhan = ops.sentuhan(); menavigasi = true;
       ops.status(lama ? 'memperbarui' : 'memuat');
-      var baru;
-      try { baru = await ops.ambil(url); } catch (_) { baru = null; }
+      var baru, etag;
+      try { baru = await ops.ambil(url, cache.get(kunci(url))); } catch (_) { baru = null; }
       if (nomor !== urutan) return;
       menavigasi = false;
-      if (baru && typeof baru.html === 'string') { url = baru.url; baru = baru.html; }
+      if (baru && typeof baru.html === 'string') { etag = baru.etag; url = baru.url || url; baru = baru.html; }
       if (!baru || typeof baru !== 'string') {
         if (baru && baru.login) { ops.utuh('/pelanggan/masuk'); }
         else if (baru && baru.utuh) { ops.utuh(baru.utuh); }
@@ -32,7 +34,7 @@
         else ops.utuh(url);
         return;
       }
-      ingat(url, baru);
+      ingat(url, baru, etag);
       // Respons yang sama tidak perlu mengganti rincian yang sudah dibuka
       // atau meminta pengguna memuat ulang halaman yang tidak berubah.
       if (lama === baru) { ops.status('selesai'); return; }
@@ -53,23 +55,28 @@
       perbarui: async function (url, gulung) {
         if (menavigasi || memperbarui) return;
         memperbarui = true;
-        var nomor = urutan, baru;
+        var nomor = urutan, baru, etag;
         try {
-          try { baru = await ops.ambil(url); } catch (_) { baru = null; }
+          try { baru = await ops.ambil(url, cache.get(kunci(url))); } catch (_) { baru = null; }
           if (nomor !== urutan) return;
           if (baru && baru.login) { cache.clear(); ops.utuh('/pelanggan/masuk'); return; }
-          if (baru && typeof baru.html === 'string') { url = baru.url; baru = baru.html; }
+          if (baru && baru.unchanged) { ingat(url, baru.html, baru.etag); ops.status('selesai'); return; }
+          if (baru && typeof baru.html === 'string') { etag = baru.etag; url = baru.url || url; baru = baru.html; }
           if (!baru || typeof baru !== 'string') {
             ops.status('tertunda'); return;
           }
           if (ops.siap && !ops.siap()) return;
           if (!ops.pasang(baru, url, false, gulung, true)) { cache.clear(); ops.utuh(url); return; }
-          ingat(url, baru); ops.status('selesai');
+          ingat(url, baru, etag); ops.status('selesai');
         } finally { memperbarui = false; }
       },
       siapkan: async function (url) {
         if (terakhir(url)) return;
-        try { var html = await ops.ambil(url); if (typeof html === 'string') ingat(url, html); } catch (_) {}
+        try {
+          var html = await ops.ambil(url, cache.get(kunci(url)));
+          if (html && typeof html.html === 'string') ingat(html.url || url, html.html, html.etag);
+          else if (typeof html === 'string') ingat(url, html);
+        } catch (_) {}
       }
     };
   }
@@ -159,11 +166,15 @@
       timer = setTimeout(function () { if (pesan) pesan.textContent = 'Respons belum diterima. Periksa koneksi Anda.'; }, 10800);
     }, 1200);
   }
-  function ambil(url) {
+  function ambil(url, known) {
     if (janji.has(url)) return janji.get(url);
     var controller = new AbortController(), batas = setTimeout(function () { controller.abort(); }, 12000);
+    var headers = { 'X-Portal-Navigasi': '1', 'Accept': 'text/html' };
+    if (known && known.etag && typeof known.html === 'string') headers['If-None-Match'] = known.etag;
     var p = fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-      headers: { 'X-Portal-Navigasi': '1', 'Accept': 'text/html' } }).then(function (r) {
+      headers: headers }).then(function (r) {
+        if (r.status === 304 && known && known.etag) return nonce() === sesi
+          ? { html: known.html, etag: known.etag, unchanged: true } : { login: true };
         if (r.status === 401) return { login: true };
         if (r.status >= 500 || r.status === 408 || r.status === 429) return null;
         if (!r.ok || !(r.headers.get('Content-Type') || '').startsWith('text/html')) return { utuh: r.url || url };
@@ -173,7 +184,8 @@
           if (!aman(cible)) return { utuh: r.url || url };
           return r.text().then(function (html) { return { html: html, url: cible.pathname + cible.search }; });
         }
-        return r.text();
+        var etag = r.headers.get('ETag');
+        return r.text().then(function (html) { return etag ? { html: html, etag: etag } : html; });
       }).finally(function () { clearTimeout(batas); janji.delete(url); });
     janji.set(url, p); return p;
   }
@@ -226,6 +238,7 @@
     return true;
   }
   var router = pengarah({ waktu: Date.now, sentuhan: function () { return sentuhan; }, ambil: ambil,
+    kunci: function (url) { return window.PORTAL_PROSES_BACA ? PORTAL_PROSES_BACA.kunci(url) : url; },
     pasang: pasang, kerangka: kerangka, gagal: gagal, status: status, siap: siapSegar, utuh: function (url) { location.assign(url); } });
   window.PORTAL_NAV = { buka: function (url, judul) {
     var u = new URL(url, location.href);

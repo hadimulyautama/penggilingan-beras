@@ -33,7 +33,7 @@ async def test_active_process_panels_visible_without_outer_disclosure(pg,portal,
     assert await _sidik(pg)==before
 
 
-def test_process_skeleton_has_real_panels_but_no_customer_data_or_write():
+async def test_process_skeleton_has_real_panels_but_no_customer_data_or_write():
     from app.web.tampilan import templates
     doc=BeautifulSoup(templates.env.get_template('portal/_proses_kerangka.html').render(),'html.parser')
     assert len(doc.select('template'))==4
@@ -45,3 +45,59 @@ def test_process_skeleton_has_real_panels_but_no_customer_data_or_write():
         assert all(a.get('aria-disabled')=='true' for a in root.select('[role=tab]'))
         assert not root.select('form,input,[data-post],[data-aksi],script')
         assert '0 kg' not in root.get_text() and 'Tidak ada' not in root.get_text()
+
+
+async def test_conditional_read_skips_composer_only_after_fresh_scope(pg,portal,alur,monkeypatch):
+    from app.web import layar_berjalan
+    from app.models import DryingLot
+    from sqlalchemy import select
+    original=layar_berjalan.detail_proses_aktif
+    calls=[]
+    async def compose(*args,**kwargs):
+        calls.append(1)
+        return await original(*args,**kwargs)
+    monkeypatch.setattr(layar_berjalan,'detail_proses_aktif',compose)
+    path=alur['pengeringan']
+    async with client(portal.accounts[0]) as own,client(portal.accounts[1]) as other:
+        first=await own.get(path);assert first.status_code==200
+        tag=first.headers['etag'];calls.clear()
+        unchanged=await own.get(path,headers={'If-None-Match':tag})
+        assert unchanged.status_code==304 and not unchanged.content and not calls
+        assert unchanged.headers['cache-control']=='no-store, private'
+        assert (await other.get(path,headers={'If-None-Match':tag})).status_code==404
+        # The same four panels do not become different data on a tab click.
+        assert (await own.get(path+'?tab_detail=bahan',headers={'If-None-Match':tag})).status_code==304
+        # A real committed native record change invalidates the old stamp.
+        async with pg() as db:
+            lot=await db.scalar(select(DryingLot).where(DryingLot.kode_lot==path.rsplit('/',1)[1]))
+            lot.target_kadar_air=12.75
+            await db.commit()
+        changed=await own.get(path,headers={'If-None-Match':tag})
+        assert changed.status_code==200 and len(calls)==1
+        assert changed.headers['etag']!=tag and '12,75' in changed.text
+        # Session generation is rechecked before any conditional response.
+        from app.models.portal import PortalAccount
+        async with pg() as db:
+            account=await db.get(PortalAccount,portal.accounts[0].id)
+            account.token_version+=1
+            await db.commit()
+        assert (await own.get(path,headers={'If-None-Match':changed.headers['etag']})).status_code==401
+
+
+async def test_change_during_render_does_not_issue_stamp(pg,portal,alur,monkeypatch):
+    from app.web import layar_berjalan
+    from app.models import DryingLot
+    from sqlalchemy import select
+    original=layar_berjalan.detail_proses_aktif
+    path=alur['pengeringan']
+    async def concurrent_change(*args,**kwargs):
+        response=await original(*args,**kwargs)
+        async with pg() as db:
+            lot=await db.scalar(select(DryingLot).where(DryingLot.kode_lot==path.rsplit('/',1)[1]))
+            lot.target_kadar_air=12.5
+            await db.commit()
+        return response
+    monkeypatch.setattr(layar_berjalan,'detail_proses_aktif',concurrent_change)
+    async with client(portal.accounts[0]) as own:
+        response=await own.get(path)
+        assert response.status_code==200 and 'etag' not in response.headers

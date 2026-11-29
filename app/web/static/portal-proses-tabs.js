@@ -49,7 +49,9 @@
  window.addEventListener('popstate',prepare);
  // A background read may finish after a local tab click. Its data is still
  // current for this process, but the older request URL must not select a tab.
- window.PORTAL_PROSES_BACA={alamatSegar(value){
+ window.PORTAL_PROSES_BACA={kunci(value){
+  const u=new URL(value,location.href);return path.test(u.pathname)?base(u.href):value;
+ },alamatSegar(value){
   if(!path.test(location.pathname)||!document.querySelector('[data-portal-proses]'))return value;
   const u=new URL(value,location.href);return base(u.href)===base(location.href)?location.pathname+location.search:value;
  }};

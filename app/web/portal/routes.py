@@ -56,6 +56,7 @@ async def read(request:Request,path:str,reader=Depends(require_customer)):
     req=native_request(request,path,scope)
     account=req.state.akun
     q=req.query_params
+    process_stamp=None
     from app.web import (layar_jasa as jasa,layar_pekerjaan as work,layar_produk as product,
         layar_stok as stock,layar_riwayat as history,layar_sosoh as sosoh,
         layar_berjalan as active,layar_keluar as outgoing,layar_retur as returns,
@@ -120,6 +121,12 @@ async def read(request:Request,path:str,reader=Depends(require_customer)):
         else:result=RedirectResponse(f'/pelanggan/jasa/{m[1]}/nota',303)
     elif m:=re.fullmatch(r'/proses-aktif/([\w-]+)/([\w-]+)',path):
         await own_model(scope,m[1],m[2],by_code=True)
+        if m[1] in ('pengeringan','pendinginan','giling','sosoh'):
+            from . import pembaruan_proses
+            process_stamp=await pembaruan_proses.penanda(request,reader)
+            if process_stamp and request.headers.get('if-none-match')==process_stamp:
+                from starlette.responses import Response
+                return Response(status_code=304,headers=pembaruan_proses.headers(process_stamp))
         result=await active.detail_proses_aktif(m[1],m[2],req,account)
     elif m:=re.fullmatch(r'/riwayat-(giling|pengeringan|sosoh|transfer)(?:/(\d+)(/laporan(?:\.pdf)?)?)?',path):
         kind=m[1];ident=int(m[2]) if m[2] else None
@@ -179,6 +186,10 @@ async def read(request:Request,path:str,reader=Depends(require_customer)):
     result.headers['Cache-Control']='no-store, private'
     result.headers['Vary']='Cookie'
     result.headers['X-Robots-Tag']='noindex, nofollow'
+    if process_stamp and result.status_code==200:
+        # A change during composition must not label the response as current.
+        if await pembaruan_proses.penanda(request,reader)==process_stamp:
+            result.headers['ETag']=process_stamp
     return result
 
 
