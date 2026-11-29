@@ -309,7 +309,7 @@ async def news(request):
     more=len(selected)>30;selected=selected[:30]
     group=OrderedDict()
     for r in selected:group.setdefault(r.waktu.strftime('%d/%m/%Y'),[]).append(r)
-    return await render_laci(request,'kabar.html',grup=group,baru=unread,KABAR=unread,tab=q.get('tab',''),jenis=q.get('jenis',''),jenis_semua=kinds,
+    return await render_laci(request,'kabar.html',page_title='Kabar',grup=group,baru=unread,KABAR=unread,tab=q.get('tab',''),jenis=q.get('jenis',''),jenis_semua=kinds,
         href_kabar=lambda **params:tautan(q,**params),lagi=more,batas=30,konteks='/kabar',sampai=max((r.id for r in rows),default=0),sebelum=sebelum,berikut=selected[-1].id if more else None)
 
 
