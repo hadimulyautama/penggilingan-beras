@@ -10,12 +10,14 @@
   const observer=new MutationObserver(()=>{if(!root.isConnected)stop();});observer.observe(document.body,{childList:true,subtree:true});
   function install(doc){
    const next=doc.querySelector('[data-giling-report-native]'),frame=doc.querySelector('.bingkai'),pdf=address+'.pdf',viewer=next?.querySelector('iframe'),download=next?.querySelector('a[href="'+pdf+'?unduh=1"]'),heading=next?.querySelector('h2');
-   if(!next||next.querySelector('form')||!heading||!viewer||!download||next.dataset.pdf!==pdf||viewer.getAttribute('src')!==pdf||!next.dataset.kode||doc.documentElement.dataset.versi!==cap||frame?.dataset.pindahKonteks!==context||frame.dataset.pindahAlamat!==address||doc.getElementById('formulir-sesi')?.dataset.token!==token||doc.querySelector('script[src="/static/laporan-giling-kontrol.js?v='+cap+'"]')===null)throw Error('Konteks atau struktur laporan berubah. Muat ulang untuk memeriksa akses.');
+   const controls=root.closest('.laporan-riwayat')?.querySelector('[data-laporan-kontrol]'),freshControls=next?.closest('.laporan-riwayat')?.querySelector('[data-laporan-kontrol]');
+   if(!next||next.querySelector('form')||!heading||!viewer||!download||!next.querySelector('#status-bagikan')||!next.querySelector('#bagikan-pdf')||!controls||controls.dataset.bolehAlamat!==freshControls?.dataset.bolehAlamat||window.PadiLaporanGiling?.versi!==1||next.dataset.pdf!==pdf||viewer.getAttribute('src')!==pdf||!next.dataset.kode||doc.documentElement.dataset.versi!==cap||frame?.dataset.pindahKonteks!==context||frame.dataset.pindahAlamat!==address||doc.getElementById('formulir-sesi')?.dataset.token!==token||doc.querySelector('script[src="/static/laporan-giling-kontrol.js?v='+cap+'"]')===null)throw Error('Konteks atau struktur laporan berubah. Muat ulang untuk memeriksa akses.');
    const focus=document.activeElement;
    if(window.PINDAH&&!PINDAH.selaraskanChrome(doc))throw Error('Konteks navigasi berubah. Muat ulang halaman.');
    root.querySelector('h2').textContent=heading.textContent;
    const link=root.querySelector('[data-gr-unduh]');link.setAttribute('href',download.getAttribute('href'));link.removeAttribute('aria-disabled');link.removeAttribute('aria-describedby');
    root.querySelector('#bagikan-pdf').removeAttribute('aria-describedby');
+   const print=controls.querySelector('[data-lk-cetak]');if(print){print.disabled=false;print.removeAttribute('aria-describedby');}
    const target=root.querySelector('iframe');target.title=viewer.title;target.setAttribute('src',pdf);
    root.dataset.kode=next.dataset.kode;root.dataset.pdf=pdf;root.setAttribute('data-giling-report-native','');root.dataset.grLoaded='1';root.querySelector('[data-gr-state]').remove();done=true;observer.disconnect();
    root.querySelector('#status-bagikan').textContent=next.querySelector('#status-bagikan').textContent;

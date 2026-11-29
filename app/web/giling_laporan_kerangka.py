@@ -29,8 +29,14 @@ async def susun(request, akun, *, navigasi):
              'frame_kerangka_langsung': True}
     native = Request({**request.scope, 'path': PROTOTYPE, 'raw_path': PROTOTYPE.encode(),
                       'query_string': b'', 'state': state})
-    body = render(native, 'giling_laporan_kerangka.html', **navigasi,
+    from app.web.laporan_navigasi import siapkan
+    context = dict(navigasi)
+    await siapkan(native, context)
+    body = render(native, 'giling_laporan_kerangka.html', **context,
                   gr_context=penanda_konteks(request, akun), gr_aset=aset()).body
+    import re
+    body = re.sub(rb'<button\b[^>]*\bdata-lk-cetak\b[^>]*>',
+                  lambda m: m[0].replace(b'data-lk-cetak', b'disabled aria-describedby="gr-baca-status" data-lk-cetak'), body)
     if len(body) > 262144:
         return None
     nonce = request.cookies.get(csrf.NAMA_COOKIE) or getattr(request.state, 'csrf', None)
