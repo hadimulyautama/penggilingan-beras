@@ -12,6 +12,8 @@
     if (u.origin !== location.origin) return null;
     const menu = utama.find(([p]) => path === '/pelanggan/'+p || (p==='ringkasan' && path==='/pelanggan'));
     if (menu) return { template:'/pelanggan/'+menu[0], label:menu[1], key:menu[2] };
+    const process=/^\/pelanggan\/proses-aktif\/(pengeringan|pendinginan|giling|sosoh)\/[\w-]+$/.exec(path);
+    if(process)return {template:'proses-'+process[1],label:{pengeringan:'Pengeringan gabah',pendinginan:'Pendinginan gabah',giling:'Penggilingan gabah',sosoh:'Penyosohan'}[process[1]],key:'pekerjaan'};
     const detail = [
       [/^\/pelanggan\/barang-masuk\/\d+(?:\/serah-terima)?$/, 'Rincian barang masuk','masuk'],
       [/^\/pelanggan\/barang-keluar\/\d+(?:\/serah-terima)?$/, 'Rincian pengambilan barang','pengambilan'],
@@ -38,6 +40,9 @@
     if(!template)return false;
     const fragment=template.content.cloneNode(true),u=new URL(url,location.href);
     if(r.template==='rincian')fragment.querySelector('h1').textContent=r.label;
+    if(r.template.startsWith('proses-'))fragment.querySelectorAll('[data-portal-proses-tab]').forEach(a=>{
+      const t=new URL(u.href);t.searchParams.set('tab_detail',a.dataset.portalProsesTab);t.hash='panel-'+a.dataset.portalProsesTab;a.setAttribute('href',t.pathname+t.search+t.hash);
+    });
     fragment.querySelectorAll('input[name]').forEach(input=>{input.value=u.searchParams.get(input.name)||'';});
     if(dorong && u.pathname+u.search!==location.pathname+location.search) {
       history.replaceState(Object.assign({},history.state,{portalScroll:main.scrollTop}),'',location.pathname+location.search);
@@ -52,6 +57,16 @@
   // loading; options, values, and enabling come only from the fresh response.
   function pertahankanKontrol(main,fresh) {
     if(!main.querySelector('[data-portal-menunggu]'))return;
+    const process=main.querySelector('[data-portal-proses][data-portal-menunggu]'),nextProcess=fresh.querySelector('[data-portal-proses]');
+    if(process&&nextProcess&&process.dataset.portalProses===nextProcess.dataset.portalProses){
+      const oldNav=process.querySelector('.portal-proses-tabs'),nextNav=nextProcess.querySelector('.portal-proses-tabs');
+      const oldTabs=[...oldNav?.querySelectorAll('[role=tab]')||[]],nextTabs=[...nextNav?.querySelectorAll('[role=tab]')||[]];
+      if(oldTabs.length===4&&nextTabs.length===4&&oldTabs.every((a,i)=>a.id===nextTabs[i].id&&a.getAttribute('aria-controls')===nextTabs[i].getAttribute('aria-controls'))){
+        oldTabs.forEach((a,i)=>{[...a.attributes].forEach(v=>a.removeAttribute(v.name));[...nextTabs[i].attributes].forEach(v=>a.setAttribute(v.name,v.value));a.replaceChildren(...nextTabs[i].childNodes);});
+        oldNav.removeAttribute('aria-describedby');nextNav.replaceWith(oldNav);
+      }
+      const h=process.querySelector('h1'),nextH=nextProcess.querySelector('h1');if(h&&nextH){h.textContent=nextH.textContent;nextH.replaceWith(h);}
+    }
     const old=main.querySelector('.pelanggan-filter-masuk,.pelanggan-filter-catatan');
     const next=fresh.querySelector('.pelanggan-filter-masuk,.pelanggan-filter-catatan');
     if(old&&next) {

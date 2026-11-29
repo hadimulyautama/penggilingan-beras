@@ -1,0 +1,12 @@
+{# Destination structure only: no customer identity, weight, status or permission. #}
+{% for kind,title in [('pengeringan','Pengeringan gabah'),('pendinginan','Pendinginan gabah'),('giling','Penggilingan gabah'),('sosoh','Penyosohan')] %}
+<template data-portal-tujuan="proses-{{ kind }}">
+<div class="pelanggan-halaman pelanggan-detail pelanggan-proses-detail-ringkas" data-portal-proses="{{ kind }}" data-portal-menunggu="proses-{{ kind }}">
+<a class="riwayat-detail__back" href="/pelanggan/jasa-saya">← Kembali ke Proses berjalan</a>
+<header class="riwayat-detail__hero pelanggan-hero-proses pelanggan-inti-ringkas" data-portal-ringkas="hero"><h1>{{ title }}</h1><p class="pelanggan-redup" role="status">Membaca status dan catatan proses…</p><dl class="pelanggan-proses-angka"><div><dt>Jumlah bahan</dt><dd>Menunggu data</dd></div></dl></header>
+<nav class="portal-proses-tabs" role="tablist" aria-label="Bagian detail proses" aria-describedby="portal-proses-menunggu">
+{% for key,label in [('ringkasan','Ringkasan'),('bahan','Bahan'),('pengukuran' if kind in ('pengeringan','pendinginan') else 'hasil','Pengukuran' if kind in ('pengeringan','pendinginan') else 'Hasil & mutu'),('riwayat','Riwayat')] %}<a id="tab-{{ key }}" role="tab" aria-controls="panel-{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-disabled="true" data-portal-proses-tab="{{ key }}">{{ label }}</a>{% endfor %}
+</nav><p id="portal-proses-menunggu" class="pelanggan-redup">Tab dapat digunakan setelah catatan siap.</p>
+{% for key,label in [('ringkasan','Ringkasan proses'),('bahan','Bahan dalam proses'),('pengukuran' if kind in ('pengeringan','pendinginan') else 'hasil','Pengukuran kadar air' if kind in ('pengeringan','pendinginan') else 'Hasil & mutu'),('riwayat','Riwayat proses')] %}<div id="panel-{{ key }}" role="tabpanel" aria-labelledby="tab-{{ key }}" {% if not loop.first %}hidden{% endif %}><section class="pelanggan-panel"><h2>{{ label }}</h2><dl class="pengeringan-baris">{% for field in (('Status proses','Lokasi','Waktu mulai') if key=='ringkasan' else ('Sumber bahan','Berat bahan') if key=='bahan' else ('Alat tes','Indikator mesin','Target kadar air') if key=='pengukuran' else ('Hasil tercatat','Pemeriksaan mutu') if key=='hasil' else ('Waktu','Catatan')) %}<div><dt>{{ field }}</dt><dd>Menunggu data</dd></div>{% endfor %}</dl></section></div>{% endfor %}
+</div></template>
+{% endfor %}

@@ -90,6 +90,37 @@ def detail(content,r,ctx,env):
         for el in list(root.select('.bobot-pengeringan')):
             parent=el.parent;el.decompose()
             if parent.name=='section' and not parent.get_text(strip=True):parent.decompose()
+    request=ctx.get('request')
+    nav=root.select_one('[role=tablist]')
+    panels=root.select('[role=tabpanel]')
+    if (request and request.url.path.startswith('/proses-aktif/') and nav
+            and len(panels)==4 and r['jenis'] in ('pengeringan','pendinginan','giling','sosoh')):
+        # A customer read already contains all four authorized panels. Keep
+        # them adjacent to their tabs, rather than inside a second disclosure.
+        # No staff controller, form or transaction is installed here.
+        root['data-portal-proses']=r['jenis']
+        root['class']=[*root.get('class',[]),'pelanggan-proses-detail-ringkas']
+        nav['class']=[*nav.get('class',[]),'portal-proses-tabs']
+        overview=root.select_one('#panel-ringkasan')
+        history=root.select_one('#panel-riwayat')
+        weight=root.select_one('[data-portal-ringkas=berat]')
+        notes=root.select_one('[data-portal-ringkas=catatan]')
+        if weight:overview.insert(0,weight.extract())
+        if notes:history.insert(0,notes.extract())
+        # Retain factual native sections that live outside the panels, but
+        # put them under Ringkasan instead of duplicating a folded page.
+        for el in list(root.children):
+            if (getattr(el,'name',None) and el is not nav and el not in panels
+                    and not el.get('data-portal-ringkas')
+                    and 'riwayat-detail__back' not in el.get('class',[])):
+                overview.append(el.extract())
+        from urllib.parse import urlsplit,parse_qsl,urlencode,urlunsplit
+        for a in root.select('a[href]'):
+            u=urlsplit(a['href']);q=parse_qsl(u.query,keep_blank_values=True)
+            if u.path.removeprefix('/pelanggan')==request.url.path and any(k=='tab_detail' for k,_ in q):
+                q=[(k,v) for k,v in q if k not in ('pelanggan_id','pemilik','kepemilikan')]
+                a['href']=urlunsplit(('', '', '/pelanggan'+request.url.path,urlencode(q),u.fragment))
+        return str(s)
     wrapper=s.new_tag('details',attrs={'class':'pelanggan-detail-lipat pelanggan-proses-lanjutan'})
     summary=s.new_tag('summary');summary.string='Bahan dan riwayat'
     wrapper.append(summary)

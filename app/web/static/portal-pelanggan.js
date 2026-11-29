@@ -31,6 +31,7 @@
   });
   close();
   document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented)return;
     const list=e.target.closest('[role=tablist]');if(!list)return;
     const tabs=[...list.querySelectorAll('a[role=tab][href]')],i=tabs.indexOf(e.target);
     if(i<0)return;
