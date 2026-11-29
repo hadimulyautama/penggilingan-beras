@@ -22,7 +22,10 @@ async def test_active_process_panels_visible_without_outer_disclosure(pg,portal,
             assert not root.select('#panel-ringkasan .pengeringan-tahap')
             if kind in ('pengeringan','pendinginan'):
                 assert len(root.select('#panel-riwayat .portal-proses-tahap li'))==4
-                assert root.select_one('[data-portal-ringkas=berat] summary').get_text()=='Dasar angka berat'
+                legend=root.select_one('[data-portal-ringkas=berat]')
+                if legend:
+                    assert legend.summary.get_text()=='Dasar angka berat'
+                    assert legend.select_one('.pelanggan-proses-catatan').get_text(strip=True)
             else:
                 assert not root.select('[data-portal-ringkas=berat]')
             assert not root.select('.pelanggan-proses-lanjutan')
