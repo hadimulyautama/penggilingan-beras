@@ -1,5 +1,5 @@
 /* Only the customer shell; data components and color tokens come from production. */
-/* Staff scrolls its .isi pane; the customer portal scrolls the document. */
+/* Desktop portal scrolls the document; mobile keeps its chrome outside .isi. */
 html.portal-document {height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:auto}
 body.portal-customer {display:block;min-height:100dvh;height:auto;overflow:visible;overscroll-behavior-y:auto;margin:0}
 .portal-sidebar {position:fixed;inset:0 auto 0 0;width:260px;display:flex;flex-direction:column;padding:20px 12px;background:var(--pd-sheet);border-right:1px solid var(--pd-line);z-index:40;overflow-y:auto}
@@ -100,10 +100,16 @@ body.portal-customer .portal-menu{width:auto;flex:0 0 auto;padding:8px 12px}body
 .pelanggan-fakta{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:16px 0}
 .pelanggan-fakta div{min-width:0}.pelanggan-fakta dt{font-size:12px;color:var(--pd-muted)}.pelanggan-fakta dd{font-size:14px;color:var(--pd-ink);margin:4px 0 0}
 @media(max-width:900px){
- .portal-customer .portal-workspace{margin-left:0}
+ /* One viewport shell: Safari must not move a fixed menu with document scroll.
+    The last grid row reserves the menu's real height (including safe area).
+    inset follows viewport changes without a cached JS/100vh measurement. */
+ html.portal-document{height:100%;overflow:hidden;overscroll-behavior:none}
+ body.portal-customer{position:fixed;inset:0;height:auto;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;overscroll-behavior:none}
+ .portal-customer .portal-workspace{margin-left:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+ .portal-customer .portal-topbar{position:static;flex-shrink:0;padding-top:calc(10px + env(safe-area-inset-top,0px))}
  .portal-customer .portal-sidebar{width:min(290px,88vw)}
- .portal-customer .portal-content.isi{padding:24px 18px calc(110px + env(safe-area-inset-bottom,0px))}
- .portal-bawah{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;position:fixed;bottom:0;left:0;right:0;z-index:30;padding:7px 8px calc(9px + env(safe-area-inset-bottom,0px));background:var(--pd-sheet);border-top:1px solid var(--pd-line)}
+ .portal-customer .portal-content.isi{flex:1;min-height:0;width:100%;margin:0 auto;overflow-y:auto;overscroll-behavior-y:contain;padding:24px 18px 28px}
+ .portal-bawah{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;position:static;z-index:30;padding:7px 8px calc(9px + env(safe-area-inset-bottom,0px));background:var(--pd-sheet);border-top:1px solid var(--pd-line)}
  .portal-bawah :is(a,button){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:56px;border-radius:9px;padding:7px 3px;color:var(--pd-muted);font-size:12px;text-decoration:none;text-align:center;line-height:1.35}
  .portal-bawah :is(a[aria-current=page],button[data-current=true]){background:var(--pd-soft);color:var(--pd-green);font-weight:600}
  .portal-bawah svg{width:20px;height:20px}
