@@ -2,7 +2,7 @@
 import json
 import pytest
 from bs4 import BeautifulSoup
-from tests.pg.test_konsolidasi_pekerjaan import lengkap, stok_lengkap
+from tests.pg.test_konsolidasi_pekerjaan import lengkap, stok_lengkap, sosoh_jasa  # registers stok fixture dependency
 from tests.pg.test_tiket_antrean_produksi import _klien
 from tests.pg.test_ruang_perusahaan import siapkan, aktifkan, konfigurasi
 from hmu_identitas.ruang_data import pasang_pagar
