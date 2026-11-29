@@ -9,13 +9,15 @@ def tampilkan(content, ctx, env):
         return content
     # Semua nilai telah dibaca dan dibatasi oleh pembaca penerimaan. Status
     # kontrol timbang bukan status kasus, dan catatan bukan bukti pelunasan.
-    if timbang.get('berat_acuan_kg') is None and not any(timbang.get(k) for k in ('catatan','keterangan')):
+    acuan=timbang.get('berat_acuan_kg')
+    ada_acuan=acuan is not None and acuan>0
+    if not ada_acuan and not any(timbang.get(k) for k in ('catatan','keterangan')):
         return content
     s=BeautifulSoup(content,'html.parser')
     root=s.select_one('.penerimaan-detail')
     if not root:return content
     block=BeautifulSoup(env.get_template('portal/_catatan_bobot.html').render(
-        timbang=timbang,tiket=ctx.get('tiket')),'html.parser').section
+        timbang=timbang,tiket=ctx.get('tiket'),ada_acuan=ada_acuan),'html.parser').section
     header=root.select_one('.penerimaan-kepala')
     if header:header.insert_after(block)
     return str(s)

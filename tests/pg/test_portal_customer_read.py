@@ -3,7 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 import pytest
 from bs4 import BeautifulSoup
-from sqlalchemy import select
+from sqlalchemy import select,text
 from app.database import now_local
 from app.models import PolishingProcess,PolishingSiloUsage,SampelQcSosoh,PkPurchaseBatch,PkGudang2Intake
 from tests.pg.test_portal_pelanggan import portal,client
@@ -53,6 +53,12 @@ async def test_qc_beras_mixed_source_stays_denied(pg,portal):
         assert 'POL-PORTAL-0' not in (await c.get('/pelanggan/riwayat-qc/beras-hasil-sosoh')).text
 
 async def test_filter_empty_retains_tables_and_receiving_provenance(pg,portal,transaksi):
+    # Fixture pembanding yang nyata: baseline resep punya tara 249,75 tetapi
+    # tidak punya nota. Tara tidak boleh dipakai sebagai selisih nota.
+    async with pg() as db:
+        await db.execute(text('UPDATE timbangan_transaksi SET berat_acuan_kg=10000,selisih_kg=-249.75 WHERE id=:id'),
+            {'id':transaksi['masuk']['GABAH_KERING']})
+        await db.commit()
     async with client(portal.accounts[0]) as c:
         for path in ('/pelanggan/barang-masuk?cari=NIHIL-TEST','/pelanggan/barang-keluar?q=NIHIL-TEST'):
             r=await c.get(path);assert r.status_code==200
