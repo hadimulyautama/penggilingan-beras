@@ -36,3 +36,5 @@
 
 {% if jasa_pengambilan %}<script type="application/json" id="padi-jgr-kerangka" data-konteks="{{ jasa_pengambilan.konteks }}" data-cap="{{ jasa_pengambilan.cap }}">{{ jasa_pengambilan|tojson }}</script>{% endif %}
 {% if giling_laporan %}<script type="application/json" id="padi-giling-laporan-kerangka" data-konteks="{{ giling_laporan.konteks }}" data-cap="{{ giling_laporan.cap }}">{{ giling_laporan|tojson }}</script>{% endif %}
+
+{% if sosoh_laporan %}<script type="application/json" id="padi-sosoh-laporan-kerangka" data-konteks="{{ sosoh_laporan.konteks }}" data-cap="{{ sosoh_laporan.cap }}">{{ sosoh_laporan|tojson }}</script>{% endif %}

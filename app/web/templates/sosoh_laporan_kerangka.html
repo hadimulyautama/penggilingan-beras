@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block judul %}Laporan penyosohan{% endblock %}
+{% block isi %}
+<div data-sosoh-report-shell data-sr-context="{{ sr_context }}">
+<section class="kartu" aria-label="Laporan penyosohan" style="padding:16px;margin-bottom:12px">
+  <h2 style="margin:0 0 12px">Laporan penyosohan</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn btn--kecil" href="/riwayat-sosoh">← Kembali ke riwayat</a>
+    <button class="btn btn--kecil" type="button" id="bagikan-pdf" disabled aria-describedby="sr-baca-status">Bagikan PDF</button>
+    <a class="btn btn--kecil" data-sr-unduh aria-disabled="true" aria-describedby="sr-baca-status">Unduh PDF</a>
+  </div>
+  <p id="status-bagikan" class="bantu" aria-live="polite" style="margin:10px 0 0">PDF tersedia setelah akses dan laporan diperiksa.</p>
+</section>
+<iframe title="Laporan penyosohan" style="display:block;width:100%;height:calc(100vh - 290px);min-height:65vh;border:1px solid var(--garis, #ccd9de);border-radius:12px;background:#fff"></iframe>
+<div data-sr-state><p id="sr-baca-status" role="status">Memeriksa akses dan membaca laporan penyosohan…</p><button class="btn" type="button" data-sr-retry hidden>Coba lagi</button></div>
+</div>
+{% for code in sr_aset %}<script>{{ code|safe }}</script>{% endfor %}
+{% endblock %}
