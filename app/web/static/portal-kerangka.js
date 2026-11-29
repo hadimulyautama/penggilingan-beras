@@ -12,6 +12,7 @@
     if (u.origin !== location.origin) return null;
     const menu = utama.find(([p]) => path === '/pelanggan/'+p || (p==='ringkasan' && path==='/pelanggan'));
     if (menu) return { template:'/pelanggan/'+menu[0], label:menu[1], key:menu[2] };
+    if (path==='/pelanggan/kabar') return {template:'/pelanggan/kabar',label:'Kabar',key:'ringkasan'};
     const process=/^\/pelanggan\/proses-aktif\/(pengeringan|pendinginan|giling|sosoh)\/[\w-]+$/.exec(path);
     if(process)return {template:'proses-'+process[1],label:{pengeringan:'Pengeringan gabah',pendinginan:'Pendinginan gabah',giling:'Penggilingan gabah',sosoh:'Penyosohan'}[process[1]],key:'pekerjaan'};
     const detail = [
@@ -44,6 +45,14 @@
       const t=new URL(u.href);t.searchParams.set('tab_detail',a.dataset.portalProsesTab);t.hash='panel-'+a.dataset.portalProsesTab;a.setAttribute('href',t.pathname+t.search+t.hash);
     });
     fragment.querySelectorAll('input[name]').forEach(input=>{input.value=u.searchParams.get(input.name)||'';});
+    const news=fragment.querySelector('[data-portal-kabar-tabs]');
+    if(news)news.querySelectorAll('a').forEach(a=>{
+      const target=new URL(a.getAttribute('href'),u);
+      if(u.searchParams.get('jenis'))target.searchParams.set('jenis',u.searchParams.get('jenis'));
+      a.setAttribute('href',target.pathname+target.search);
+      a.toggleAttribute('aria-current',(target.searchParams.get('tab')||'')===(u.searchParams.get('tab')||''));
+      if(a.hasAttribute('aria-current'))a.setAttribute('aria-current','page');
+    });
     if(dorong && u.pathname+u.search!==location.pathname+location.search) {
       history.replaceState(Object.assign({},history.state,{portalScroll:main.scrollTop}),'',location.pathname+location.search);
       history.pushState({portal:1,portalScroll:0},'',u.pathname+u.search);
@@ -77,6 +86,16 @@
         attrs(old,next);
         a.forEach((n,i)=>{const value=b[i].value;attrs(n,b[i]);if(n.tagName==='SELECT')n.replaceChildren(...b[i].childNodes);n.value=value;n.disabled=b[i].disabled;});
         next.replaceWith(old);
+      }
+    }
+    const oldNews=main.querySelector('[data-portal-kabar-tabs]'),nextNews=fresh.querySelector('[data-portal-kabar-tabs]');
+    if(oldNews&&nextNews){
+      const a=[...oldNews.querySelectorAll('a')],b=[...nextNews.querySelectorAll('a')];
+      if(a.length===2&&b.length===2){
+        const focus=a.includes(document.activeElement)?document.activeElement:null;
+        a.forEach((n,i)=>{[...n.attributes].forEach(v=>n.removeAttribute(v.name));[...b[i].attributes].forEach(v=>n.setAttribute(v.name,v.value));n.replaceChildren(...b[i].childNodes);});
+        nextNews.replaceWith(oldNews);
+        if(focus)requestAnimationFrame(()=>{if(focus.isConnected&&document.activeElement===document.body)focus.focus({preventScroll:true});});
       }
     }
     const heading=main.querySelector('h1'),nextHeading=fresh.querySelector('h1');

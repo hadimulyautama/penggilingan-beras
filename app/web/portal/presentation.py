@@ -192,8 +192,9 @@ def read_only(html, base, *, origin=None, report_available=None):
     from .transaksi_detail import ringkas_transaksi
     from .dokumen_detail import ringkas as ringkas_dokumen
     from .lanjutan import ringkas as ringkas_lanjutan
+    from .kabar import ringkas as ringkas_kabar
     s=ringkas(bahasa_pelanggan(s,base),base,report_available=report_available)
-    return str(ringkas_lanjutan(ringkas_dokumen(ringkas_transaksi(s,base),base),base))
+    return str(ringkas_kabar(ringkas_lanjutan(ringkas_dokumen(ringkas_transaksi(s,base),base),base),base))
 
 
 from functools import lru_cache

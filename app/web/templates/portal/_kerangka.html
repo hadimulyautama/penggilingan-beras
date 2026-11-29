@@ -33,4 +33,15 @@
 {% endif %}
 </div></template>
 {% endfor %}
+<template data-portal-tujuan="/pelanggan/kabar">
+<section class="kb pelanggan-halaman" data-portal-menunggu="kabar" aria-label="Kabar">
+<header class="pelanggan-sapaan"><h1>Kabar</h1></header>
+<nav class="kontrol-tab portal-tabs" aria-label="Status baca" data-portal-kabar-tabs>
+<a href="/pelanggan/kabar" aria-current="page">Semua</a><a href="/pelanggan/kabar?tab=belum">Belum dibaca</a>
+</nav>
+<form method="get" action="/pelanggan/kabar" class="kb-kind pelanggan-filter-catatan" aria-describedby="portal-kontrol-menunggu">
+<input type="hidden" name="tab" value=""><label for="kb-jenis">Jenis<select id="kb-jenis" name="jenis" disabled><option>Menunggu daftar jenis</option></select></label><button type="submit" class="btn" disabled>Terapkan</button>
+</form><p id="portal-kontrol-menunggu" class="pelanggan-redup">Jenis dan jumlah belum dibaca ditampilkan setelah data siap.</p>
+<section class="pelanggan-panel"><h2>Daftar kabar</h2><p class="portal-baca-menunggu" role="status">Memuat kabar…</p><div class="portal-baca-garis" aria-hidden="true"></div></section>
+</section></template>
 <template data-portal-tujuan="rincian"><div class="pelanggan-halaman" data-portal-menunggu="rincian"><header class="pelanggan-sapaan"><h1></h1></header><section class="pelanggan-panel"><h2>Rincian catatan</h2><p role="status">Memuat rincian…</p><div class="portal-baca-garis" aria-hidden="true"></div></section></div></template>

@@ -299,17 +299,18 @@ async def notice_rows(db,scope):
 
 async def news(request):
     from app.web.tampilan import render_laci
+    from .kabar import cursor,tautan
     scope=request.state.portal_scope;q=request.query_params
     async with SessionLocal() as db:rows=await notice_rows(db,scope)
     kinds=sorted({r.tipe for r in rows});unread=sum(r.baru for r in rows)
     selected=[r for r in rows if (q.get('tab')!='belum' or r.baru) and (not q.get('jenis') or r.tipe==q['jenis'])]
-    cursor=integer(q.get('sebelum'))
-    if cursor:selected=[r for r in selected if r.id<cursor]
+    sebelum=cursor(q.get('sebelum'))
+    if sebelum:selected=[r for r in selected if r.id<sebelum]
     more=len(selected)>30;selected=selected[:30]
     group=OrderedDict()
     for r in selected:group.setdefault(r.waktu.strftime('%d/%m/%Y'),[]).append(r)
     return await render_laci(request,'kabar.html',grup=group,baru=unread,KABAR=unread,tab=q.get('tab',''),jenis=q.get('jenis',''),jenis_semua=kinds,
-        href_kabar=lambda **params:'/kabar?'+urlencode({**dict(q),**params}),lagi=more,batas=30,konteks='/kabar',sampai=max((r.id for r in rows),default=0),sebelum=cursor,berikut=selected[-1].id if more else None)
+        href_kabar=lambda **params:tautan(q,**params),lagi=more,batas=30,konteks='/kabar',sampai=max((r.id for r in rows),default=0),sebelum=sebelum,berikut=selected[-1].id if more else None)
 
 
 @router.post('/kabar/status')
