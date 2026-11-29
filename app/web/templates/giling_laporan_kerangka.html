@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block judul %}Laporan penggilingan{% endblock %}
+{% block isi %}
+<div data-giling-report-shell data-gr-context="{{ gr_context }}">
+<section class="kartu" style="padding:16px;margin-bottom:12px">
+  <h2 style="margin:0 0 12px">Laporan penggilingan</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn btn--kecil" href="/riwayat-giling">← Kembali ke riwayat</a>
+    <button class="btn btn--kecil" type="button" id="bagikan-pdf" disabled aria-describedby="gr-baca-status">Bagikan PDF</button>
+    <a class="btn btn--kecil" data-gr-unduh aria-disabled="true" aria-describedby="gr-baca-status">Unduh PDF</a>
+  </div>
+  <p id="status-bagikan" class="bantu" aria-live="polite" style="margin:10px 0 0">PDF tersedia setelah akses dan laporan diperiksa.</p>
+</section>
+<iframe title="Laporan penggilingan" style="display:block;width:100%;height:calc(100vh - 290px);min-height:65vh;border:1px solid var(--garis, #ccd9de);border-radius:12px;background:#fff"></iframe>
+<div data-gr-state><p id="gr-baca-status" role="status">Memeriksa akses dan membaca laporan penggilingan…</p><button class="btn" type="button" data-gr-retry hidden>Coba lagi</button></div>
+</div>
+{% for code in gr_aset %}<script>{{ code|safe }}</script>{% endfor %}
+{% endblock %}

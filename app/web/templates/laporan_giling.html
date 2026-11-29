@@ -2,6 +2,7 @@
 {% block judul %}Laporan {{ kode }}{% endblock %}
 
 {% block isi %}
+<div data-giling-report-native data-kode="{{ kode }}" data-pdf="{{ pdf_url }}">
 <section class="kartu" style="padding:16px;margin-bottom:12px">
   <h2 style="margin:0 0 12px">Laporan penggilingan · {{ kode }}</h2>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -17,55 +18,6 @@
 <iframe title="Laporan penggilingan {{ kode }}" src="{{ pdf_url }}"
   style="display:block;width:100%;height:calc(100vh - 290px);min-height:65vh;border:1px solid var(--garis, #ccd9de);border-radius:12px;background:#fff"></iframe>
 
-<script>
-(() => {
-  const pdfUrl = {{ pdf_url|tojson }};
-  const fileName = {{ ("laporan-penggilingan-" ~ kode ~ ".pdf")|tojson }};
-  const shareButton = document.getElementById("bagikan-pdf");
-  const status = document.getElementById("status-bagikan");
-  let pdfFile = null;
-
-  fetch(pdfUrl, { credentials: "same-origin" })
-    .then(response => {
-      if (!response.ok) throw new Error("PDF tidak dapat dimuat.");
-      return response.blob();
-    })
-    .then(blob => {
-      pdfFile = new File([blob], fileName, { type: "application/pdf" });
-      shareButton.disabled = false;
-      status.textContent = "PDF siap dibagikan atau diunduh.";
-    })
-    .catch(() => {
-      shareButton.disabled = false;
-      status.textContent = "PDF belum berhasil dimuat. Coba muat ulang halaman. Tombol Bagikan tetap dapat menyalin tautan laporan.";
-    });
-
-  shareButton.addEventListener("click", async () => {
-    const absoluteUrl = new URL(pdfUrl, window.location.href).href;
-    try {
-      if (pdfFile && navigator.share && navigator.canShare &&
-          navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({ files: [pdfFile], title: "Laporan penggilingan {{ kode }}" });
-        status.textContent = "PDF dibagikan.";
-        return;
-      }
-      if (navigator.share) {
-        await navigator.share({ title: "Laporan penggilingan {{ kode }}", url: absoluteUrl });
-        status.textContent = "Tautan laporan dibagikan. Penerima perlu masuk ke aplikasi untuk membukanya.";
-        return;
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(absoluteUrl);
-        status.textContent = "Tautan laporan disalin. Buka di perangkat yang sudah masuk ke aplikasi.";
-        return;
-      }
-      window.prompt("Salin tautan laporan ini:", absoluteUrl);
-    } catch (error) {
-      if (error.name !== "AbortError") {
-        status.textContent = "Gagal membagikan PDF. Gunakan tombol Unduh PDF.";
-      }
-    }
-  });
-})();
-</script>
+</div>
+<script src="/static/laporan-giling-kontrol.js?v={{ VERSI }}" defer></script>
 {% endblock %}

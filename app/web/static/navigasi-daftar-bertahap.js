@@ -13,6 +13,7 @@
  // memakai kerangka generik dan HTML native; jangan memaksa navigasi utuh.
  function memakaiKerangka(alamat){
   const u=new URL(alamat,location.href);
+  if(u.origin===location.origin&&/^\/riwayat-giling\/[1-9]\d{0,9}\/laporan$/.test(u.pathname)&&!u.search&&!u.hash)return true;
   if(u.origin===location.origin&&/^\/jasa\/pelanggan\/[1-9]\d{0,9}$/.test(u.pathname)&&!u.hash&&u.searchParams.get('tab')==='penerimaan'&&[...u.searchParams.keys()].every(k=>['tab','status','cari','halaman','pesanan_halaman','pesanan_cari','pesanan_status','rincian_halaman','rincian_cari'].includes(k)&&u.searchParams.getAll(k).length===1))return true;
   if(u.origin===location.origin&&/^\/jasa\/pelanggan\/[1-9]\d{0,9}$/.test(u.pathname)&&!u.hash&&u.searchParams.get('tab')==='proses'&&[...u.searchParams.keys()].every(k=>['tab','status','cari','halaman','pesanan_halaman','pesanan_cari','pesanan_status','rincian_halaman','rincian_cari'].includes(k)&&u.searchParams.getAll(k).length===1))return true;
   if(u.origin===location.origin&&/^\/jasa\/pelanggan\/[1-9]\d{0,9}$/.test(u.pathname)&&!u.hash&&u.searchParams.get('tab')==='stok'&&[...u.searchParams.keys()].every(k=>['tab','status','cari','halaman','pesanan_halaman','pesanan_cari','pesanan_status'].includes(k)&&u.searchParams.getAll(k).length===1))return true;
