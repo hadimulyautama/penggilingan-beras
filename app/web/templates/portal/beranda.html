@@ -21,7 +21,7 @@
 <p class="pelanggan-petunjuk-proses">{{ r.petunjuk }}</p>
 {% if r.catatan %}<p class="pelanggan-redup">{{ r.catatan }}</p>{% endif %}
 {{ kemajuan(r,'progres-' ~ loop.index) }}
-{% for k,v in r.fakta if k in ('Kadar air','Target kadar air','Hasil sementara') %}<p class="pelanggan-redup">{{ k }}: {{ v.partition(' · rasio hasil')[0] }}</p>{% endfor %}
+{% for k,v in r.fakta if k in ('Kadar air','Target kadar air','Hasil sementara') %}<p class="pelanggan-redup">{{ 'Hasil tes kadar air' if k=='Kadar air' else k }}: {{ v.partition(' · rasio hasil')[0] }}</p>{% endfor %}
 </article>{% endfor %}
 {% if progres|length > 3 %}<p class="pelanggan-redup">{{ progres|length - 3 }} proses lainnya tersedia di Semua proses.</p>{% endif %}
 {% if transit %}<p class="pelanggan-tunggu-ringkas"><span class="pelanggan-penanda pelanggan-penanda--hati">Menunggu proses</span> Ada bahan menunggu tahap berikutnya.</p>{% endif %}

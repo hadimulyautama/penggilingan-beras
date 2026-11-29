@@ -16,6 +16,7 @@
       var nomor = ++urutan, lama = terakhir(url), sentuhan;
       if (lama && !ops.pasang(lama, url, dorong, gulung)) { ops.utuh(url); return; }
       var bertahap = !lama && ops.kerangka ? ops.kerangka(url, dorong, gulung, judul) : false;
+      if (bertahap && bertahap.historyReady) dorong = false;
       sentuhan = ops.sentuhan(); menavigasi = true;
       ops.status(lama ? 'memperbarui' : 'memuat');
       var baru;
@@ -101,8 +102,13 @@
     if (isiMenunggu) { main.inert = isiMenunggu.inert; isiMenunggu = null; }
     tandaiSibuk(false);
   }
-  function kerangka() {
+  function kerangka(url, dorong, gulung) {
     if (nonce() !== sesi) return false;
+    if (window.PORTAL_KERANGKA) {
+      pulihkanIsi();
+      var siap = window.PORTAL_KERANGKA.pasang(main, url, dorong, gulung);
+      if (siap) { tandaiSibuk(true); return siap; }
+    }
     // Tunggu GET native tanpa judul/halaman transisi. Navigasi berada di luar
     // main; hanya kontrol isi lama yang dibekukan sampai hasil pilihan tiba.
     if (!isiMenunggu) isiMenunggu = { inert: main.inert };
@@ -111,6 +117,15 @@
   }
   function gagal(url, ulangi) {
     pulihkanIsi();
+    var pending = window.PORTAL_KERANGKA && main.querySelector('[data-portal-menunggu]');
+    if (pending) {
+      status('selesai');
+      pending.querySelectorAll('[role=status]').forEach(function (node) { node.textContent = 'Data belum berhasil dimuat. Pilihan menu tetap dapat digunakan.'; });
+      var panel = pending.querySelector('.pelanggan-panel'), button = document.createElement('button');
+      button.type = 'button'; button.className = 'btn'; button.textContent = 'Coba lagi';
+      button.addEventListener('click', ulangi); if (panel) panel.appendChild(button);
+      return;
+    }
     status('navigasi-gagal', ulangi);
   }
   function status(mode, muat) {
@@ -148,6 +163,7 @@
     var p = fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
       headers: { 'X-Portal-Navigasi': '1', 'Accept': 'text/html' } }).then(function (r) {
         if (r.status === 401) return { login: true };
+        if (r.status >= 500 || r.status === 408 || r.status === 429) return null;
         if (!r.ok || !(r.headers.get('Content-Type') || '').startsWith('text/html')) return { utuh: r.url || url };
         if (r.redirected) {
           var cible = new URL(r.url, location.href);
@@ -172,7 +188,8 @@
       var ada = Array.from(document.querySelectorAll('link[rel=stylesheet][href]')).some(function (el) { return el.getAttribute('href') === link.getAttribute('href'); });
       if (!ada) document.head.appendChild(link.cloneNode(true));
     });
-    main.innerHTML = baru.innerHTML;
+    if (window.PORTAL_KERANGKA) window.PORTAL_KERANGKA.pertahankanKontrol(main, baru);
+    main.replaceChildren.apply(main, Array.from(baru.childNodes));
     // Hanya dua skrip baca yang memang diizinkan proyeksi portal. Skrip
     // aksi produksi tidak pernah ikut dijalankan dalam portal pelanggan.
     main.querySelectorAll('[data-share-siap]').forEach(function (el) { el.removeAttribute('data-share-siap'); });

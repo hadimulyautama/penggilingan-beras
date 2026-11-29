@@ -1,0 +1,69 @@
+/* Kerangka baca pelanggan: hanya label tujuan; data dan izin tetap dari server. */
+(() => {
+  'use strict';
+  const utama = [
+    ['ringkasan','Beranda','ringkasan'],['barang-masuk','Barang masuk','masuk'],
+    ['barang-saya','Barang saya','stok'],['jasa-saya','Proses berjalan','pekerjaan'],
+    ['riwayat-proses','Riwayat proses','riwayat'],['barang-keluar','Pengambilan barang','pengambilan'],
+    ['laporan','Dokumen','laporan']
+  ];
+  function tujuan(url) {
+    const u = new URL(url, location.href), path = u.pathname.replace(/\/$/,'');
+    if (u.origin !== location.origin) return null;
+    const menu = utama.find(([p]) => path === '/pelanggan/'+p || (p==='ringkasan' && path==='/pelanggan'));
+    if (menu) return { template:'/pelanggan/'+menu[0], label:menu[1], key:menu[2] };
+    const detail = [
+      [/^\/pelanggan\/barang-masuk\/\d+(?:\/serah-terima)?$/, 'Rincian barang masuk','masuk'],
+      [/^\/pelanggan\/barang-keluar\/\d+(?:\/serah-terima)?$/, 'Rincian pengambilan barang','pengambilan'],
+      [/^\/pelanggan\/retur\/(?:\d+|tiket\/\d+|pengajuan\/\d+)$/, 'Barang dikembalikan','pengambilan'],
+      [/^\/pelanggan\/proses-aktif\/(?:giling|sosoh|pengeringan|pendinginan)\/[\w-]+$/, 'Rincian proses berjalan','pekerjaan'],
+      [/^\/pelanggan\/riwayat-qc\/[\w-]+(?:\/[\w-]+)?$/, 'Pemeriksaan mutu','stok'],
+      [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan|transfer)(?:\/\d+)?$/, 'Riwayat proses','riwayat'],
+      [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan)\/\d+\/laporan$/, 'Laporan proses','laporan'],
+      [/^\/pelanggan\/stok(?:\/pk\/detail|-pk-jasa|-produk-jasa(?:\/detail)?|-karung-jasa)?$/, 'Rincian barang saya','stok'],
+      [/^\/pelanggan\/jasa\/\d+(?:\/nota)?$/, 'Rekap barang','laporan']
+    ].find(([p]) => p.test(path));
+    return detail ? {template:'rincian',label:detail[1],key:detail[2]} : null;
+  }
+  function tandai(key) {
+    utama.forEach(([p,,k]) => document.querySelectorAll('.portal-sidebar nav a[href="/pelanggan/'+p+'"],.portal-bawah a[href="/pelanggan/'+p+'"]').forEach(a => {
+      if (k===key) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
+      if (a.classList.contains('pintu')) a.classList.toggle('pintu--kini', k===key);
+    }));
+    document.getElementById('menu-pelanggan')?.toggleAttribute('data-current', !['ringkasan','stok','pekerjaan'].includes(key));
+  }
+  function pasang(main,url,dorong,gulung) {
+    const r=tujuan(url);if(!r)return false;
+    const template=[...document.querySelectorAll('template[data-portal-tujuan]')].find(t=>t.dataset.portalTujuan===r.template);
+    if(!template)return false;
+    const fragment=template.content.cloneNode(true),u=new URL(url,location.href);
+    if(r.template==='rincian')fragment.querySelector('h1').textContent=r.label;
+    fragment.querySelectorAll('input[name]').forEach(input=>{input.value=u.searchParams.get(input.name)||'';});
+    if(dorong && u.pathname+u.search!==location.pathname+location.search) {
+      history.replaceState(Object.assign({},history.state,{portalScroll:main.scrollTop}),'',location.pathname+location.search);
+      history.pushState({portal:1,portalScroll:0},'',u.pathname+u.search);
+    }
+    main.inert=false;main.replaceChildren(fragment);main.scrollTop=gulung||0;
+    document.title=r.label+' · PadiFlow Pelanggan';tandai(r.key);
+    return {historyReady:true};
+  }
+  // Keep the actual filter controls when data arrives. They stay disabled while
+  // loading; options, values, and enabling come only from the fresh response.
+  function pertahankanKontrol(main,fresh) {
+    if(!main.querySelector('[data-portal-menunggu]'))return;
+    const old=main.querySelector('.pelanggan-filter-masuk,.pelanggan-filter-catatan');
+    const next=fresh.querySelector('.pelanggan-filter-masuk,.pelanggan-filter-catatan');
+    if(old&&next) {
+      const a=[...old.querySelectorAll('input,select,button')],b=[...next.querySelectorAll('input,select,button')];
+      if(a.length===b.length&&a.every((n,i)=>n.tagName===b[i].tagName&&n.name===b[i].name)) {
+        const attrs=(n,f)=>{[...n.attributes].forEach(v=>n.removeAttribute(v.name));[...f.attributes].forEach(v=>n.setAttribute(v.name,v.value));};
+        attrs(old,next);
+        a.forEach((n,i)=>{const value=b[i].value;attrs(n,b[i]);if(n.tagName==='SELECT')n.replaceChildren(...b[i].childNodes);n.value=value;n.disabled=b[i].disabled;});
+        next.replaceWith(old);
+      }
+    }
+    const heading=main.querySelector('h1'),nextHeading=fresh.querySelector('h1');
+    if(heading&&nextHeading&&heading.textContent===nextHeading.textContent)nextHeading.replaceWith(heading);
+  }
+  window.PORTAL_KERANGKA={tujuan,pasang,tandai,pertahankanKontrol};
+})();

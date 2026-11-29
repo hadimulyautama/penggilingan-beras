@@ -76,3 +76,17 @@ test('status selesai tidak menghapus aria-busy yang bukan miliknya dan nonce ber
  const s=pendingDOM(false,'true');s.controls.status('selesai');assert.equal(s.main.getAttribute('aria-busy'),'true');
  s.nonce=()=> 'changed';assert.equal(s.controls.kerangka(),false);assert.equal(s.main.inert,false);
 });
+
+test('kerangka yang sudah mencatat URL tidak menambah history lagi ketika hasil tiba',async()=>{
+ const s=setup({historyReady:true}),pending=s.router.pindah('/pelanggan/barang-saya',true);
+ assert.equal(s.views.length,0);assert.equal(s.shells.length,1);
+ s.pending.get('/pelanggan/barang-saya').resolve('stok segar');await pending;
+ assert.deepEqual(s.views,[{html:'stok segar',url:'/pelanggan/barang-saya',push:false}]);
+});
+test('tujuan portal hanya berisi kerangka netral, bukan izin dari ID atau query',()=>{
+ const window={},location=new URL('https://uji/pelanggan/ringkasan');
+ vm.runInNewContext(readFileSync(new URL('../app/web/static/portal-kerangka.js',import.meta.url),'utf8'),{window,location,URL});
+ for(const path of ['ringkasan','barang-masuk','barang-saya','jasa-saya','riwayat-proses','barang-keluar','laporan'])assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/'+path).template,'/pelanggan/'+path);
+ assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/barang-masuk/7?pelanggan_id=999').label,'Rincian barang masuk');
+ for(const url of ['/pengaturan','/pelanggan/masuk','/pelanggan/keluar','https://lain/pelanggan/barang-saya','/pelanggan/jasa/1/nota.pdf'])assert.equal(window.PORTAL_KERANGKA.tujuan(url),null);
+});

@@ -1,0 +1,25 @@
+{# Label dan tempat baca saja. Tidak berisi saldo, identitas, hak, atau aksi tulis. #}
+{% for path,label,key in MENU %}
+<template data-portal-tujuan="/pelanggan/{{ path }}">
+<div class="pelanggan-halaman" data-portal-menunggu="{{ key }}">
+<header class="pelanggan-sapaan"><h1>{{ label }}</h1>
+{% if key=='masuk' %}<p class="pelanggan-redup">Barang Anda yang sudah diterima di pabrik.</p>
+{% elif key=='stok' %}<p class="pelanggan-redup">Lihat sisa barang per jenis, lalu buka untuk melihat lokasi dan rincian batch.</p>
+{% elif key=='riwayat' %}<p class="pelanggan-redup">Catatan proses barang yang sudah selesai.</p>
+{% elif key=='laporan' %}<p class="pelanggan-redup">Bukti barang masuk, bukti pengambilan, rekap barang, dan laporan proses.</p>{% endif %}</header>
+{% if key in ('masuk','riwayat','laporan') %}
+<form class="{{ 'pelanggan-filter-masuk saring' if key=='masuk' else 'pelanggan-filter-catatan' }}" method="get" action="/pelanggan/{{ path }}" aria-describedby="portal-kontrol-menunggu">
+<label>{{ 'Jenis barang' if key=='masuk' else 'Jenis proses' if key=='riwayat' else 'Jenis dokumen' }}<select name="jenis" disabled><option>Menunggu daftar jenis</option></select></label>
+<label>{{ 'Cari penerimaan' if key=='masuk' else 'Cari kode atau nama' }}<input type="search" name="{{ 'cari' if key=='masuk' else 'q' }}" placeholder="{{ 'Cari kode atau plat…' if key=='masuk' else 'Kode atau nama' }}" disabled></label><button class="cari-berikon btn" type="submit" disabled>Cari</button>
+</form><p id="portal-kontrol-menunggu" class="pelanggan-redup">Filter dapat digunakan setelah data siap.</p>
+{% endif %}
+{% if key in ('ringkasan','stok') %}
+<div class="{{ 'pelanggan-grid pelanggan-ringkasan' if key=='ringkasan' else '' }}">
+{% for judul in (('Barang di pabrik','Proses berjalan') if key=='ringkasan' else ('Barang di pabrik','Karung kosong')) %}
+<section class="pelanggan-panel"><h2>{{ judul }}</h2><p class="portal-baca-menunggu" role="status">Memuat {{ judul|lower }}…</p><div class="portal-baca-garis" aria-hidden="true"></div></section>{% endfor %}</div>
+{% else %}
+<section class="pelanggan-panel"><h2>{{ 'Daftar penerimaan' if key=='masuk' else 'Proses barang Anda' if key=='pekerjaan' else 'Catatan proses' if key=='riwayat' else 'Catatan pengambilan' if key=='pengambilan' else 'Daftar dokumen' }}</h2><p class="portal-baca-menunggu" role="status">Memuat {{ label|lower }}…</p><div class="portal-baca-garis" aria-hidden="true"></div></section>
+{% endif %}
+</div></template>
+{% endfor %}
+<template data-portal-tujuan="rincian"><div class="pelanggan-halaman" data-portal-menunggu="rincian"><header class="pelanggan-sapaan"><h1></h1></header><section class="pelanggan-panel"><h2>Rincian catatan</h2><p role="status">Memuat rincian…</p><div class="portal-baca-garis" aria-hidden="true"></div></section></div></template>
