@@ -11,6 +11,9 @@ def ringkas(s, base):
     data = root.select_one('[data-qc-sosoh]') if root else None
     if not nav or not data:
         return s
+    root['class']=[*root.get('class',[]),'pelanggan-detail']
+    if root.h1:root.h1.string='Pemeriksaan mutu beras'
+    for action in root.select('[data-rqd-proses-aksi]'):action.decompose()
     active = parse_qs(urlsplit(base).query).get('tab_qc', ['ringkasan'])[0]
     panels = {}
     nav.attrs.pop('hidden', None)

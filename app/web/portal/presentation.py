@@ -86,6 +86,8 @@ def bahasa_pelanggan(s,base=''):
     for p in s.select('.kirim-detail p'):
         if p.get_text(strip=True).startswith('Satu armada dan satu tiket untuk seluruh pelanggan.'):
             p.decompose()
+    for link in s.select('.rhs-tools a[href="/pelanggan/laporan"]'):
+        link.string='Dokumen';link.attrs.pop('data-utuh',None)
     panel=s.select_one('#panel-permintaan')
     if panel:
         dipilih=not panel.has_attr('hidden');panel.decompose()
@@ -215,7 +217,15 @@ def read_only(html, base, *, origin=None, report_available=None):
         text=el.get_text(' ',strip=True)
         if text in names:el.string=names[text]
     s=ringkas(bahasa_pelanggan(s,base),base,report_available=report_available)
-    return str(ringkas_kabar(ringkas_lanjutan(ringkas_dokumen(ringkas_transaksi(s,base),base),base),base))
+    s=ringkas_kabar(ringkas_lanjutan(ringkas_dokumen(ringkas_transaksi(s,base),base),base),base)
+    backs=[a for a in s.select('a[href]') if a.get_text(strip=True).startswith('← Kembali')]
+    if len(backs)>1:
+        path=urlsplit(base).path.removeprefix('/pelanggan')
+        parents=[a for a in backs if (p:=urlsplit(a['href']).path.removeprefix('/pelanggan'))!=path and path.startswith(p+'/')]
+        keep=max(parents,key=lambda a:len(urlsplit(a['href']).path)) if parents else backs[0]
+        for a in backs:
+            if a is not keep:a.decompose()
+    return str(s)
 
 
 from functools import lru_cache

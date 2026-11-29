@@ -54,3 +54,14 @@ def test_catatan_bobot_tidak_menebak_kasus_atau_penyelesaian_dari_selisih():
     assert 'belum tersedia sebagai catatan terstruktur' in section.get_text()
     assert '-249,75' in section.get_text() and values['selisih_kg']==-249.75
     assert not s.select('form,button')
+
+
+def test_kembali_memilih_daftar_milik_keluarga_dan_dokumen_bukan_laporan_petugas():
+    html='''<div><a class="riwayat-detail__back" href="/barang-saya">← Kembali ke Barang saya</a>
+    <a class="rhs-back" href="/riwayat-qc/beras-hasil-sosoh">← Kembali ke daftar QC beras</a>
+    <div class="rhs-tools"><a data-utuh href="/laporan">Laporan periode</a></div></div>'''
+    s=BeautifulSoup(read_only(html,'/riwayat-qc/beras-hasil-sosoh/POL-1'),'html.parser')
+    backs=[a for a in s.select('a') if a.get_text(strip=True).startswith('← Kembali')]
+    assert len(backs)==1 and backs[0]['href']=='/pelanggan/riwayat-qc/beras-hasil-sosoh'
+    assert s.select_one('.rhs-tools a').get_text()=='Dokumen'
+    assert not s.select_one('.rhs-tools a').has_attr('data-utuh')
