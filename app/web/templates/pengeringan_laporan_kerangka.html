@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block judul %}Laporan pengeringan{% endblock %}
+{% block isi %}
+<style>[data-pengeringan-report-shell] [data-dr-retry][hidden]{display:none!important}</style>
+<div data-pengeringan-report-shell data-dr-context="{{ dr_context }}">
+<section class="kartu" aria-label="Laporan pengeringan" style="padding:16px;margin-bottom:12px">
+  <h2 style="margin:0 0 12px">Laporan pengeringan</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn btn--kecil" href="/riwayat-pengeringan">← Kembali ke riwayat</a>
+    <button class="btn btn--kecil" type="button" id="bagikan-pdf" disabled aria-describedby="dr-baca-status">Bagikan PDF</button>
+    <a class="btn btn--kecil" data-dr-unduh aria-disabled="true" aria-describedby="dr-baca-status">Unduh PDF</a>
+  </div>
+  <p id="status-bagikan" class="bantu" aria-live="polite" style="margin:10px 0 0">PDF tersedia setelah akses dan laporan diperiksa.</p>
+</section>
+<iframe title="Laporan pengeringan" style="display:block;width:100%;height:calc(100vh - 290px);min-height:65vh;border:1px solid var(--garis, #ccd9de);border-radius:12px;background:#fff"></iframe>
+<div data-dr-state><p id="dr-baca-status" role="status">Memeriksa akses dan membaca laporan pengeringan…</p><button class="btn" type="button" data-dr-retry hidden>Coba lagi</button></div>
+</div>
+{% for code in dr_aset %}<script>{{ code|safe }}</script>{% endfor %}
+{% endblock %}
