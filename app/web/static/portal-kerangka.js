@@ -32,7 +32,8 @@
     ].find(([p]) => p.test(path));
     if(!detail)return null;
     const key=detail[1]||detail[0].exec(path)[1];
-    return {template:'detail-'+key,label:'Rincian catatan',key:detail[2]};
+    const label={penerimaan:'Rincian barang masuk',pengambilan:'Rincian pengambilan barang',retur:'Barang dikembalikan',qc:'Pemeriksaan mutu','qc-beras':'Pemeriksaan mutu beras',stok:'Rincian barang saya',dokumen:'Dokumen barang',rekap:'Rekap barang'}[key]||'Riwayat proses';
+    return {template:'detail-'+key,label,key:detail[2]};
   }
 
   function tandai(key) {
