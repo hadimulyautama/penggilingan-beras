@@ -70,3 +70,36 @@ async def test_filter_empty_retains_tables_and_receiving_provenance(pg,portal,tr
         assert card and '9.750,25 kg' in card.get_text() and '249,75 kg' in card.get_text()
         assert 'Sumber bobot:' in s.select_one('.penerimaan-kepala').get_text()
         assert 'tidak otomatis berarti' in card.get_text()
+
+async def modern_return(pg,portal,transaksi):
+    """Resep tiket retur pada tabel timbangan tiruan, memakai pemilik existing."""
+    from app.models import OutgoingItem
+    from app.penggilingan.inventory.models import ReturRincian
+    from tests.pg.test_jasa_ketaatan import _tiket
+    async with pg() as db:
+        # Tabel timbangan tiruan resep lama memakai varchar(10). Ini hanya
+        # penyesuaian fixture fresh seperti test_retur_pengajuan; bukan DDL app.
+        await db.execute(text('ALTER TABLE timbangan_transaksi ALTER COLUMN arah TYPE varchar(16)'))
+        tid=await _tiket(db,kode='RTP-PORTAL-OWN',berat=10,pelanggan_id=portal.owners[0].id,
+            jasa_id=portal.orders[0].id,jenis='BERAS_PK')
+        await db.execute(text("UPDATE timbangan_transaksi SET arah='RETUR_MASUK' WHERE id=:id"),{'id':tid})
+        oid=transaksi['keluar']['selesai']
+        item=await db.scalar(select(OutgoingItem).where(OutgoingItem.outgoing_record_id==oid))
+        row=ReturRincian(timbangan_transaksi_id=tid,outgoing_record_id=oid,input_by=1,
+            muatan=[dict(outgoing_item_id=item.id,item_type=item.item_type,jasa_id=portal.orders[0].id,
+                jumlah_karung=0,berat_kg='10',catatan_item='Catatan barang asli')],
+            status_pemeriksaan='menunggu_timbang',catatan='Catatan pengembalian asli',
+            hasil_pemeriksaan=dict(alasan='Menunggu timbang kedua.',berat_rincian_kg='10',berat_tiket_kg=None,selisih_kg=None,toleransi_kg=None))
+        db.add(row);await db.flush();ident=row.id;await db.commit()
+    return {'ticket':f'/pelanggan/retur/tiket/{tid}','application':f'/pelanggan/retur/pengajuan/{ident}'}
+
+async def test_modern_return_reads_keep_original_data_and_no_staff_workflow(pg,portal,transaksi):
+    paths=await modern_return(pg,portal,transaksi)
+    async with client(portal.accounts[0]) as own,client(portal.accounts[1]) as other:
+        for path in paths.values():
+            r=await own.get(path);assert r.status_code==200
+            s=BeautifulSoup(r.text,'html.parser');main=s.select_one('main')
+            assert main.h1 and not main.select('form[method=post],input,select,textarea,[data-post]')
+            assert 'Isi 0 untuk barang' not in main.get_text() and 'Tindakan saat ini' not in main.get_text()
+            assert (await other.get(path)).status_code==404
+        assert 'Catatan pengembalian asli' in (await own.get(paths['application'])).text
