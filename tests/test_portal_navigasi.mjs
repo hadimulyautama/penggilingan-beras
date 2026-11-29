@@ -88,6 +88,9 @@ test('tujuan portal hanya berisi kerangka netral, bukan izin dari ID atau query'
  vm.runInNewContext(readFileSync(new URL('../app/web/static/portal-kerangka.js',import.meta.url),'utf8'),{window,location,URL});
  for(const path of ['ringkasan','barang-masuk','barang-saya','jasa-saya','riwayat-proses','barang-keluar','laporan'])assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/'+path).template,'/pelanggan/'+path);
  assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/barang-masuk/7?pelanggan_id=999').label,'Rincian barang masuk');
+ assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/pekerjaan').template,'/pelanggan/jasa-saya');
+ assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/serah-terima').template,'/pelanggan/laporan');
+ assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/audit').template,'detail-audit');
  for(const url of ['/pengaturan','/pelanggan/masuk','/pelanggan/keluar','https://lain/pelanggan/barang-saya','/pelanggan/jasa/1/nota.pdf'])assert.equal(window.PORTAL_KERANGKA.tujuan(url),null);
 });
 test('kegagalan baca dengan cache tetap menampilkan data lama dan tidak keluar portal',async()=>{

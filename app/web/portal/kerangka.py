@@ -15,4 +15,5 @@ DETAIL = [
     ('daftar-mutu','Pemeriksaan mutu',None,None, [], ['Kode barang','Pemeriksaan terakhir','Hasil']),
     ('daftar-retur','Barang dikembalikan',None,None, [], ['Kode pengembalian','Tanggal','Status','Berat diterima']),
     ('rekap','Rekap barang',None,None, [], ['Barang masuk','Hasil proses','Sudah diambil']),
+    ('audit','Riwayat perubahan',None,None, [], ['Waktu','Catatan','Perubahan']),
 ]

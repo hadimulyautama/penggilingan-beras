@@ -10,6 +10,10 @@
   function tujuan(url) {
     const u = new URL(url, location.href), path = u.pathname.replace(/\/$/,'');
     if (u.origin !== location.origin) return null;
+    const alias={'/pelanggan/pekerjaan':['jasa-saya','Proses berjalan','pekerjaan'],
+      '/pelanggan/serah-terima':['laporan','Dokumen','laporan']}[path];
+    if(alias)return {template:'/pelanggan/'+alias[0],label:alias[1],key:alias[2]};
+    if(path==='/pelanggan/audit')return {template:'detail-audit',label:'Riwayat perubahan',key:'laporan'};
     const menu = utama.find(([p]) => path === '/pelanggan/'+p || (p==='ringkasan' && path==='/pelanggan'));
     if (menu) return { template:'/pelanggan/'+menu[0], label:menu[1], key:menu[2] };
     if (path==='/pelanggan/kabar') return {template:'/pelanggan/kabar',label:'Kabar',key:'ringkasan'};
@@ -29,7 +33,7 @@
       [/^\/pelanggan\/(riwayat-(?:giling|sosoh|pengeringan|transfer))\/\d+$/, null,'riwayat'],
       [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan|transfer)$/, 'rekap','riwayat'],
       [/^\/pelanggan\/stok(?:\/pk\/detail|-pk-jasa|-produk-jasa(?:\/detail)?|-karung-jasa)?$/, 'stok','stok'],
-      [/^\/pelanggan\/jasa\/\d+(?:\/nota)?$/, 'rekap','laporan']
+      [/^\/pelanggan\/jasa\/(?:pelanggan\/)?\d+(?:\/nota)?$/, 'rekap','laporan']
     ].find(([p]) => p.test(path));
     if(!detail)return null;
     const key=detail[1]||detail[0].exec(path)[1];
