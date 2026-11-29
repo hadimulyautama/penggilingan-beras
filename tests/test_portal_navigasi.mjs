@@ -90,3 +90,9 @@ test('tujuan portal hanya berisi kerangka netral, bukan izin dari ID atau query'
  assert.equal(window.PORTAL_KERANGKA.tujuan('/pelanggan/barang-masuk/7?pelanggan_id=999').label,'Rincian barang masuk');
  for(const url of ['/pengaturan','/pelanggan/masuk','/pelanggan/keluar','https://lain/pelanggan/barang-saya','/pelanggan/jasa/1/nota.pdf'])assert.equal(window.PORTAL_KERANGKA.tujuan(url),null);
 });
+test('kegagalan baca dengan cache tetap menampilkan data lama dan tidak keluar portal',async()=>{
+ const s=setup({historyReady:true});s.router.ingat('/pelanggan/barang-saya','stok lama');
+ const pending=s.router.pindah('/pelanggan/barang-saya',true);s.pending.get('/pelanggan/barang-saya').resolve(null);await pending;
+ assert.deepEqual(s.views,[{html:'stok lama',url:'/pelanggan/barang-saya',push:true}]);
+ assert.equal(s.redirects.length,0);assert.equal(s.statuses.at(-1)[0],'tertunda');
+});

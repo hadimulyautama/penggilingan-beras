@@ -44,6 +44,7 @@
       history.pushState({portal:1,portalScroll:0},'',u.pathname+u.search);
     }
     main.inert=false;main.replaceChildren(fragment);main.scrollTop=gulung||0;
+    if(!document.body.classList.contains('sidebar-open'))main.focus({preventScroll:true});
     document.title=r.label+' · PadiFlow Pelanggan';tandai(r.key);
     return {historyReady:true};
   }

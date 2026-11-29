@@ -27,6 +27,7 @@
       if (!baru || typeof baru !== 'string') {
         if (baru && baru.login) { ops.utuh('/pelanggan/masuk'); }
         else if (baru && baru.utuh) { ops.utuh(baru.utuh); }
+        else if (lama) { ops.status('tertunda'); }
         else if (bertahap && ops.gagal) { ops.gagal(url, function () { return pindah(url, dorong, gulung, judul); }); }
         else ops.utuh(url);
         return;
@@ -121,6 +122,7 @@
     if (pending) {
       status('selesai');
       pending.querySelectorAll('[role=status]').forEach(function (node) { node.textContent = 'Data belum berhasil dimuat. Pilihan menu tetap dapat digunakan.'; });
+      pending.querySelectorAll('.portal-baca-garis').forEach(function (node) { node.remove(); });
       var panel = pending.querySelector('.pelanggan-panel'), button = document.createElement('button');
       button.type = 'button'; button.className = 'btn'; button.textContent = 'Coba lagi';
       button.addEventListener('click', ulangi); if (panel) panel.appendChild(button);
@@ -148,7 +150,7 @@
       }
       tempat.appendChild(pesan);
     }
-    if (muat) { tampilkan(); return; }
+    if (muat) { pulihkanIsi(); tampilkan(); return; }
     tandaiSibuk(true);
     // Navigasi cepat tetap tenang. Status hanya muncul bila pengguna menunggu,
     // dalam kepala halaman; tidak menutupi isi atau mewarnai status bar HP.
@@ -180,6 +182,7 @@
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var baru = doc.getElementById('isi-pelanggan');
     if (!baru || doc.body.getAttribute('data-portal-akun') !== akun) return false;
+    var jagaFokus = main.querySelector('[data-portal-menunggu]') && document.activeElement !== main && document.activeElement !== document.body;
     var keadaan = otomatis && window.KEADAAN_BACA ? KEADAAN_BACA.ambil(main) : null;
     if (otomatis && main.innerHTML === baru.innerHTML) return true;
     pulihkanIsi();
@@ -216,7 +219,7 @@
     else if (url !== alamat()) history.replaceState({ portal: 1, portalScroll: gulung || 0 }, '', url);
     var menuTerbuka = document.body.classList.contains('sidebar-open');
     if (otomatis) { if (keadaan) KEADAAN_BACA.pulihkan(main,keadaan); }
-    else { main.scrollTop = gulung || 0; if (!menuTerbuka) main.focus({ preventScroll: true }); }
+    else { main.scrollTop = gulung || 0; if (!menuTerbuka && !jagaFokus) main.focus({ preventScroll: true }); }
     // Respons data tidak boleh menutup menu yang masih dipakai.
     if (!menuTerbuka) window.dispatchEvent(new Event('portal:halaman'));
     return true;
