@@ -14,7 +14,7 @@
  }
  function tampil(g,i,alamat=false){
   if(!g||i<0)return false;
-  g.tabs.forEach((a,n)=>{a.setAttribute('aria-selected',String(n===i));a.tabIndex=n===i?0:-1;});g.panels.forEach((p,n)=>p.hidden=n!==i);
+  g.tabs.forEach((a,n)=>{a.setAttribute('aria-selected',String(n===i));a.removeAttribute('aria-current');a.tabIndex=n===i?0:-1;});g.panels.forEach((p,n)=>p.hidden=n!==i);
   const r=g.tabs[i].getBoundingClientRect(),b=g.nav.getBoundingClientRect();if(r.left<b.left)g.nav.scrollLeft-=b.left-r.left;else if(r.right>b.right)g.nav.scrollLeft+=r.right-b.right;
   if(alamat){const u=g.urls[i];history.replaceState(history.state,'',u.pathname+u.search+u.hash);}
   return true;
