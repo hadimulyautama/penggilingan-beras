@@ -63,7 +63,7 @@ async def test_daftar_dan_detail_ringkas_tetap_memuat_tab_catatan_dan_kepemilika
                 r=await c.get(alur[kind]+'?tab_detail='+tab);assert r.status_code==200,(kind,tab)
                 s=BeautifulSoup(r.text,'html.parser');hero=s.select_one('.pelanggan-hero-proses')
                 assert hero.find_parent('details') is None
-                assert len(s.select('main h1'))==1 and len(s.select('[role=tab]'))==4
+                assert len(s.select('main h1'))==1 and len(s.select('main [role=tab]'))==4
                 assert s.select_one('[data-portal-ringkas=catatan]').find_parent(class_='pelanggan-proses-lanjutan')
                 assert [x.summary.get_text() for x in s.select('.pelanggan-proses-detail-ringkas>details')]==['Rincian berat','Bahan dan riwayat']
                 assert s.select_one('.pelanggan-proses-lanjutan').has_attr('open')==(tab!='ringkasan')

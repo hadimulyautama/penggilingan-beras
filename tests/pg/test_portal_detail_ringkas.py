@@ -51,7 +51,7 @@ async def test_detail_giling_dan_sosoh_tab_tetap_terbaca_tanpa_tombol_operator(p
                 assert r.status_code==200,(kind,tab)
                 s=BeautifulSoup(r.text,'html.parser')
                 assert s.select_one('main h1').get_text().startswith(('Penggilingan gabah','Penyosohan'))
-                assert code in s.main.get_text() and len(s.select('[role=tab]'))==4
+                assert code in s.main.get_text() and len(s.select('main [role=tab]'))==4
                 assert s.select_one('.pelanggan-hero-proses .pelanggan-inti-fakta')
                 for ratio in s.select('.pelanggan-rasio-hasil'):
                     assert not ratio.has_attr('open') and 'bukan persentase proses selesai' in ratio.get_text()

@@ -81,7 +81,7 @@ async def test_detail_penerimaan_angka_asli_tab_mutu_dokumen_dan_berat_kosong(pg
         for kind,tid in transaksi['masuk'].items():
             for tab in ('ringkasan','tiket','qc','riwayat'):
                 r=await c.get(f'/pelanggan/barang-masuk/{tid}?tab_detail={tab}');s=periksa(r)
-                assert len(s.select('[role=tab]'))==4
+                assert len(s.select('main [role=tab]'))==4
                 assert not s.select('#bagikan-pdf,.penerimaan-pemilik,.penerimaan-tindakan')
                 assert len(s.select(f'a[href="/pelanggan/barang-masuk/{tid}/laporan.pdf?unduh=0"]'))==1
                 assert len(s.select(f'a[href="/pelanggan/barang-masuk/{tid}/serah-terima"]'))==1
@@ -111,7 +111,7 @@ async def test_pengambilan_aktif_selesai_batal_gabungan_tetap_angka_dan_catatan_
                 assert s.select_one('main h1').get_text()=='Pengambilan barang'
                 assert not s.select('.pengiriman-tab')
                 if status in ('perintah','dimuat'):
-                    assert len(s.select('[role=tab]'))==4
+                    assert len(s.select('main [role=tab]'))==4
                     assert not any(h.get_text(strip=True)=='Tindakan saat ini' for h in s.select('h2'))
                 if status in ('perintah','dimuat','selesai','batal'):
                     assert 'Catatan asli: QC 12 karung, jangan diubah.' in s.main.get_text()
