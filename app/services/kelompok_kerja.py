@@ -29,6 +29,11 @@ def penerimaan(b):
 
 
 def dapat_ditindak(b):
+    # Anomali saldo silo perlu diperiksa di tab Perlu tindakan, walau
+    # tombol mulai proses sengaja tidak ditawarkan. Ini pengelompokan baca,
+    # bukan izin baru atau cara melewati validasi stok di server.
+    if b.fase == 'silo_g2' and b.nota_jenis == 'hati':
+        return True
     if b.tombol:
         return any(not t.mati for t in b.tombol)
     return bool(b.aksi or b.pilihan)

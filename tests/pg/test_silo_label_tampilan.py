@@ -75,6 +75,8 @@ async def test_anomali_terlihat_kedua_daftar_dan_tidak_menawarkan_mulai(pg,gudan
         assert home['status_tampilan']==status_bobot(kg)
         assert row.aksi is None and row.pilihan==[] and row.nota
         assert 'mulai' not in row.keadaan.lower()
+        from app.services.kelompok_kerja import bagi
+        assert row in bagi(berjalan.Berjalan(transit=[row])).tindakan
         assert row.utama==(label_bobot(kg),'kg')
         html=BeautifulSoup(render_silo([home]),'html.parser')
         summary=html.select_one('summary')

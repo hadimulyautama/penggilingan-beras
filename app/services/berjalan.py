@@ -3040,6 +3040,7 @@ async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, wareho
             # mencari sebabnya lebih dulu. Sesudah pintu katalognya dicabut
             # (28 September 2026), tak ada tempat lain untuk membacanya.
             nota=nota_isian,
+            nota_jenis='hati' if anomali else None,
             ringkas=(f"Bahan dari {pemasok}"
                      if pemasok else "Bahan menunggu disosoh"),
             pilihan=([] if sedang or anomali else [
