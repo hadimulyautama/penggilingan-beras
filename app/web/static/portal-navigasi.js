@@ -123,7 +123,7 @@
       status('selesai');
       pending.querySelectorAll('[role=status]').forEach(function (node) { node.textContent = 'Data belum berhasil dimuat. Pilihan menu tetap dapat digunakan.'; });
       pending.querySelectorAll('.portal-baca-garis').forEach(function (node) { node.remove(); });
-      var panel = pending.querySelector('.pelanggan-panel'), button = document.createElement('button');
+      var panel = pending.querySelector('.pelanggan-panel,.keluar-ringkas__bagian') || pending, button = document.createElement('button');
       button.type = 'button'; button.className = 'btn'; button.textContent = 'Coba lagi';
       button.addEventListener('click', ulangi); if (panel) panel.appendChild(button);
       return;

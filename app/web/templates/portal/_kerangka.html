@@ -1,12 +1,20 @@
 {# Label dan tempat baca saja. Tidak berisi saldo, identitas, hak, atau aksi tulis. #}
 {% for path,label,key in MENU %}
 <template data-portal-tujuan="/pelanggan/{{ path }}">
-<div class="pelanggan-halaman" data-portal-menunggu="{{ key }}">
+<div class="pelanggan-halaman {{ {'ringkasan':'pelanggan-beranda','masuk':'pelanggan-penerimaan','pekerjaan':'pelanggan-proses-halaman','riwayat':'pelanggan-catatan-halaman','laporan':'pelanggan-catatan-halaman','pengambilan':'pelanggan-pengambilan keluar-ringkas'}.get(key,'') }}" data-portal-menunggu="{{ key }}">
 <header class="pelanggan-sapaan"><h1>{{ label }}</h1>
 {% if key=='masuk' %}<p class="pelanggan-redup">Barang Anda yang sudah diterima di pabrik.</p>
 {% elif key=='stok' %}<p class="pelanggan-redup">Lihat sisa barang per jenis, lalu buka untuk melihat lokasi dan rincian batch.</p>
-{% elif key=='riwayat' %}<p class="pelanggan-redup">Catatan proses barang yang sudah selesai.</p>
-{% elif key=='laporan' %}<p class="pelanggan-redup">Bukti barang masuk, bukti pengambilan, rekap barang, dan laporan proses.</p>{% endif %}</header>
+{% elif key=='riwayat' %}<p class="pelanggan-redup">Proses yang sudah selesai. Buka untuk melihat bahan dan hasilnya.</p>
+{% elif key=='laporan' %}<p class="pelanggan-redup">Bukti barang masuk, bukti pengambilan, rekap barang, dan laporan proses.</p>
+{% elif key=='pengambilan' %}<p class="pelanggan-redup">Barang milik Anda yang diambil atau dikirim dari pabrik.</p><p class="pelanggan-redup">Untuk rencana pengambilan barang, konfirmasikan dengan petugas.</p>{% endif %}</header>
+{% if key=='pengambilan' %}
+<form class="pelanggan-filter-masuk keluar-filter saring" method="get" action="/pelanggan/barang-keluar" aria-describedby="portal-kontrol-menunggu">
+<label>Cari pengambilan<input class="fld" type="search" name="q" placeholder="Cari kode atau plat…" disabled></label>
+<label>Status<select class="fld" name="status" disabled><option>Menunggu daftar status</option></select></label>
+<label>Sejak tanggal<input class="fld" type="date" name="sejak" disabled></label><button class="cari-berikon btn" type="submit" disabled>Cari</button>
+</form><p id="portal-kontrol-menunggu" class="pelanggan-redup">Filter dapat digunakan setelah data siap.</p>
+{% endif %}
 {% if key in ('masuk','riwayat','laporan') %}
 <form class="{{ 'pelanggan-filter-masuk saring' if key=='masuk' else 'pelanggan-filter-catatan' }}" method="get" action="/pelanggan/{{ path }}" aria-describedby="portal-kontrol-menunggu">
 <label>{{ 'Jenis barang' if key=='masuk' else 'Jenis proses' if key=='riwayat' else 'Jenis dokumen' }}<select name="jenis" disabled><option>Menunggu daftar jenis</option></select></label>
@@ -17,6 +25,8 @@
 <div class="{{ 'pelanggan-grid pelanggan-ringkasan' if key=='ringkasan' else '' }}">
 {% for judul in (('Barang di pabrik','Proses berjalan') if key=='ringkasan' else ('Barang di pabrik','Karung kosong')) %}
 <section class="pelanggan-panel"><h2>{{ judul }}</h2><p class="portal-baca-menunggu" role="status">Memuat {{ judul|lower }}…</p><div class="portal-baca-garis" aria-hidden="true"></div></section>{% endfor %}</div>
+{% elif key=='pengambilan' %}
+{% for judul in ('Pengambilan berjalan','Riwayat pengambilan') %}<section class="keluar-ringkas__bagian"><h2>{{ judul }}</h2><p class="portal-baca-menunggu" role="status">Memuat {{ judul|lower }}…</p><div class="portal-baca-garis" aria-hidden="true"></div></section>{% endfor %}
 {% else %}
 <section class="pelanggan-panel"><h2>{{ 'Daftar penerimaan' if key=='masuk' else 'Proses barang Anda' if key=='pekerjaan' else 'Catatan proses' if key=='riwayat' else 'Catatan pengambilan' if key=='pengambilan' else 'Daftar dokumen' }}</h2><p class="portal-baca-menunggu" role="status">Memuat {{ label|lower }}…</p><div class="portal-baca-garis" aria-hidden="true"></div></section>
 {% endif %}

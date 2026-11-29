@@ -257,6 +257,9 @@ body.portal-customer .portal-sidebar .portal-brand{border:0;box-shadow:none;bord
 
 /* Pada ponsel, keterangan bobot panjang tidak boleh mengambil lebar label. */
 .portal-akun-petunjuk{font-size:12px;line-height:1.5;color:var(--pd-muted)}
+.portal-customer .pelanggan-pengambilan .keluar-filter{padding:4px 0 14px;margin:0;align-items:end}
+.portal-customer .pelanggan-pengambilan .keluar-filter label{font-size:.87rem}
+.portal-customer .pelanggan-pengambilan .keluar-filter .btn{padding-inline:20px}
 .portal-baca-garis{height:68px;border-radius:8px;background:linear-gradient(var(--pd-line) 0 0) 0 0/80% 10px no-repeat,linear-gradient(var(--pd-line) 0 0) 0 26px/60% 10px no-repeat;opacity:.5}
 [data-portal-menunggu] input:disabled,[data-portal-menunggu] select:disabled,[data-portal-menunggu] button:disabled{cursor:wait;opacity:.7}
 @media(max-width:600px){.pelanggan-proses-angka>div{grid-template-columns:minmax(0,1fr);row-gap:4px}.pelanggan-proses-angka dd{text-align:left}.pelanggan-proses-angka dd small{max-width:none}}
