@@ -7,6 +7,8 @@ from app.services.label_bobot_tampilan import label_bobot
 def bahan_pengeringan(k,detail):
     rows=detail.get('statistik') or []
     teks=rows[0][1] if rows else None
+    if detail.get('batch_jumlah')==0:
+        return 'Belum tercatat'
     if not isinstance(teks,str) or not detail.get('batch_jumlah'):
         return teks
     # Jangan mengubah kalimat menunggu timbang menjadi nol. Angka mentah

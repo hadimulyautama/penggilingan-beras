@@ -41,6 +41,14 @@ async def test_native_portal_history_label_no_mutation(pg,portal):
         assert (await c.get(f'/pelanggan/riwayat-pengeringan/{lid}')).status_code==404
     assert await _sidik(pg)==before
 
+async def test_tanpa_batch_asal_bukan_bukti_timbang_nol(pg,portal):
+    lid=portal.process[0]['pengeringan'];before=await _sidik(pg)
+    async with client(portal.accounts[0]) as c:
+        response=await c.get(f'/pelanggan/riwayat-pengeringan/{lid}')
+        assert response.status_code==200
+        assert read_label(response.text)=='Belum tercatat'
+    assert await _sidik(pg)==before
+
 @pytest.mark.parametrize('raw,text,expected',[
     ('0','0 kg','0,00 kg'),('0.005','0 kg','0,00 kg'),
     ('0.009','0 kg','0,00 kg'),('0.01','0 kg','0,01 kg'),
