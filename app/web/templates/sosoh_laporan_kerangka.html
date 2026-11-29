@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block judul %}Laporan penyosohan{% endblock %}
 {% block isi %}
+<style>[data-sosoh-report-shell] [data-sr-retry][hidden]{display:none!important}</style>
 <div data-sosoh-report-shell data-sr-context="{{ sr_context }}">
 <section class="kartu" aria-label="Laporan penyosohan" style="padding:16px;margin-bottom:12px">
   <h2 style="margin:0 0 12px">Laporan penyosohan</h2>
