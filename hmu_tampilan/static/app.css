@@ -1502,6 +1502,10 @@ body.terik .beranda-sambut__tanda {
   font-variant-numeric: tabular-nums; letter-spacing: -.01em;
 }
 .padat__nilai small { font-size: 13px; font-weight: 500; color: var(--redup); }
+/* Label silo memakai dua desimal. Nama boleh membungkus di ponsel agar
+   bobot dan satuannya tetap terlihat utuh, tanpa mengubah kartu lain. */
+.benda--silo_g2 .padat__atas { grid-template-columns: minmax(0, 1fr) auto; }
+.benda--silo_g2 .padat__nama { min-width: 0; overflow-wrap: anywhere; }
 .padat__ket { font-size: 13px; color: var(--redup); line-height: 1.4; }
 /* Batangnya lebih tipis daripada di kartu penuh: di sini ia keterangan
    sekilas, bukan alat ukur yang dibaca angkanya. */
