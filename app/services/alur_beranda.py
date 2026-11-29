@@ -84,6 +84,7 @@ async def daftar_dryer(db):
 
 
 async def daftar_silo(db, gid):
+    from app.services.label_bobot_tampilan import label_bobot, status_bobot, peringatan_bobot
     silos = (await db.execute(select(Silo).join(Warehouse)
         .where(Warehouse.kode_fungsi == gid, Warehouse.aktif.is_(True), Silo.aktif.is_(True))
         .order_by(Silo.nama_silo, Silo.id))).scalars().all()
@@ -96,10 +97,14 @@ async def daftar_silo(db, gid):
             kg = bobot.angka()
             teks = bobot.teks() if terisi else '0 kg'
         else:
-            kg = float(await hitung_stok_silo(db, s.id))
-            terisi = kg > 0.001
-            teks = f'{kg:,.0f} kg'.replace(',', '.')
-        out.append(dict(id=s.id, nama=s.nama_silo, terisi=terisi, kg=kg, bobot=teks))
+            kg = await hitung_stok_silo(db, s.id)
+            status = status_bobot(kg)
+            terisi = status == 'terisi'
+            teks = label_bobot(kg) + ' kg'
+        row = dict(id=s.id, nama=s.nama_silo, terisi=terisi, kg=kg, bobot=teks)
+        if gid == 'g2':
+            row.update(status_tampilan=status, peringatan_bobot=peringatan_bobot(status))
+        out.append(row)
     return out
 
 

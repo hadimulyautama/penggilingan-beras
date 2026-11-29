@@ -2471,7 +2471,7 @@ _DI_MANA = {
 
 
 @tampilan_singkat
-async def untuk_gudang2(db: AsyncSession, *, read_scope=None, user=None) -> Berjalan:
+async def untuk_gudang2(db: AsyncSession, *, read_scope=None, user=None, tampilan_silo_staf=True) -> Berjalan:
     """Pekerjaan Gudang 2: PK yang datang dari luar, dan penyosohan.
 
     Sampai sekarang seluruh alur ini hanya bisa dijangkau lewat katalog
@@ -2562,7 +2562,7 @@ async def untuk_gudang2(db: AsyncSession, *, read_scope=None, user=None) -> Berj
     b.berjalan += await _kartu_penyosohan_g2(db, asal_silo, user=user)
 
     # ── Silo Gudang 2 berisi PK, menunggu disosoh ──
-    b.transit += await _kartu_silo_g2(db, asal_silo, read_scope=read_scope)
+    b.transit += await _kartu_silo_g2(db, asal_silo, read_scope=read_scope, tampilan_staf=tampilan_silo_staf)
 
     # ── Beras yang sudah keluar mesin tetapi belum dipacking ──
     #
@@ -2897,8 +2897,9 @@ async def _kartu_penyosohan_g2(db: AsyncSession, asal_silo, *,
     return keluar
 
 
-async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, warehouse_id=None) -> list[Baris]:
+async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, warehouse_id=None, tampilan_staf=True) -> list[Baris]:
     """Silo Gudang 2 yang berisi PK — menunggu disosoh."""
+    from app.services.label_bobot_tampilan import label_bobot, status_bobot, peringatan_bobot
     from app.models import Silo
     from app.penggilingan.gudang2.models import PolishingProcess
     from app.services.jasa import pemilik_silo_g2
@@ -2969,8 +2970,10 @@ async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, wareho
         select(Silo).where(Silo.warehouse_id == wid2, Silo.aktif.is_(True)).order_by(Silo.nama_silo)
     )).scalars().all():
         kg = await hitung_stok_silo(db, silo.id)
-        if not kg:
+        status = status_bobot(kg)
+        if (tampilan_staf and status == 'kosong') or (not tampilan_staf and not kg):
             continue
+        anomali = tampilan_staf and status in ('negatif', 'tidak_tersedia')
         # Silo yang sedang DI DALAM mesin tak punya kartu antrean sama sekali.
         # Ia sudah punya wakilnya di Sedang berjalan — kartu Penyosohan, yang
         # menyebutkan silonya. Kartu kedua untuk barang yang sama itulah yang
@@ -2991,8 +2994,13 @@ async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, wareho
                     if sedang and kode_jalan and silo.id not in sisa_dicatat else _nota_isian(isian))
         if silo.id in estimasi_silo:
             nota_isian=' · '.join(filter(None,[nota_isian,'Bobot estimasi; bobot aktual menunggu timbang kedua.']))
+        if anomali:
+            nota_isian=' · '.join(filter(None,[peringatan_bobot(status),nota_isian]))
         keluar.append(Baris(
-            kode=silo.nama_silo, pemilik_ids=tuple(await pemilik_silo_g2(db, silo.id)), isi=f"Bahan campuran · {bobot.teks()}",
+            kode=silo.nama_silo,
+            pemilik_ids=() if anomali else tuple(await pemilik_silo_g2(db, silo.id)),
+            isi=("Bobot belum tersedia" if status == 'tidak_tersedia' else
+                 f"Bahan campuran · {('± ' if not bobot.pasti else '')}{label_bobot(kg)} kg") if tampilan_staf else f"Bahan campuran · {bobot.teks()}",
             ruang_baca=("silo_pk", silo.id),
             # Tiga keadaan, tiga kalimat. Silo yang sisanya sudah dicatat
             # BUKAN silo yang sedang menunggu mesin: yang membacanya perlu tahu
@@ -3004,13 +3012,14 @@ async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, wareho
                            if kode_jalan else "mesin sosoh sedang dipakai")
                      if sedang
                      else "mulai penyosohan bila siap"),
-            aksi=None if sedang else "mulai_penyosohan",
+            aksi=None if sedang or anomali else "mulai_penyosohan",
             nilai=huruf, fase="silo_g2",
             # Menunggu mesin dan siap mulai tetap satu antrean. Tanpa penanda
             # ini kartu berpindah grup saat tombolnya hilang karena mesin sibuk.
             kelompok="penyosohan",
             judul=f"{silo.nama_silo} · {nama_gudang}", gudang=tag,
-            utama=_utama(bobot),
+            utama=((("± " if not bobot.pasti else "") + label_bobot(kg), "kg")
+                   if tampilan_staf else _utama(bobot)),
             # Kalimat bawahnya ikut menyebutnya: "menunggu disosoh" atas sisa
             # 500 kg yang baru ditutup terbaca seperti muatan penuh yang belum
             # tersentuh, dan operator yang membacanya akan mencari 500 kg yang
@@ -3032,7 +3041,7 @@ async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, wareho
             nota=nota_isian,
             ringkas=(f"Bahan dari {pemasok}"
                      if pemasok else "Bahan menunggu disosoh"),
-            pilihan=([] if sedang else [
+            pilihan=([] if sedang or anomali else [
                 ("mulai_penyosohan", "Mulai penyosohan",
                  "Seluruh isi silo jadi satu proses", huruf)]),
         ))
@@ -3869,7 +3878,9 @@ async def untuk_pelanggan(db, pelanggan_id, *, scope=None):
     from app.models import Jasa
     ids=set((await db.scalars(select(Jasa.id).where(Jasa.pelanggan_id==pelanggan_id))).all())
     b = Berjalan()
-    sources = [await untuk_gudang1(db, boleh_qc=False), await untuk_gudang2(db, read_scope=scope)]
+    # Perubahan label/ambang kartu staf tidak mengubah proyeksi portal,
+    # termasuk caller lama yang belum membawa read_scope.
+    sources = [await untuk_gudang1(db, boleh_qc=False), await untuk_gudang2(db, read_scope=scope, tampilan_silo_staf=False)]
     from app.services.identitas_pekerjaan import lengkapi
     await lengkapi(db,[r for source in sources for name in ('menunggu','berjalan','transit','meja') for r in getattr(source,name)])
     for name in ('menunggu', 'berjalan', 'transit', 'meja'):
