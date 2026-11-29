@@ -1,0 +1,66 @@
+"""QC milik sendiri dan seluruh panel baca tetap di bawah pagar pelanggan."""
+from datetime import timedelta
+from decimal import Decimal
+import pytest
+from bs4 import BeautifulSoup
+from sqlalchemy import select
+from app.database import now_local
+from app.models import PolishingProcess,PolishingSiloUsage,SampelQcSosoh,PkPurchaseBatch,PkGudang2Intake
+from tests.pg.test_portal_pelanggan import portal,client
+from tests.pg.test_riwayat_qc_detail import qc
+from tests.pg.test_portal_transaksi_detail import transaksi
+
+pytestmark=pytest.mark.asyncio
+
+async def samples(pg,portal):
+    async with pg() as db:
+        for i in (0,1):
+            proc=await db.get(PolishingProcess,portal.process[i]['sosoh'])
+            for selesai in (False,True):
+                db.add(SampelQcSosoh(polishing_process_id=proc.id,jenis='medium',
+                    waktu_sampel=proc.waktu_mulai,dicatat_pada=now_local(),pengambil_id=proc.created_by,
+                    pemeriksa_id=proc.created_by if selesai else None,hasil_pada=now_local() if selesai else None,
+                    md=Decimal('110.21') if selesai else None,catatan_lab=f'LAB-MILIK-{i}' if selesai else None))
+        await db.commit()
+
+async def test_qc_beras_own_foreign_pending_and_all_panels(pg,portal):
+    await samples(pg,portal)
+    async with client(portal.accounts[0]) as c:
+        for tab in ('ringkasan','sampel','sesi','asal'):
+            r=await c.get('/pelanggan/riwayat-qc/beras-hasil-sosoh/POL-PORTAL-0?tab_qc='+tab)
+            assert r.status_code==200
+            s=BeautifulSoup(r.text,'html.parser');main=s.select_one('#isi-pelanggan')
+            assert len(main.select('[role=tabpanel]'))==4
+            assert 'LAB-MILIK-0' in main.get_text() and 'LAB-MILIK-1' not in main.get_text()
+            assert not main.select('[data-qc-editor],[data-qc-baru],form[method=post]')
+            assert not main.select_one('#qc-panel-'+tab).has_attr('hidden')
+        assert (await c.get('/pelanggan/riwayat-qc/beras-hasil-sosoh/POL-PORTAL-1')).status_code==404
+
+async def test_qc_beras_mixed_source_stays_denied(pg,portal):
+    await samples(pg,portal)
+    async with pg() as db:
+        proc=await db.get(PolishingProcess,portal.process[0]['sosoh'])
+        usage=await db.scalar(select(PolishingSiloUsage).where(PolishingSiloUsage.polishing_process_id==proc.id))
+        when=proc.waktu_mulai-timedelta(seconds=1)
+        batch=PkPurchaseBatch(kode_batch='PKB-FOREIGN-MIX',jasa_id=portal.orders[1].id,berat_total_kg=100,
+            tanggal_pembelian=when.date(),waktu_pembelian=when,input_by=proc.created_by)
+        db.add(batch);await db.flush()
+        db.add(PkGudang2Intake(sumber_tipe='beli_luar',pk_purchase_batch_id=batch.id,tujuan='silo',silo_id=usage.silo_id,
+            berat_kg=100,hpp_per_kg=0,tanggal_masuk=when.date(),waktu_masuk=when,input_by=proc.created_by,jasa_id=portal.orders[1].id))
+        await db.commit()
+    async with client(portal.accounts[0]) as c:
+        assert (await c.get('/pelanggan/riwayat-qc/beras-hasil-sosoh/POL-PORTAL-0')).status_code==404
+        assert 'POL-PORTAL-0' not in (await c.get('/pelanggan/riwayat-qc/beras-hasil-sosoh')).text
+
+async def test_filter_empty_retains_tables_and_receiving_provenance(pg,portal,transaksi):
+    async with client(portal.accounts[0]) as c:
+        for path in ('/pelanggan/barang-masuk?cari=NIHIL-TEST','/pelanggan/barang-keluar?q=NIHIL-TEST'):
+            r=await c.get(path);assert r.status_code==200
+            s=BeautifulSoup(r.text,'html.parser');main=s.select_one('#isi-pelanggan')
+            assert 'cocok dengan filter' in main.get_text()
+            assert main.select('table thead th,.masuk-kepala')
+        r=await c.get('/pelanggan/barang-masuk/'+str(transaksi['masuk']['GABAH_KERING']))
+        s=BeautifulSoup(r.text,'html.parser');card=s.select_one('.portal-catatan-bobot')
+        assert card and '9.750,25 kg' in card.get_text() and '249,75 kg' in card.get_text()
+        assert 'Sumber bobot:' in s.select_one('.penerimaan-kepala').get_text()
+        assert 'tidak otomatis berarti' in card.get_text()

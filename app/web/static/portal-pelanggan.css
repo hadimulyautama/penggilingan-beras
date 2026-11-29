@@ -11,6 +11,10 @@ body.portal-customer {display:block;min-height:100dvh;height:auto;overflow:visib
 .portal-menu{display:none}.portal-content.isi{width:auto;max-width:1600px;height:auto;overflow:visible;padding:28px 32px;margin:0 auto;min-width:0}.portal-content>:first-child{margin-top:0}
 .portal-content .production-table-scroll{max-width:100%;overflow-x:auto}.portal-content table{width:100%}.portal-content iframe{max-width:100%}.portal-content .readonly-value{display:block;padding:8px 0;color:var(--pd-ink)}
 .portal-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}.portal-tabs a{min-height:44px;padding:10px 14px}.portal-content .portal-list{display:grid;gap:12px}.portal-content .portal-list article{padding:16px;border:1px solid var(--pd-line);border-radius:12px;background:var(--pd-sheet)}
+.portal-customer .portal-content .portal-panel-tabs{display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;margin:12px 0 16px;padding:0;border:0;border-bottom:1px solid var(--pd-line);background:transparent}
+.portal-customer .portal-content .portal-panel-tabs [role=tab]{display:flex;flex:0 0 auto;align-items:center;justify-content:center;min-height:46px;padding:10px 12px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--pd-muted);background:transparent;text-decoration:none;font-size:13px;white-space:nowrap;box-sizing:border-box}
+.portal-customer .portal-content .portal-panel-tabs [aria-selected=true]{border-bottom-color:var(--pd-green);color:var(--pd-green);font-weight:600}
+.portal-customer .portal-content [role=tabpanel][hidden]{display:none!important}
 /* Kerangka Kabar memakai ukuran yang sama sebelum CSS feed tujuan datang. */
 .portal-customer .kb.pelanggan-halaman{max-width:1060px}
 .portal-customer [data-portal-kabar-tabs] a{display:flex;align-items:center;min-height:44px;box-sizing:border-box;border-bottom:2px solid transparent;text-decoration:none;color:var(--pd-muted)}
@@ -291,3 +295,18 @@ body.portal-customer .portal-sidebar .portal-brand{border:0;box-shadow:none;bord
 .portal-baca-garis{height:68px;border-radius:8px;background:linear-gradient(var(--pd-line) 0 0) 0 0/80% 10px no-repeat,linear-gradient(var(--pd-line) 0 0) 0 26px/60% 10px no-repeat;opacity:.5}
 [data-portal-menunggu] input:disabled,[data-portal-menunggu] select:disabled,[data-portal-menunggu] button:disabled{cursor:wait;opacity:.7}
 @media(max-width:600px){.pelanggan-proses-angka>div{grid-template-columns:minmax(0,1fr);row-gap:4px}.pelanggan-proses-angka dd{text-align:left}.pelanggan-proses-angka dd small{max-width:none}}
+
+/* Satu hirarki pelanggan; tab tetap ringkas setelah CSS native dimuat. */
+.portal-customer .portal-content .pelanggan-detail h1{font-size:clamp(1.25rem,3vw,1.65rem);line-height:1.25;margin-block:0 8px;overflow-wrap:anywhere}
+.portal-customer .portal-content .pelanggan-detail h2{font-size:1.12rem;line-height:1.4}
+.portal-customer .portal-content .pelanggan-hero-proses{padding:16px;margin-bottom:12px}
+.portal-customer .portal-content .pelanggan-hero-proses p{margin-block:8px;line-height:1.5}
+.portal-customer .portal-content .pelanggan-detail-kode{font-size:.85rem;color:var(--pd-muted)}
+.portal-customer .portal-content .pelanggan-detail a:not([role=tab]):not(.btn),.portal-customer .pelanggan-catatan-halaman a,.portal-customer .pelanggan-rincian summary{min-height:44px;display:inline-flex;align-items:center;padding-block:8px;box-sizing:border-box;overflow-wrap:anywhere}
+.portal-customer .portal-content summary{min-height:44px;line-height:1.5;padding-block:10px;cursor:pointer}
+.portal-customer .portal-content a:focus-visible,.portal-customer .portal-content summary:focus-visible{outline:3px solid var(--pd-green);outline-offset:3px}
+.portal-customer .portal-content .portal-catatan-bobot{margin-block:14px;border-left:3px solid var(--pd-green)}
+.portal-customer .portal-content .portal-catatan-bobot p{line-height:1.6;overflow-wrap:anywhere}
+.portal-customer .portal-content .pelanggan-kosong{padding:14px;margin:0;line-height:1.6}
+.portal-customer .portal-content .pelanggan-detail [role=tabpanel]{min-width:0}
+@media(max-width:600px){.portal-customer .portal-content .pelanggan-hero-proses{padding:12px}.portal-customer .portal-content .portal-panel-tabs{margin-block:10px 12px}.portal-customer .portal-content .portal-panel-tabs [role=tab]{padding-inline:12px}}

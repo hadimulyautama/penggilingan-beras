@@ -179,6 +179,16 @@ async def siapkan_detail(request,name,ctx):
             bobot_pengeringan=[d['bobot_pengeringan']] if d.get('bobot_pengeringan') else [])
         if jenis in ('pengeringan','pendinginan') and inti['angka']:inti['angka']=('Gabah basah saat masuk',inti['angka'][1])
         siapkan(inti)
+        if jenis in ('pengeringan','pendinginan') and d.get('batch_jumlah')==0:
+            # Jumlah kosong dari agregat sumber lama bukan bukti timbang nol.
+            inti['angka']=('Bahan masuk','Belum tercatat')
+            inti['catatan_data']='Rincian bahan asal belum tersedia pada catatan proses ini.'
+            for e in inti['bobot_pengeringan']:
+                e['basah']='Belum tercatat'
+        if inti['status']=='Selesai':
+            for e in inti['bobot_pengeringan']:
+                e['catatan']=[v.replace('Pengeringan belum selesai; estimasi hasil akhir belum tersedia.',
+                    'Waktu selesai pengeringan belum tercatat; estimasi hasil akhir belum tersedia.') for v in e.get('catatan',[])]
         # Penimbangan yang benar-benar tercatat dapat lebih baru daripada
         # kejadian pendinginan; bukan waktu halaman dibuka.
         for e in inti['bobot_pengeringan']:

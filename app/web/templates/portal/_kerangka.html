@@ -1,5 +1,6 @@
 {# Label dan tempat baca saja. Tidak berisi saldo, identitas, hak, atau aksi tulis. #}
 {% include 'portal/_proses_kerangka.html' %}
+{% include 'portal/_rincian_kerangka.html' %}
 {% for path,label,key in MENU %}
 <template data-portal-tujuan="/pelanggan/{{ path }}">
 <div class="pelanggan-halaman {{ {'ringkasan':'pelanggan-beranda','masuk':'pelanggan-penerimaan','pekerjaan':'pelanggan-proses-halaman','riwayat':'pelanggan-catatan-halaman','laporan':'pelanggan-catatan-halaman','pengambilan':'pelanggan-pengambilan keluar-ringkas'}.get(key,'') }}" data-portal-menunggu="{{ key }}">

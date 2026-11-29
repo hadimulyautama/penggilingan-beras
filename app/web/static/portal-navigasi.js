@@ -85,6 +85,18 @@
   var main = document.getElementById('isi-pelanggan');
   if (!main || !window.fetch || !window.history) return;
   var akun = document.body.getAttribute('data-portal-akun'), sentuhan = 0;
+  // Konteks baca saja, di memori shell ini. Tidak menyimpan isi/identitas
+  // pelanggan dalam storage, dan tidak menjadi sumber otorisasi server.
+  var kembali = new Map();
+  function ingatKembali(url) {
+    var now = new URL(location.href), next = new URL(url, location.href);
+    if (next.pathname === now.pathname) return;
+    var list = ['/pelanggan/barang-masuk','/pelanggan/barang-keluar','/pelanggan/riwayat-proses','/pelanggan/laporan','/pelanggan/barang-saya','/pelanggan/jasa-saya'];
+    if (list.includes(now.pathname) && !list.includes(next.pathname)) {
+      kembali.set(next.pathname, now.pathname + now.search);
+      if (kembali.size > 32) kembali.delete(kembali.keys().next().value);
+    } else if (kembali.has(now.pathname) && !list.includes(next.pathname)) kembali.set(next.pathname, kembali.get(now.pathname));
+  }
   var janji = new Map(), pesan = null, timer = null, isiMenunggu = null, statusSibuk = null;
   function nonce() {
     return document.cookie.split('; ').find(function (s) { return s.indexOf('produksi_csrf=') === 0; }) || '';
@@ -192,6 +204,7 @@
   function pasang(html, url, dorong, gulung, otomatis) {
     if (nonce() !== sesi) return false;
     if (otomatis && window.PORTAL_PROSES_BACA) url = PORTAL_PROSES_BACA.alamatSegar(url);
+    if (otomatis && window.PORTAL_PANEL_BACA) url = PORTAL_PANEL_BACA.alamatSegar(url);
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var baru = doc.getElementById('isi-pelanggan');
     if (!baru || doc.body.getAttribute('data-portal-akun') !== akun) return false;
@@ -205,6 +218,10 @@
       if (!ada) document.head.appendChild(link.cloneNode(true));
     });
     if (window.PORTAL_KERANGKA) window.PORTAL_KERANGKA.pertahankanKontrol(main, baru);
+    var asal = kembali.get(new URL(url, location.href).pathname);
+    if (asal) baru.querySelectorAll('a[href]').forEach(function (a) {
+      if (a.textContent.trim().startsWith('← Kembali')) a.setAttribute('href', asal);
+    });
     main.replaceChildren.apply(main, Array.from(baru.childNodes));
     // Hanya dua skrip baca yang memang diizinkan proyeksi portal. Skrip
     // aksi produksi tidak pernah ikut dijalankan dalam portal pelanggan.
@@ -243,6 +260,7 @@
   window.PORTAL_NAV = { buka: function (url, judul) {
     var u = new URL(url, location.href);
     if (!aman(u) || nonce() !== sesi) { router.bersihkan(); location.assign(u.href); return; }
+    ingatKembali(u.href);
     return router.pindah(u.pathname + u.search, u.pathname + u.search !== alamat(), 0, judul);
   } };
   router.ingat(alamat(), document.documentElement.outerHTML);
@@ -304,6 +322,8 @@
     if (document.hidden || (navigator.connection && navigator.connection.saveData)) return;
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a) return;
+    if (window.PORTAL_PANEL_BACA && PORTAL_PANEL_BACA.lokal(a)) return;
+    if (a.closest('.portal-proses-tabs')) return;
     var url = new URL(a.href, location.href);
     if (!aman(url) || url.pathname + url.search === alamat() || nonce() !== sesi) return;
     clearTimeout(hover);

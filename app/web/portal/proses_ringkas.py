@@ -93,16 +93,17 @@ def detail(content,r,ctx,env):
     request=ctx.get('request')
     nav=root.select_one('[role=tablist]')
     panels=root.select('[role=tabpanel]')
-    if (request and request.url.path.startswith('/proses-aktif/') and nav
+    if (request and nav
             and len(panels)==4 and r['jenis'] in ('pengeringan','pendinginan','giling','sosoh')):
         # A customer read already contains all four authorized panels. Keep
         # them adjacent to their tabs, rather than inside a second disclosure.
         # No staff controller, form or transaction is installed here.
-        root['data-portal-proses']=r['jenis']
+        aktif=request.url.path.startswith('/proses-aktif/')
+        if aktif:root['data-portal-proses']=r['jenis']
         root['class']=[*root.get('class',[]),'pelanggan-proses-detail-ringkas']
         # Staff tab classes carry !important layout rules in asynchronously
         # imported CSS. This read component owns its tab presentation.
-        nav['class']=['portal-proses-tabs']
+        nav['class']=['portal-proses-tabs' if aktif else 'portal-panel-tabs']
         overview=root.select_one('#panel-ringkasan')
         history=root.select_one('#panel-riwayat')
         weight=root.select_one('[data-portal-ringkas=berat]')

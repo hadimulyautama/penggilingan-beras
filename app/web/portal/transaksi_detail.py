@@ -53,13 +53,11 @@ def ringkas_transaksi(s, base):
             for p in list(header.select(':scope>p')):
                 text=p.get_text(' ',strip=True)
                 if text.startswith(('Pihak pada tiket:','Pemilik catatan:')) or not text:p.decompose()
-            for small in header.select('.penerimaan-bobot>small'):
-                if small.get_text(strip=True).startswith('Sumber bobot:'):small.decompose()
             if header.h1:
                 judul=header.h1.get_text(strip=True)
                 nama={'GABAH_KERING':'Gabah kering','GABAH_BASAH':'Gabah basah','BERAS_PK':'Beras pecah kulit (PK)','PK':'Beras pecah kulit (PK)','Beras PK':'Beras pecah kulit (PK)'}
                 if judul in nama:header.h1.string=nama[judul]
-        hapus_baris({'Tiket','Status tiket','Catatan penerimaan','Sumber bobot','Cara penimbangan','Arah','Pihak pada tiket','Pemilik catatan','Status transaksi','Status kontrol','Batas bawah / atas'})
+        hapus_baris({'Tiket','Status tiket','Catatan penerimaan','Arah','Pihak pada tiket','Pemilik catatan','Status transaksi','Batas bawah / atas'})
         for title in ('Jejak penerimaan',):
             for section in sections(title):section.decompose()
         for a in list(root.select('a[href]')):

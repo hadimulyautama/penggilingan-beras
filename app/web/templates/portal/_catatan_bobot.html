@@ -1,0 +1,12 @@
+{% import '_stok.html' as st %}
+<section class="pelanggan-panel portal-catatan-bobot" aria-labelledby="judul-catatan-bobot">
+<h2 id="judul-catatan-bobot">Pembanding bobot &amp; catatan</h2>
+<dl class="pelanggan-fakta">
+{% for label,key in [('Berat pada nota / acuan','berat_acuan_kg'),('Berat barang pada tiket','berat_barang_kg'),('Selisih yang tercatat pada tiket','selisih_kg')] %}
+<div><dt>{{ label }}</dt><dd>{{ (st.kg_rinci(timbang[key]) ~ ' kg') if timbang[key] is not none else 'Belum tercatat' }}</dd></div>{% endfor %}
+</dl>
+<p class="pelanggan-redup">Pembanding ini mengikuti tiket. Berat diterima dan sisa stok dapat memiliki dasar berbeda; angka antar tahap tidak dijumlahkan.</p>
+{% if tiket and tiket.sebab_bobot %}<p><strong>Dasar bobot:</strong> {{ tiket.sebab_bobot }}</p>{% endif %}
+{% for label,key in [('Keterangan petugas','keterangan'),('Catatan petugas','catatan')] %}{% if timbang[key] %}<p><strong>{{ label }}:</strong> {{ timbang[key] }}</p>{% endif %}{% endfor %}
+<p class="pelanggan-redup">Status penyelesaian belum tersedia sebagai catatan terstruktur. Catatan di atas tidak otomatis berarti pengembalian uang, refaksi atau tambahan barang sudah dilakukan. Jika perlu penjelasan, hubungi petugas dengan kode tiket ini.</p>
+</section>

@@ -1,0 +1,11 @@
+{% for key,label,param,prefix,tabs,cols in DETAIL_KERANGKA %}
+<template data-portal-tujuan="detail-{{ key }}">
+<div class="pelanggan-halaman pelanggan-detail" data-portal-menunggu="{{ key }}">
+<header class="pelanggan-sapaan"><h1>{{ label }}</h1><p class="pelanggan-redup">Identitas, angka dan catatan ditampilkan setelah akses diperiksa.</p></header>
+{% if tabs %}<nav class="portal-panel-tabs" role="tablist" aria-label="Bagian {{ label|lower }}" aria-describedby="portal-detail-menunggu">
+{% for k,n in tabs %}<a id="{{ prefix ~ '-' if prefix else '' }}tab-{{ k }}" role="tab" aria-controls="{{ prefix ~ '-' if prefix else '' }}panel-{{ k }}" data-portal-detail-tab="{{ k }}" data-portal-tab-param="{{ param }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}" href="#">{{ n }}</a>{% endfor %}</nav>{% endif %}
+<section class="pelanggan-panel"><h2>{{ 'Daftar catatan' if key.startswith('daftar-') else 'Rincian barang' if key=='stok' else 'Isi dokumen' if key=='dokumen' else 'Ringkasan catatan' }}</h2>
+<p id="portal-detail-menunggu" role="status">Memuat catatan…</p>
+<div class="production-table-scroll" tabindex="0"><table><thead><tr>{% for c in cols %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead><tbody><tr><td colspan="{{ cols|length }}">Menunggu data, bukan nilai nol.</td></tr></tbody></table></div>
+</section></div></template>
+{% endfor %}

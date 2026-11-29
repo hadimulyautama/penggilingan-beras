@@ -5,7 +5,7 @@ are never mutated. Native data, tables, process detail and PDFs remain shared.
 """
 import copy
 import re
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 from bs4 import BeautifulSoup
 from fastapi.responses import HTMLResponse
 from jinja2 import ChoiceLoader, DictLoader
@@ -171,6 +171,12 @@ def read_only(html, base, *, origin=None, report_available=None):
     for button in list(s.find_all('button')):
         if not button.find_parent('form') and button.get('id')!='bagikan-pdf':button.decompose()
     for table in list(s.find_all('table')):
+        tbody=table.find('tbody')
+        section=table.find_parent('section')
+        note=section.select_one('.pelanggan-kosong') if section else None
+        if tbody is not None and not tbody.find('tr') and note:
+            row=s.new_tag('tr');cell=s.new_tag('td',attrs={'colspan':max(1,len(table.select('thead th')))})
+            cell.append(note.extract());row.append(cell);tbody.append(row)
         if not table.find_parent(class_='production-table-scroll'):
             table.wrap(s.new_tag('div',attrs={'class':'production-table-scroll','tabindex':'0'}))
     for frame in s.find_all('iframe',src=True):
@@ -193,6 +199,21 @@ def read_only(html, base, *, origin=None, report_available=None):
     from .dokumen_detail import ringkas as ringkas_dokumen
     from .lanjutan import ringkas as ringkas_lanjutan
     from .kabar import ringkas as ringkas_kabar
+    from .qc_beras import ringkas as ringkas_qc_beras
+    s=ringkas_qc_beras(s,base)
+    for nav in s.select('[role=tablist]'):
+        if 'portal-proses-tabs' not in nav.get('class',[]):
+            nav['class']=['portal-panel-tabs']
+            nav.attrs.pop('hidden',None)
+        for a in nav.select('a[role=tab][href]'):
+            u=urlsplit(a['href'])
+            if u.path.removeprefix('/pelanggan')==urlsplit(base).path.removeprefix('/pelanggan'):
+                q=[(k,v) for k,v in parse_qsl(u.query) if k not in ('pelanggan_id','pemilik','kepemilikan')]
+                a['href']=urlunsplit(('', '', '/pelanggan'+u.path.removeprefix('/pelanggan'),urlencode(q),u.fragment))
+    for el in s.select('.masuk-jenis,option'):
+        names={'GABAH_KERING':'Gabah kering','GABAH_BASAH':'Gabah basah','BERAS_PK':'Beras pecah kulit (PK)'}
+        text=el.get_text(' ',strip=True)
+        if text in names:el.string=names[text]
     s=ringkas(bahasa_pelanggan(s,base),base,report_available=report_available)
     return str(ringkas_kabar(ringkas_lanjutan(ringkas_dokumen(ringkas_transaksi(s,base),base),base),base))
 
@@ -277,6 +298,8 @@ def render_customer(request, name, *, status_code=200, **ctx):
     content=read_only(body,path,origin=str(request.base_url),report_available=report_available)
     from .identitas_proses import tampilkan_detail
     content=tampilkan_detail(content,ctx,env)
+    from .catatan_bobot import tampilkan as tampilkan_bobot
+    content=tampilkan_bobot(content,ctx,env)
     return shell(request,content,status_code=status_code,title=ctx.get('page_title') or ctx.get('breadcrumb_detail') or 'Portal pelanggan')
 
 
@@ -284,9 +307,10 @@ def shell(request,content,*,title='Portal pelanggan',status_code=200):
     from app.web.tampilan import templates
     from hmu_tampilan import CAP_ASET as VERSI
     scope=request.state.portal_scope
+    from .kerangka import DETAIL
     html=templates.env.get_template('portal/shell.html').render(request=request,
         title=title,content=Markup(content),reader=scope.reader,MENU=MENU,
-        active=active_menu(request.url.path),CSRF=csrf_context(request),VERSI=VERSI,
+        active=active_menu(request.url.path),CSRF=csrf_context(request),VERSI=VERSI,DETAIL_KERANGKA=DETAIL,
         light=request.cookies.get('produksi_terik','1')=='1')
     return HTMLResponse(html,status_code=status_code,headers={'Cache-Control':'no-store, private','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow'})
 

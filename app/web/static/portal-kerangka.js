@@ -16,18 +16,25 @@
     const process=/^\/pelanggan\/proses-aktif\/(pengeringan|pendinginan|giling|sosoh)\/[\w-]+$/.exec(path);
     if(process)return {template:'proses-'+process[1],label:{pengeringan:'Pengeringan gabah',pendinginan:'Pendinginan gabah',giling:'Penggilingan gabah',sosoh:'Penyosohan'}[process[1]],key:'pekerjaan'};
     const detail = [
-      [/^\/pelanggan\/barang-masuk\/\d+(?:\/serah-terima)?$/, 'Rincian barang masuk','masuk'],
-      [/^\/pelanggan\/barang-keluar\/\d+(?:\/serah-terima)?$/, 'Rincian pengambilan barang','pengambilan'],
-      [/^\/pelanggan\/retur\/(?:\d+|tiket\/\d+|pengajuan\/\d+)$/, 'Barang dikembalikan','pengambilan'],
-      [/^\/pelanggan\/proses-aktif\/(?:giling|sosoh|pengeringan|pendinginan)\/[\w-]+$/, 'Rincian proses berjalan','pekerjaan'],
-      [/^\/pelanggan\/riwayat-qc\/[\w-]+(?:\/[\w-]+)?$/, 'Pemeriksaan mutu','stok'],
-      [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan|transfer)(?:\/\d+)?$/, 'Riwayat proses','riwayat'],
-      [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan)\/\d+\/laporan$/, 'Laporan proses','laporan'],
-      [/^\/pelanggan\/stok(?:\/pk\/detail|-pk-jasa|-produk-jasa(?:\/detail)?|-karung-jasa)?$/, 'Rincian barang saya','stok'],
-      [/^\/pelanggan\/jasa\/\d+(?:\/nota)?$/, 'Rekap barang','laporan']
+      [/^\/pelanggan\/barang-(?:masuk|keluar)\/\d+\/serah-terima$/, 'dokumen','laporan'],
+      [/^\/pelanggan\/barang-masuk\/\d+$/, 'penerimaan','masuk'],
+      [/^\/pelanggan\/barang-keluar\/\d+$/, 'pengambilan','pengambilan'],
+      [/^\/pelanggan\/retur$/, 'daftar-retur','pengambilan'],
+      [/^\/pelanggan\/retur\/(?:\d+|tiket\/\d+|pengajuan\/\d+)$/, 'retur','pengambilan'],
+      [/^\/pelanggan\/riwayat-qc\/beras-hasil-sosoh\/[\w-]+$/, 'qc-beras','stok'],
+      [/^\/pelanggan\/riwayat-qc\/[\w-]+\/[\w-]+$/, 'qc','stok'],
+      [/^\/pelanggan\/riwayat-qc\/[\w-]+$/, 'daftar-mutu','stok'],
+      [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan)\/\d+\/laporan$/, 'dokumen','laporan'],
+      [/^\/pelanggan\/(riwayat-(?:giling|sosoh|pengeringan|transfer))\/\d+$/, null,'riwayat'],
+      [/^\/pelanggan\/riwayat-(?:giling|sosoh|pengeringan|transfer)$/, 'rekap','riwayat'],
+      [/^\/pelanggan\/stok(?:\/pk\/detail|-pk-jasa|-produk-jasa(?:\/detail)?|-karung-jasa)?$/, 'stok','stok'],
+      [/^\/pelanggan\/jasa\/\d+(?:\/nota)?$/, 'rekap','laporan']
     ].find(([p]) => p.test(path));
-    return detail ? {template:'rincian',label:detail[1],key:detail[2]} : null;
+    if(!detail)return null;
+    const key=detail[1]||detail[0].exec(path)[1];
+    return {template:'detail-'+key,label:'Rincian catatan',key:detail[2]};
   }
+
   function tandai(key) {
     utama.forEach(([p,,k]) => document.querySelectorAll('.portal-sidebar nav a[href="/pelanggan/'+p+'"],.portal-bawah a[href="/pelanggan/'+p+'"]').forEach(a => {
       if (k===key) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
@@ -41,6 +48,11 @@
     if(!template)return false;
     const fragment=template.content.cloneNode(true),u=new URL(url,location.href);
     if(r.template==='rincian')fragment.querySelector('h1').textContent=r.label;
+    fragment.querySelectorAll('[data-portal-detail-tab]').forEach(a=>{
+      const key=a.dataset.portalDetailTab,param=a.dataset.portalTabParam,t=new URL(u.href);
+      t.searchParams.set(param,key);a.href=t.pathname+t.search;
+      const selected=key===(u.searchParams.get(param)||'ringkasan');a.setAttribute('aria-selected',String(selected));a.tabIndex=selected?0:-1;
+    });
     if(r.template.startsWith('proses-'))fragment.querySelectorAll('[data-portal-proses-tab]').forEach(a=>{
       const t=new URL(u.href);t.searchParams.set('tab_detail',a.dataset.portalProsesTab);t.hash='panel-'+a.dataset.portalProsesTab;a.setAttribute('href',t.pathname+t.search+t.hash);
     });
@@ -59,7 +71,7 @@
     }
     main.inert=false;main.replaceChildren(fragment);main.scrollTop=gulung||0;
     if(!document.body.classList.contains('sidebar-open'))main.focus({preventScroll:true});
-    document.title=r.label+' · PadiFlow Pelanggan';tandai(r.key);
+    document.title=(fragment.querySelector('h1')?.textContent||main.querySelector('h1')?.textContent||r.label)+' · PadiFlow Pelanggan';tandai(r.key);
     return {historyReady:true};
   }
   // Keep the actual filter controls when data arrives. They stay disabled while
@@ -76,6 +88,16 @@
         oldNav.removeAttribute('aria-describedby');nextNav.replaceWith(oldNav);
       }
       const h=process.querySelector('h1'),nextH=nextProcess.querySelector('h1');if(h&&nextH){h.textContent=nextH.textContent;nextH.replaceWith(h);}
+    }
+    const oldPanelNav=main.querySelector('.portal-panel-tabs'),nextPanelNav=fresh.querySelector('.portal-panel-tabs');
+    if(oldPanelNav&&nextPanelNav){
+      const a=[...oldPanelNav.querySelectorAll('[role=tab]')],b=[...nextPanelNav.querySelectorAll('[role=tab]')];
+      if(a.length===b.length&&a.every((n,i)=>n.id===b[i].id&&n.getAttribute('aria-controls')===b[i].getAttribute('aria-controls'))){
+        const focus=a.includes(document.activeElement)?document.activeElement:null;
+        a.forEach((n,i)=>{[...n.attributes].forEach(v=>n.removeAttribute(v.name));[...b[i].attributes].forEach(v=>n.setAttribute(v.name,v.value));n.replaceChildren(...b[i].childNodes);});
+        nextPanelNav.replaceWith(oldPanelNav);oldPanelNav.removeAttribute('aria-describedby');
+        if(focus)requestAnimationFrame(()=>{if(focus.isConnected)focus.focus({preventScroll:true});});
+      }
     }
     const old=main.querySelector('.pelanggan-filter-masuk,.pelanggan-filter-catatan');
     const next=fresh.querySelector('.pelanggan-filter-masuk,.pelanggan-filter-catatan');

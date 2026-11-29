@@ -6,6 +6,7 @@
 {% if r.bobot_pengeringan %}{{ bobot_proses(r.bobot_pengeringan,r.jenis!='pengeringan') }}{% elif r.angka %}<dl class="pelanggan-proses-angka pelanggan-inti-fakta"><div><dt>{{ r.angka[0] }}</dt><dd>{{ r.angka[1] }}</dd></div></dl>{% endif %}
 {{ kemajuan(r,'progres-detail') }}
 {% if r.catatan %}<p class="pelanggan-perhatian-proses">{{ r.catatan }}</p>{% endif %}
+{% if r.catatan_data %}<p class="pelanggan-redup">{{ r.catatan_data }}</p>{% endif %}
 {% if r.petunjuk %}<p class="pelanggan-petunjuk-proses">{{ r.petunjuk }}</p>{% endif %}
 {% if not r.bobot_pengeringan|selectattr('terukur')|list %}{{ pembaruan(r,true) }}{% endif %}
 </header>

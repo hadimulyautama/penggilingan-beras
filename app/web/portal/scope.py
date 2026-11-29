@@ -16,6 +16,7 @@ MODELS = {
     'transfer': (InternalTransfer, 'kode_transfer'),
     'gabah-basah': (PurchaseBatch, 'kode_batch'), 'gabah-kering': (PurchaseBatch, 'kode_batch'),
     'pk-luar': (PkPurchaseBatch, 'kode_batch'), 'pk-hasil-giling': (MillingProcess, 'kode_proses'),
+    'beras-hasil-sosoh': (PolishingProcess, 'kode_proses'),
 }
 
 
