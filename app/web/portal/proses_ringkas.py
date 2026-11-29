@@ -107,7 +107,12 @@ def detail(content,r,ctx,env):
         history=root.select_one('#panel-riwayat')
         weight=root.select_one('[data-portal-ringkas=berat]')
         notes=root.select_one('[data-portal-ringkas=catatan]')
+        if weight and not r.get('bobot_pengeringan'):
+            # This disclosure only explains weighing/estimation provenance;
+            # without those records it was an empty customer control.
+            weight.decompose();weight=None
         if weight:
+            weight.find('summary').string='Dasar angka berat'
             if r['jenis'] in ('pengeringan','pendinginan'):overview.append(weight.extract())
             else:overview.insert(0,weight.extract())
         if notes:history.insert(0,notes.extract())

@@ -18,6 +18,11 @@ Tab menunggu data sebelum dapat dipakai. Sesudah satu pembacaan sah, pindah
 tab memakai panel yang sudah tersedia: tidak memuat dokumen atau mengulang
 SQL. Tab ini berada langsung di halaman, tanpa lipatan Bahan dan riwayat.
 URL/deep link, keyboard, fokus, gulir dan Kembali tetap berfungsi.
+Tab memakai satu baris dengan pengguliran setempat pada layar sangat sempit,
+dan kelas khusus portal agar refresh/reload tidak membawa gaya tab operator.
+Tahapan pengeringan adalah informasi pada Riwayat, bukan deret tab kedua.
+Dasar angka berat menjelaskan penimbangan/perkiraan yang memang tersedia;
+kontrol penjelasan kosong tidak ditampilkan pada jenis proses lain.
 
 Pembaruan memakai satu pengatur dan cache memori tab yang sudah ada, bukan
 polling atau cache HTML persisten tambahan. Saat halaman terlihat, pengatur
