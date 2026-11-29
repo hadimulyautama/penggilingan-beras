@@ -297,6 +297,10 @@ def render_customer(request, name, *, status_code=200, **ctx):
             if t.get('proses'):t['proses']=[(code,href) for code,href in t['proses'] if code in scope.codes]
         d['berjalan']=sum(r['status']=='proses' for r in d['proses'])
         for j in d['pesanan']:j['boleh_tutup']=j['boleh_batal']=False
+    if name=='riwayat_pengeringan_detail.html':
+        from .label_bobot import bahan_pengeringan
+        label=bahan_pengeringan(ctx.get('k'),ctx.get('d') or {})
+        if label is not None:ctx['PORTAL_BAHAN_PENGERINGAN']=label
     env=_env_pelanggan(templates.env,templates.env.loader)
     # Native stock-navigation computes visible groups from these already scoped rows.
     body=env.get_template(name).render(**ctx)
