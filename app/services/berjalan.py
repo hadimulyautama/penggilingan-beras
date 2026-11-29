@@ -3006,7 +3006,8 @@ async def _kartu_silo_g2(db: AsyncSession, asal_silo, *, read_scope=None, wareho
             # BUKAN silo yang sedang menunggu mesin: yang membacanya perlu tahu
             # bahwa angka ini sisa isian yang baru saja ditutup, bukan muatan
             # yang belum tersentuh.
-            keadaan=("sisanya sudah dicatat · mesin masih memakai silo lain"
+            keadaan=(("Periksa saldo negatif" if status == 'negatif' else "Bobot belum tersedia") if anomali else
+                     "sisanya sudah dicatat · mesin masih memakai silo lain"
                      if silo.id in sisa_dicatat
                      else (f"mesin sosoh sedang dipakai {kode_jalan}"
                            if kode_jalan else "mesin sosoh sedang dipakai")

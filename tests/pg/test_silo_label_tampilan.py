@@ -74,6 +74,7 @@ async def test_anomali_terlihat_kedua_daftar_dan_tidak_menawarkan_mulai(pg,gudan
         home=next(r for r in await alur_beranda.daftar_silo(db,'g2') if r['id']==sid)
         assert home['status_tampilan']==status_bobot(kg)
         assert row.aksi is None and row.pilihan==[] and row.nota
+        assert 'mulai' not in row.keadaan.lower()
         assert row.utama==(label_bobot(kg),'kg')
         html=BeautifulSoup(render_silo([home]),'html.parser')
         summary=html.select_one('summary')
