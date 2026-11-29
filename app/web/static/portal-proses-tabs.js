@@ -23,6 +23,7 @@
   const u=new URL(location.href),hash=u.hash.slice(1),query=u.searchParams.get('tab_detail');
   const selected=g.tabs.find(t=>t.getAttribute('aria-selected')==='true');
   show(root,g.panels.some(p=>p.id===hash)?hash:query&&g.panels.some(p=>p.id==='panel-'+query)?'panel-'+query:selected?.getAttribute('aria-controls')||g.panels[0].id);
+  if(g.nav.portalProsesFocus?.isConnected){g.nav.portalProsesFocus.focus({preventScroll:true});delete g.nav.portalProsesFocus;}
  }
  document.addEventListener('click',e=>{
   if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!path.test(location.pathname))return;
@@ -46,5 +47,11 @@
  window.addEventListener('portal:halaman',prepare);
  window.addEventListener('hashchange',prepare);
  window.addEventListener('popstate',prepare);
+ // A background read may finish after a local tab click. Its data is still
+ // current for this process, but the older request URL must not select a tab.
+ window.PORTAL_PROSES_BACA={alamatSegar(value){
+  if(!path.test(location.pathname)||!document.querySelector('[data-portal-proses]'))return value;
+  const u=new URL(value,location.href);return base(u.href)===base(location.href)?location.pathname+location.search:value;
+ }};
  prepare();
 })();

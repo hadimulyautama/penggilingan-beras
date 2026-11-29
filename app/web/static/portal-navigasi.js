@@ -179,6 +179,7 @@
   }
   function pasang(html, url, dorong, gulung, otomatis) {
     if (nonce() !== sesi) return false;
+    if (otomatis && window.PORTAL_PROSES_BACA) url = PORTAL_PROSES_BACA.alamatSegar(url);
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var baru = doc.getElementById('isi-pelanggan');
     if (!baru || doc.body.getAttribute('data-portal-akun') !== akun) return false;

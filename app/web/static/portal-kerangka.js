@@ -62,6 +62,7 @@
       const oldNav=process.querySelector('.portal-proses-tabs'),nextNav=nextProcess.querySelector('.portal-proses-tabs');
       const oldTabs=[...oldNav?.querySelectorAll('[role=tab]')||[]],nextTabs=[...nextNav?.querySelectorAll('[role=tab]')||[]];
       if(oldTabs.length===4&&nextTabs.length===4&&oldTabs.every((a,i)=>a.id===nextTabs[i].id&&a.getAttribute('aria-controls')===nextTabs[i].getAttribute('aria-controls'))){
+        if(oldTabs.includes(document.activeElement))oldNav.portalProsesFocus=document.activeElement;
         oldTabs.forEach((a,i)=>{[...a.attributes].forEach(v=>a.removeAttribute(v.name));[...nextTabs[i].attributes].forEach(v=>a.setAttribute(v.name,v.value));a.replaceChildren(...nextTabs[i].childNodes);});
         oldNav.removeAttribute('aria-describedby');nextNav.replaceWith(oldNav);
       }
