@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/tabel-standar.css?v={{ VERSI }}">
 <link rel="stylesheet" href="/static/komponen-portal.css?v={{ VERSI }}">
 <link rel="stylesheet" href="/static/padiflow-brand.css?v={{ VERSI }}">
-<link rel="stylesheet" href="/static/portal-pelanggan.css?v={{ VERSI }}-alur18">
+<link rel="stylesheet" href="/static/portal-pelanggan.css?v={{ VERSI }}-alur17">
 <script src="/static/portal-pelanggan.js?v={{ VERSI }}-alur14" defer></script>
 <script src="/static/keadaan-baca.js?v={{ VERSI }}"></script>
 <script src="/static/portal-kerangka.js?v={{ VERSI }}-1" defer></script>
@@ -27,8 +27,8 @@
 <main class="isi portal-content" id="isi-pelanggan" tabindex="-1">{{ content }}</main></div>
 {% include 'portal/_kerangka.html' %}
 <nav class="portal-bawah" aria-label="Navigasi utama ponsel">{% for path,label,key in MENU if key in ('ringkasan','stok','pekerjaan') %}<a href="/pelanggan/{{ path }}" {% if active==key %}aria-current="page"{% endif %}>{{ ikon_portal({'ringkasan':'beranda'}.get(key,key)) }}<span>{{ label }}</span></a>{% endfor %}<button type="button" id="menu-pelanggan" class="portal-menu-bawah" aria-controls="sidebar-pelanggan" aria-expanded="false"{% if active not in ('ringkasan','stok','pekerjaan') %} data-current="true"{% endif %}><span aria-hidden="true">☰</span><span>Menu</span></button></nav>
+<noscript><style>@media(max-width:900px){.portal-customer .portal-sidebar{position:static;transform:none;width:100%;max-width:none}.portal-bawah,.portal-tutup-menu,.portal-topbar [data-theme-toggle]{display:none!important}}</style></noscript>
 <!-- Native page styles are loaded above this final shared theme contract. -->
 <link rel="stylesheet" href="/static/komponen-portal.css?v={{ VERSI }}">
-<link rel="stylesheet" href="/static/portal-pelanggan.css?v={{ VERSI }}-alur18">
-<noscript><style>@media(max-width:900px){html.portal-document{height:auto;overflow-y:auto}body.portal-customer{position:static;display:block;min-height:100dvh;overflow:visible}.portal-customer .portal-workspace{display:block;overflow:visible}.portal-customer .portal-content.isi{height:auto;overflow:visible}.portal-customer .portal-sidebar{position:static;transform:none;width:100%;max-width:none}.portal-bawah,.portal-tutup-menu,.portal-topbar [data-theme-toggle]{display:none!important}}</style></noscript>
+<link rel="stylesheet" href="/static/portal-pelanggan.css?v={{ VERSI }}-alur17">
 </body></html>
