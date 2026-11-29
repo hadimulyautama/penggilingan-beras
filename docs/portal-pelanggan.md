@@ -4,6 +4,38 @@ Portal terintegrasi di `/pelanggan`, dengan login `/pelanggan/masuk`.
 Desktop dan ponsel memakai URL yang sama. Identitas dan pengaturan ponsel dibuka melalui Menu.
 Tema memakai cookie `produksi_terik` serta aset dan token warna produksi.
 
+## Standar bersama PadiFlow dan portal pelanggan
+
+Setiap perubahan PadiFlow yang memengaruhi pembaca, komponen tampilan,
+navigasi atau performa harus meninjau dampaknya pada portal dalam kandidat
+yang sama. Karakter UI/UX dan perilaku pembaruan mengikuti standar PadiFlow,
+dengan bahasa pelanggan serta batas data dan tindakan pelanggan yang tetap.
+Jangan membawa tombol operator, izin baru atau data perusahaan/pelanggan lain.
+
+Detail proses aktif pengeringan, pendinginan, penggilingan dan penyosohan
+menampilkan kerangka, empat tab dan struktur panel sebelum respons data.
+Tab menunggu data sebelum dapat dipakai. Sesudah satu pembacaan sah, pindah
+tab memakai panel yang sudah tersedia: tidak memuat dokumen atau mengulang
+SQL. Tab ini berada langsung di halaman, tanpa lipatan Bahan dan riwayat.
+URL/deep link, keyboard, fokus, gulir dan Kembali tetap berfungsi.
+
+Pembaruan memakai satu pengatur dan cache memori tab yang sudah ada, bukan
+polling atau cache HTML persisten tambahan. Saat halaman terlihat, pengatur
+memeriksa ulang berkala dan ketika koneksi/fokus pulih. Detail proses memakai
+penanda bersyarat: sesi, scope dan kepemilikan tetap diperiksa setiap request;
+komposer detail tidak dijalankan bila penanda data tidak berubah. Perubahan
+WAL/snapshot PostgreSQL, restart database atau versi aplikasi membatalkan
+penanda. Perubahan lain pada cluster boleh menimbulkan pembacaan tambahan;
+penanda bukan pengganti otorisasi. Tidak ada penanda pada standby/non-PG atau
+bila data berubah selama render, sehingga pembaca native tetap dipakai.
+
+Data berubah diperbarui otomatis tanpa mengganti tab pilihan, fokus atau
+posisi baca. Respons lama tidak boleh mengembalikan tujuan/tab sebelumnya.
+Pemeriksaan dampak minimal: data berubah/tetap, akses dicabut, pindah tab
+saat refresh tertunda, gagal/Coba lagi, gulir HP, keyboard, desktop,
+Chromium/WebKit dan cache PWA hangat upgrade/rollback. Bedakan bukti fixture
+dari perangkat pelanggan dan catat versi yang benar-benar sudah diterbitkan.
+
 ## Pengalaman pelanggan (1 November 2026)
 
 Navigasi utama terdiri dari **Beranda**, **Barang masuk**, **Barang Saya**,
