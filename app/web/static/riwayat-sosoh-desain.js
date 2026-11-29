@@ -15,6 +15,43 @@ window.PadiRiwayatSosohDesain=function(root){
  }
  const key=root.dataset.rhsActor+'|'+(root.querySelector('.riwayat-koreksi__form [name=_csrf]')?.value||'');
  const memory=window.PADI_RIWAYAT_SOSOH_DRAF||(window.PADI_RIWAYAT_SOSOH_DRAF={}),cache=memory[key]||(memory[key]={});
+ // Kemampuan baca hanya hidup selama klik tautan laporan native yang bersih.
+ // Hover/prefetch, Back dan semua navigasi lain tetap memakai penjaga editor.
+ // Sekali ada interaksi tulis, jangan menebak apakah draf/pending sudah aman.
+ if(window.PINDAH&&typeof PINDAH.aturKerangkaLangsung==='function'){
+  let touched=false,readEvent=null;
+  const forms=[...root.querySelectorAll('form')];
+  const fields=[...root.querySelectorAll('input,select,textarea')];
+  const links=new Set(root.querySelectorAll('a[data-rhs-report-read]'));
+  const address=root.dataset.rhsReport||'';
+  const mark=()=>{touched=true;readEvent=null;};
+  function clean(){
+   if(touched||!root.isConnected||cache.form||root.dataset.rhsReturn!=='0'
+      ||document.querySelector('dialog[open]')||root.querySelector('.riwayat-koreksi[open],[data-gagal-koreksi],[data-rhs-review]:not([hidden])')
+      ||[...root.querySelectorAll('[data-qc-editor]')].some(f=>!f.hidden)
+      ||forms.some(f=>!f.isConnected||f.dataset.menyimpan)
+      ||forms.length!==root.querySelectorAll('form').length
+      ||fields.length!==root.querySelectorAll('input,select,textarea').length)return false;
+   return fields.every(f=>f.isConnected&&root.contains(f)&&(f.tagName==='SELECT'
+    ?[...f.options].every(o=>o.selected===o.defaultSelected)
+    :f.type==='checkbox'||f.type==='radio'?f.checked===f.defaultChecked:f.value===f.defaultValue));
+  }
+  root.pfCanNavigateRead=()=>readEvent?.currentTarget===document&&readEvent.eventPhase===Event.BUBBLING_PHASE&&clean();
+  for(const name of ['input','change','submit'])root.addEventListener(name,mark,true);
+  root.addEventListener('click',e=>{
+   const a=e.target.closest?.('a[data-rhs-report-read]');
+   if(!a){if(e.target.closest?.('button,form,[data-qc-sosoh]'))mark();return;}
+   if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey
+      ||!links.has(a)||a.target||a.hasAttribute('download')||!clean())return;
+   const u=new URL(a.href,location.href),current=new URL(location.href);
+   if(u.origin!==location.origin||u.hash||u.search||u.pathname!==address
+      ||!/^\/riwayat-sosoh\/[1-9]\d{0,9}\/laporan$/.test(address)
+      ||current.pathname!==address.slice(0,-'/laporan'.length))return;
+   // currentTarget/fase kembali kosong setelah dispatch selesai: kemampuan
+   // tidak bergantung urutan microtask dan tidak hidup pada event berikutnya.
+   readEvent=e;
+  },true);
+ }
  const tabs=[...root.querySelectorAll('[data-rhs-tab]')],panels=[...root.querySelectorAll('[data-rhs-panel]')],guide=root.querySelector('#rhs-panduan');
  function show(id,focus=false){if(!panels.some(p=>p.dataset.rhsPanel===id))return;root.dataset.rhsSelected=id;cache.tab=id;for(const p of panels)p.hidden=p.dataset.rhsPanel!==id;for(const b of tabs)b.setAttribute('aria-selected',String(b.dataset.rhsTab===id));if(focus)root.querySelector('[data-rhs-panel="'+id+'"]').scrollIntoView({block:'nearest'});}
  for(const b of tabs)b.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();show(b.dataset.rhsTab);};
