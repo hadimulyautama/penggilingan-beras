@@ -100,13 +100,26 @@ def detail(content,r,ctx,env):
         # No staff controller, form or transaction is installed here.
         root['data-portal-proses']=r['jenis']
         root['class']=[*root.get('class',[]),'pelanggan-proses-detail-ringkas']
-        nav['class']=[*nav.get('class',[]),'portal-proses-tabs']
+        # Staff tab classes carry !important layout rules in asynchronously
+        # imported CSS. This read component owns its tab presentation.
+        nav['class']=['portal-proses-tabs']
         overview=root.select_one('#panel-ringkasan')
         history=root.select_one('#panel-riwayat')
         weight=root.select_one('[data-portal-ringkas=berat]')
         notes=root.select_one('[data-portal-ringkas=catatan]')
-        if weight:overview.insert(0,weight.extract())
+        if weight:
+            if r['jenis'] in ('pengeringan','pendinginan'):overview.append(weight.extract())
+            else:overview.insert(0,weight.extract())
         if notes:history.insert(0,notes.extract())
+        phase=overview.select_one('.pengeringan-tahap')
+        if phase:
+            # Process stages are information, not a second navigation bar.
+            phase['class']=['portal-proses-tahap']
+            phase['aria-label']='Tahapan proses ini'
+            section=s.new_tag('section',attrs={'class':'pelanggan-panel portal-proses-alur'})
+            heading=s.new_tag('h2');heading.string='Tahapan proses'
+            section.append(heading);section.append(phase.extract())
+            history.insert(0,section)
         # Retain factual native sections that live outside the panels, but
         # put them under Ringkasan instead of duplicating a folded page.
         for el in list(root.children):

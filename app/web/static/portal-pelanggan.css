@@ -122,17 +122,22 @@ body.portal-customer .portal-menu{width:auto;flex:0 0 auto;padding:8px 12px}body
    Scrolling/viewport rules intentionally remain those of the restored shell. */
 .portal-customer [data-portal-proses]{padding:0;border:0;box-shadow:none;background:transparent}
 .portal-customer [data-portal-proses]>.pelanggan-inti-ringkas{margin-bottom:16px}
-.portal-customer [data-portal-proses] .portal-proses-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:16px 0;padding:0;border:0;background:transparent}
-.portal-customer [data-portal-proses] .portal-proses-tabs a{display:flex;align-items:center;justify-content:center;min-height:48px;min-width:0;padding:10px 8px;text-align:center;text-decoration:none;font-size:14px;line-height:1.4;white-space:normal;border:1px solid var(--pd-line);border-radius:9px;color:var(--pd-muted);background:var(--pd-sheet)}
-.portal-customer [data-portal-proses] .portal-proses-tabs [aria-selected=true]{color:var(--pd-green);background:var(--pd-soft);border-color:var(--pd-green);font-weight:600}
+.portal-customer .pelanggan-detail[data-portal-proses] .portal-proses-tabs{display:flex;flex-wrap:nowrap;align-items:stretch;gap:6px;overflow-x:auto;max-width:100%;min-height:46px;margin:12px 0 16px;padding:0;border:0;border-bottom:1px solid var(--pd-line);background:transparent;scrollbar-width:thin}
+.portal-customer .pelanggan-detail[data-portal-proses] .portal-proses-tabs a{display:flex;flex:0 0 auto;align-items:center;justify-content:center;min-height:46px;min-width:58px;padding:10px;text-align:center;text-decoration:none;font-size:14px;line-height:1.4;white-space:nowrap;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--pd-muted);background:transparent;box-sizing:border-box}
+.portal-customer .pelanggan-detail[data-portal-proses] .portal-proses-tabs [aria-selected=true]{color:var(--pd-green);border-bottom-color:var(--pd-green);font-weight:600}
 .portal-customer [data-portal-proses] .portal-proses-tabs [aria-disabled=true]{color:var(--pd-muted);cursor:wait}
 .portal-customer [data-portal-proses] [role=tabpanel][hidden]{display:none!important}
 .portal-customer [data-portal-proses]>.pengeringan-panel,.portal-customer [data-portal-proses]>[role=tabpanel]{padding:0;margin:0}
 .portal-customer [data-portal-proses] .pengeringan-bacaan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .portal-customer [data-portal-proses] .pengeringan-bacaan strong{font-size:22px;line-height:1.4;overflow-wrap:anywhere}
 .portal-customer [data-portal-proses] .riwayat-detail__card{border-radius:14px;margin-bottom:14px}
+.portal-customer [data-portal-proses] .portal-proses-tahap{display:grid;gap:0;list-style:none;counter-reset:tahap;margin:0;padding:0}
+.portal-customer [data-portal-proses] .portal-proses-tahap li{display:flex;align-items:center;gap:10px;padding:10px 0;color:var(--pd-muted);border:0;border-bottom:1px solid var(--pd-line);font-size:14px}
+.portal-customer [data-portal-proses] .portal-proses-tahap li:before{counter-increment:tahap;content:counter(tahap);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--pd-soft);font-size:12px}
+.portal-customer [data-portal-proses] .portal-proses-tahap [aria-current=step]{color:var(--pd-green);font-weight:600}
 @media(max-width:600px){
- .portal-customer [data-portal-proses] .portal-proses-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .portal-customer .pelanggan-detail[data-portal-proses] .portal-proses-tabs{gap:2px}
+ .portal-customer .pelanggan-detail[data-portal-proses] .portal-proses-tabs a{font-size:13px;padding:10px 8px}
  .portal-customer [data-portal-proses] .pengeringan-bacaan{grid-template-columns:minmax(0,1fr)}
  .portal-customer [data-portal-proses] .pengeringan-bacaan>div+div{border-left:0;border-top:1px solid var(--pd-line);padding:14px 0 0}
 }

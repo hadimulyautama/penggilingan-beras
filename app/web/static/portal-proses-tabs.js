@@ -12,7 +12,10 @@
  function show(root,id,update=false){
   const g=group(root),index=g?.panels.findIndex(p=>p.id===id);if(!g||index<0)return false;
   if(root.hasAttribute('data-portal-menunggu'))return false;
-  g.panels.forEach((p,i)=>p.hidden=i!==index);g.tabs.forEach((t,i)=>t.setAttribute('aria-selected',String(i===index)));
+  g.panels.forEach((p,i)=>p.hidden=i!==index);g.tabs.forEach((t,i)=>{t.setAttribute('aria-selected',String(i===index));t.tabIndex=i===index?0:-1;});
+  const selected=g.tabs[index].getBoundingClientRect(),bar=g.nav.getBoundingClientRect();
+  if(selected.left<bar.left)g.nav.scrollLeft-=bar.left-selected.left;
+  else if(selected.right>bar.right)g.nav.scrollLeft+=selected.right-bar.right;
   if(update){const u=new URL(location.href);u.searchParams.set('tab_detail',id.slice(6));u.hash=id;history.replaceState(history.state,'',u.pathname+u.search+u.hash);}
   return true;
  }
