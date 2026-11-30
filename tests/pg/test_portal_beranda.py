@@ -148,7 +148,7 @@ async def test_kemajuan_pengeringan_sama_dengan_perhitungan_produksi(pg,pengerin
             assert float(s.select_one('progress')['value'])==pytest.approx(0.4)
             assert '40%' in s.get_text() and '13%' in s.get_text()
             if path=='/pelanggan/jasa-saya':
-                assert 'Saat ini 16%' in s.get_text() and 'Acuan progres' not in s.get_text()
+                assert 'Bacaan mesin 16%' in s.get_text() and 'Acuan progres' not in s.get_text()
             else:assert '15.5%' in s.get_text()
 
 

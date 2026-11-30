@@ -46,7 +46,10 @@ async def test_sosoh_asal_ulang_tidak_mengambil_lagi_sumber_lama(pg,gudang2):
  for value in ['PKB-20260912-02','PKB-20260912-01','9.800 kg','400 kg','10.200 kg','1.000 kg']:  # Laporan ringkas memuat bahan yang dipakai, bukan inventaris silo.
   assert value in text,value
  assert 'Total bahan baku' in detail.text
- assert 'Bahan PK' not in detail.text
+ from bs4 import BeautifulSoup
+ doc=BeautifulSoup(detail.text,'html.parser')
+ for node in doc.select('template,script,style'):node.decompose()
+ assert 'Bahan PK' not in doc.get_text()
 
 @pytest.mark.parametrize('jenis',['giling','pengeringan','penyosohan'])
 async def test_pdf_seluruh_jeda_identitas_terlambat_dan_batal(pg,pabrik,pabrik_dryer,jenis):

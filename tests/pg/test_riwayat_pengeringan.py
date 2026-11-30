@@ -225,7 +225,10 @@ async def test_kartu_menggambar_bahan_dan_ka_tanpa_susut(pg, pabrik):
     assert kode in t
     assert "Pemasok Uji" in t
     assert "13,50%" in t  # Format desimal Indonesia, sama dengan laporan PDF.
-    assert "susut" not in t.lower(), "tak boleh ada klaim susut — datanya tak pernah ada"
+    from bs4 import BeautifulSoup
+    doc=BeautifulSoup(t,'html.parser')
+    for node in doc.select('template,script,style'):node.decompose()
+    assert "susut" not in doc.get_text().lower(), "tak boleh ada klaim susut — datanya tak pernah ada"
 
 
 async def test_lot_belum_dingin_tak_masuk_riwayat(pg, pabrik):

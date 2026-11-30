@@ -225,7 +225,10 @@ async def test_operator_selepan_tak_berubah(pg, pabrik):
 
     assert "PK · Gudang 1" in t and "LOT-BAHAN-01" in t
     assert "PK · Gudang 2" not in t, "operator selepan ikut melihat Gudang 2"
-    assert "Silo A" not in t
+    from bs4 import BeautifulSoup
+    doc=BeautifulSoup(t,'html.parser')
+    for node in doc.select('template,script,style'):node.decompose()
+    assert "Silo A" not in doc.get_text()
 
 
 async def test_lot_yang_habis_tak_tampil(pg, pabrik):

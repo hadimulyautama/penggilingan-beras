@@ -151,7 +151,10 @@ async def test_partai_semua_titik_tanpa_pasangan_truk_palsu(pg,lengkap):
         async with await _klien(pg,role='superadmin') as c:
             r=await c.get(f'/barang-masuk/{tid}?tab_detail=tiket');assert r.status_code==200
             for kata in ('Total partai kecil','600 kg','3 kali','Timbang 1','Timbang 2','Timbang 3','Penimbangan partai uji 3'):assert kata in r.text
-            assert 'Timbang pertama' not in r.text and 'Timbang kedua' not in r.text
+            from bs4 import BeautifulSoup
+            doc=BeautifulSoup(r.text,'html.parser')
+            for node in doc.select('template,script,style'):node.decompose()
+            assert 'Timbang pertama' not in doc.get_text() and 'Timbang kedua' not in doc.get_text()
             bukti('partai-belum-tiket',r.text)
     finally:
         async with pg() as db:

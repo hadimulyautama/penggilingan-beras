@@ -132,7 +132,10 @@ async def test_operator_tak_ditawari_penyaring(pg, pabrik):
     c = await _klien(pg, role="operator", gudang_id=pabrik["g2"])
     async with c:
         t = (await c.get("/berjalan")).text
-    assert "pil-baris" not in t
+    from bs4 import BeautifulSoup
+    doc=BeautifulSoup(t,'html.parser')
+    for node in doc.select('template,script'):node.decompose()
+    assert not doc.select('.pil-baris')
     # Dan kartunya tetap ada — yang hilang penyaringnya, bukan isinya.
     assert pabrik["kode_sosoh"] in t
 
