@@ -415,3 +415,22 @@ async def test_jendela_aktivitas_dedup_tipe_akun_dan_batas_periode(pg,orang,monk
             assert {r['aplikasi']:(r['pengguna'],r['interaksi'])for r in data['per_aplikasi']}==expected_apps
             assert {(r['aplikasi'],r['layar']):(r['pengguna'],r['interaksi'])for r in data['fitur']}=={(app,'stok'):counts for app,counts in expected_apps.items()}
             assert data['kendala']==[]
+
+
+async def test_fitur_seri_stabil_sebelum_dan_sesudah_rencana_generik(pg,orang,monkeypatch):
+    """Equal totals keep a stable top15 when prepared plan selection changes."""
+    from datetime import datetime,timezone
+    from sqlalchemy import delete
+    now=datetime(2026,11,30,12,tzinfo=timezone.utc)
+    monkeypatch.setattr(mon,'sekarang',lambda:now)
+    async with pg()as db:
+        await db.execute(delete(E))
+        for screen in reversed(range(18)):
+            for kind,aid in [('staf',1),('pelanggan',1),('staf',2)]:
+                db.add(E(company_id=orang['cid'],aplikasi='padiflow',event_id=str(uuid.uuid4()),jenis_akun=kind,akun_id=aid,jenis='interaksi',layar=f'layar-{screen:02}',waktu=now))
+        await db.commit()
+    for _ in range(8):
+        async with pg()as db:
+            await db.execute(text('SET TRANSACTION READ ONLY'))
+            data=await mon.ringkasan(db,mon.FilterMonitoring(orang['cid'],7,''))
+        assert [(r['layar'],r['interaksi'],r['pengguna'])for r in data['fitur']]==[(f'layar-{i:02}',3,3)for i in range(15)]

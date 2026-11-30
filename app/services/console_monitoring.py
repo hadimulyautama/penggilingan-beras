@@ -212,7 +212,7 @@ async def ringkasan(db,f:FilterMonitoring):
         .where(*manual).group_by(E.aplikasi,E.layar,E.jenis_akun,E.akun_id).subquery('aktivitas_fitur'))
     feature_total=cast(func.sum(feature_accounts.c.jumlah),BigInteger)
     features=(await db.execute(select(feature_accounts.c.aplikasi,feature_accounts.c.layar,feature_total,func.count())
-        .group_by(feature_accounts.c.aplikasi,feature_accounts.c.layar).order_by(feature_total.desc()).limit(15))).all()
+        .group_by(feature_accounts.c.aplikasi,feature_accounts.c.layar).order_by(feature_total.desc(),feature_accounts.c.aplikasi,feature_accounts.c.layar).limit(15))).all()
     issues=(await db.execute(select(E.aplikasi,E.jenis,E.kode,func.count(),func.count(func.distinct(case((E.akun_id>0,subject),else_=None))),func.max(E.waktu)).where(*where,or_(and_(E.jenis=='login',E.kode!='berhasil'),E.jenis=='galat_browser',and_(E.jenis=='respons_web',func.substr(E.kode,1,1)=='5'))).group_by(E.aplikasi,E.jenis,E.kode).order_by(func.count().desc()).limit(15))).all()
     latest=(await db.execute(select(E.jenis_akun,E.akun_id,func.max(E.waktu),func.count(),func.count(func.distinct(cast(func.timezone(settings.app_timezone,E.waktu),Date)))).where(*manual).group_by(E.jenis_akun,E.akun_id).order_by(func.max(E.waktu).desc()).limit(10))).all()
     checks=[and_(identities.c.jenis==k,identities.c.id==i) for k,i,*_ in latest]
