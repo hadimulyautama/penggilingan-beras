@@ -1,11 +1,21 @@
 """Filter HTTP untuk submenu muat dan penyosohan, termasuk mesin sibuk."""
 import pytest
+from bs4 import BeautifulSoup
 
 from tests.pg.test_barang_keluar import _perintah, gudang
 from tests.pg.test_gudang2_operator_pg import gudang2
 from tests.pg.test_riwayat_giling import _klien
 
 pytestmark = pytest.mark.asyncio
+
+
+def _halaman_aktif(html):
+    doc = BeautifulSoup(html, 'html.parser')
+    for inert in doc.select('script, style, template'):
+        inert.decompose()
+    root = doc.select_one('#isi-halaman')
+    assert root is not None
+    return str(root)
 
 
 async def test_muat_hanya_memuat_perintah_keluar(pg, gudang):
@@ -38,9 +48,12 @@ async def test_silo_tetap_di_tunggu_penyosohan_saat_mesin_sibuk(pg, gudang2):
         sibuk = await c.get("/aksi?grup=penyosohan")
         muat = await c.get("/aksi?grup=muat")
     assert sibuk.status_code == muat.status_code == 200
-    assert "Status &amp; informasi" in sibuk.text
-    assert "Silo A" in sibuk.text
-    assert "mesin sosoh sedang dipakai" in sibuk.text
-    assert "Silo B" not in sibuk.text
-    assert "Silo A" not in muat.text
-    assert "Tidak ada pekerjaan perlu tindakan" in muat.text
+    # Nama silo dalam registry inert bukan baris antrean pada filter aktif.
+    sibuk_html = _halaman_aktif(sibuk.text)
+    muat_html = _halaman_aktif(muat.text)
+    assert "Status &amp; informasi" in sibuk_html
+    assert "Silo A" in sibuk_html
+    assert "mesin sosoh sedang dipakai" in sibuk_html
+    assert "Silo B" not in sibuk_html
+    assert "Silo A" not in muat_html
+    assert "Tidak ada pekerjaan perlu tindakan" in muat_html

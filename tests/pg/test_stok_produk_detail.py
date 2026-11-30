@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 import pytest
+from bs4 import BeautifulSoup
 from sqlalchemy import select
 from app.database import now_local
 from app.models import Jasa, Pelanggan, User
@@ -15,6 +16,11 @@ pytestmark=pytest.mark.asyncio
 
 
 async def test_baris_produk_membuka_detail_dan_kemasan_tetap_terpisah_per_pemilik(pg,sosoh_jasa):
+    # Nama unik menguji data privat, tidak bertabrakan dengan contoh JS inert.
+    pelanggan_privat = 'PEMILIK-PRODUK-PRIVAT-751932-RAW'
+    async with pg() as db:
+        (await db.get(Pelanggan, sosoh_jasa['pelanggan_id'])).nama_pelanggan = pelanggan_privat
+        await db.commit()
     await _packing(pg,sosoh_jasa,kode_pol=sosoh_jasa['kode_pabrik'],karung=40)
     await _packing(pg,sosoh_jasa,kode_pol=sosoh_jasa['kode_jasa'],karung=20)
     async with pg() as db:
@@ -34,7 +40,7 @@ async def test_baris_produk_membuka_detail_dan_kemasan_tetap_terpisah_per_pemili
     async with await _klien(pg,peran=SUPERADMIN) as c:
         for nama,path,pemilik,angka,kode in [
             ('pabrik','/stok-produk','Pabrik','9.000',sosoh_jasa['kode_pabrik']),
-            ('jasa','/stok-produk-jasa','Bu Sri','5.500',sosoh_jasa['kode_jasa']),
+            ('jasa','/stok-produk-jasa',pelanggan_privat,'5.500',sosoh_jasa['kode_jasa']),
         ]:
             daftar=await c.get(path)
             assert daftar.status_code==200
@@ -50,7 +56,7 @@ async def test_baris_produk_membuka_detail_dan_kemasan_tetap_terpisah_per_pemili
                 assert 'POL-KEDATANGAN-2' in r.text
                 assert sosoh_jasa['kode_pabrik'] not in r.text
             else:
-                assert sosoh_jasa['kode_jasa'] not in r.text and 'Bu Sri' not in r.text
+                assert sosoh_jasa['kode_jasa'] not in r.text and pelanggan_privat not in r.text
             Path('/tmp/hmu-produk-'+nama+'-daftar.html').write_text(daftar.text)
             Path('/tmp/hmu-produk-'+nama+'-detail.html').write_text(r.text)
         r=await c.get('/stok-produk/detail?jenis=broken')
@@ -75,4 +81,8 @@ async def test_halaman_detail_mengikuti_akses_gudang_daftar(pg,sosoh_jasa):
                 assert r.status_code==status
                 if status==404:assert sosoh_jasa['kode_pabrik'] not in r.text and sosoh_jasa['kode_jasa'] not in r.text
                 if status==200:
-                    assert 'Pindah kepemilikan' not in r.text
+                    doc = BeautifulSoup(r.text, 'html.parser')
+                    for inert in doc.select('script, style, template'):
+                        inert.decompose()
+                    assert 'Pindah kepemilikan' not in doc.get_text(' ', strip=True)
+                    assert not doc.select('[data-buka*="kepemilikan"], [href*="buka=pindah_kepemilikan"]')

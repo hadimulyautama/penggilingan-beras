@@ -106,7 +106,7 @@ jobs:
               paths=[str(p) for p in files[int(profil[-1])::8]]
           Path('bukti').mkdir(exist_ok=True)
           Path('bukti/berkas-'+profil+'.txt').write_text('\n'.join(paths)+'\n')
-          raise SystemExit(subprocess.call([sys.executable,'-m','pytest',*paths,'-vv','-o','faulthandler_timeout=120','-m','not dua_aplikasi','--junitxml=bukti/satu-aplikasi.xml']))
+          raise SystemExit(subprocess.call([sys.executable,'-m','pytest',*paths,'-vv','-o','verbosity_assertions=0','-o','faulthandler_timeout=120','-m','not dua_aplikasi','--junitxml=bukti/satu-aplikasi.xml']))
           PYTHON
 
       - name: Simpan hasil satu aplikasi
@@ -171,6 +171,17 @@ jobs:
           tests/pg/test_teraflow_kiriman.py tests/pg/test_teraflow_penerimaan_sementara.py tests/pg/test_master_dua_app.py tests/pg/test_integrasi_verifikasi473.py
           tests/pg/test_muat_navigasi_browser.py tests/pg/test_pengiriman_pk_dua_aplikasi.py tests/pg/test_organisasi_dua_aplikasi.py tests/pg/test_ruang_dua_aplikasi.py tests/pg/test_console_monitoring_dua_aplikasi.py
           --junitxml=../bukti/dua-aplikasi/junit.xml
+      - name: Audit transfer historis lewat browser dan kedua aplikasi nyata
+        working-directory: padiflow
+        env:
+          UJI_AUDIT_TRANSFER: "1"
+          UJI_AUDIT_OUT: ${{ github.workspace }}/bukti/dua-aplikasi/audit-transfer
+          UJI_TERAFLOW_ROOT: ${{ github.workspace }}/timbangan
+          UJI_TERAFLOW_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
+        run: >-
+          python -m pytest -q -o verbosity_assertions=0
+          tests/pg/test_audit_transfer_bertahap_browser.py
+          --junitxml=../bukti/dua-aplikasi/audit-transfer.xml
       - name: Simpan hasil dua aplikasi
         if: always()
         uses: actions/upload-artifact@v4
@@ -332,6 +343,8 @@ jobs:
           repository: hadimulyautama/hadimulya-website
           ref: 6a8f0c15a33ed835cf9681fba35081bc6bb63af3
           path: website
+      - name: Periksa revisi Console terpin
+        run: test "$(git -C website rev-parse HEAD)" = "6a8f0c15a33ed835cf9681fba35081bc6bb63af3"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -358,6 +371,134 @@ jobs:
         with:
           name: hasil-console-lintas-${{ matrix.browser }}
           path: bukti/console-lintas/
+
+  audit-browser:
+    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
+    name: Regresi browser opt-in (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_browser_audit_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_browser_audit_ci
+      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_browser_audit_ci
+      AUDIT_SHARD: ${{ matrix.shard }}
+      UJI_AUDIT_OUT: ${{ github.workspace }}/bukti/browser-audit
+      BUKTI_HISTORI: ${{ github.workspace }}/bukti/browser-audit
+      BUKTI_BROWSER_AUDIT: ${{ github.workspace }}/bukti/browser-audit
+      UJI_BREADCRUMB: "1"
+      UJI_BROWSER_DAFTAR_RETUR_SUPPLIER: "1"
+      UJI_BROWSER_DAFTAR_RIWAYAT_PROSES: "1"
+      UJI_BROWSER_HISTORI: "1"
+      UJI_BROWSER_PENDINGINAN_DESAIN: "1"
+      UJI_BROWSER_PENGERINGAN_DESAIN: "1"
+      UJI_BROWSER_PRESISI: "1"
+      UJI_BROWSER_QC: "1"
+      UJI_BROWSER_QC_PAGINASI: "1"
+      UJI_BROWSER_RETUR_SUPPLIER_DESAIN: "1"
+      UJI_BROWSER_RIWAYAT_GILING: "1"
+      UJI_BROWSER_RIWAYAT_PENGERINGAN: "1"
+      UJI_BROWSER_RIWAYAT_QC_DESAIN: "1"
+      UJI_BROWSER_RIWAYAT_SOSOH: "1"
+      UJI_BROWSER_TRANSFER_DESAIN: "1"
+      UJI_VERIFIKASI_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Pasang dependensi dan kedua browser untuk audit eksplisit
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium webkit
+      - name: Migrasi database audit sementara dari kosong
+        run: alembic upgrade head
+      - name: Seluruh modul audit browser tanpa mengurangi assertion
+        run: |
+          python - <<'PYTHON'
+          import os,subprocess,sys
+          from pathlib import Path
+          files=['tests/pg/test_breadcrumb_browser.py', 'tests/pg/test_daftar_retur_supplier_desain_browser.py', 'tests/pg/test_daftar_riwayat_proses_desain_browser.py', 'tests/pg/test_giling_kembali_browser.py', 'tests/pg/test_histori_retur_paginasi_browser.py', 'tests/pg/test_pendinginan_aktif_desain_browser.py', 'tests/pg/test_pengeringan_desain_browser.py', 'tests/pg/test_presisi_hasil_sosoh_browser.py', 'tests/pg/test_qc_paginasi_responsif.py', 'tests/pg/test_qc_sosoh_browser.py', 'tests/pg/test_riwayat_giling_desain_browser.py', 'tests/pg/test_riwayat_pengeringan_desain_browser.py', 'tests/pg/test_riwayat_qc_desain_browser.py', 'tests/pg/test_riwayat_retur_supplier_desain_browser.py', 'tests/pg/test_riwayat_sosoh_desain_browser.py', 'tests/pg/test_riwayat_transfer_desain_browser.py', 'tests/pg/test_verifikasi_detail_browser.py']
+          paths=files[int(os.environ['AUDIT_SHARD'])::3]
+          Path('bukti/browser-audit').mkdir(parents=True,exist_ok=True)
+          Path('bukti/browser-audit/berkas.txt').write_text('\n'.join(paths)+'\n')
+          raise SystemExit(subprocess.call([sys.executable,'-m','pytest','-q','-o','verbosity_assertions=0',*paths,'--junitxml=bukti/browser-audit/junit.xml']))
+          PYTHON
+      - name: Simpan hasil audit browser
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-audit-browser-${{ matrix.shard }}
+          path: bukti/browser-audit/
+
+  audit-peran:
+    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
+    name: Audit browser peran dan kontrol tindakan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_audit_peran_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_audit_peran_ci
+      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_audit_peran_ci
+      HMU_AUDIT_UI_OUT: ${{ github.workspace }}/bukti/audit-peran
+      HMU_AUDIT_UI_BASE: http://127.0.0.1:8882
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Pasang dependensi dan Chromium audit peran
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Migrasi database audit peran dari kosong
+        run: alembic upgrade head
+      - name: Peran asli, kontrol, dan transaksi fixture
+        run: |
+          mkdir -p bukti/audit-peran
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8882 --lifespan off >bukti/audit-peran/server.log 2>&1 &
+          audit_server_pid=$!
+          trap 'kill "$audit_server_pid" 2>/dev/null || true' EXIT
+          python - <<'PYTHON'
+          import time,urllib.request
+          for _ in range(100):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8882/health',timeout=1) as response:
+                      assert response.status==200
+                  break
+              except OSError:time.sleep(.1)
+          else:raise SystemExit('Server audit lokal belum siap')
+          PYTHON
+          python -m pytest -q -o verbosity_assertions=0 tests/pg/test_audit_lokal_peran.py --junitxml=bukti/audit-peran/junit.xml
+      - name: Simpan hasil audit peran
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-audit-peran
+          path: bukti/audit-peran/
 
   # Profil fokus tidak mengganti cakupan penuh; default tetap semua.
   koreksi-bahan:

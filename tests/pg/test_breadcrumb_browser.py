@@ -43,7 +43,8 @@ async def test_rantai_kembali_latar_dan_perpindahan(pg,gudang,engine):
      await expect(page.locator('.desktop-breadcrumb [aria-current=page]')).to_have_text('Barang Keluar')
      await expect(page.locator('.desktop-breadcrumb')).not_to_have_attribute('aria-busy','true')
      await page.wait_for_function("Array.from(document.querySelectorAll('link[rel=stylesheet]')).filter(x=>new URL(x.href).origin===location.origin).every(x=>x.sheet)")
-     await page.screenshot(path=f'/bukti/padiflow-{engine}-{width}.png')
+     out=Path(os.getenv('BUKTI_BROWSER_AUDIT','bukti/browser-audit'));out.mkdir(parents=True,exist_ok=True)
+     await page.screenshot(path=str(out/f'padiflow-{engine}-{width}.png'))
     assert not errors,errors
     await ctx.close()
   finally:await browser.close()

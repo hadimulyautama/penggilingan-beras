@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlencode, parse_qs, urlsplit
 from html import unescape
 import json, re
+from bs4 import BeautifulSoup
 import pytest
 import pytest_asyncio
 from sqlalchemy import select, func
@@ -173,7 +174,14 @@ async def test_tautan_masuk_dan_bookmark_lama(pg,lengkap):
             if lama!='/stok-karung-jasa':
                 assert 'data-buka="catat_packing"' in r.text and 'POL-UJIJ-01|medium' in unescape(r.text),lama
             else:
-                assert r.url.params['buka']=='catat_packing' and 'Pindah kepemilikan' not in r.text
+                assert r.url.params['buka']=='catat_packing'
+                # Registry inert memuat komentar formulir halaman lain; yang
+                # ditolak di halaman karung jasa adalah penawaran aksi aktif.
+                doc = BeautifulSoup(r.text, 'html.parser')
+                for inert in doc.select('script, style, template'):
+                    inert.decompose()
+                assert 'Pindah kepemilikan' not in doc.get_text(' ', strip=True)
+                assert not doc.select('[data-buka*="kepemilikan"], [href*="buka=pindah_kepemilikan"]')
             hasil.append({'bookmark':url,'tab':tab,'pemilik':owner,'status':200})
     assert hasil
     (OUT/'tautan-masuk.json').write_text(json.dumps(hasil,indent=2))

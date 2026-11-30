@@ -10,6 +10,8 @@ Retur pelanggan mempertahankan guard port/nama `uji_tf_retur_*`. Retur pemasok m
 
 Integrasi memakai source TeraFlow dan Website/Console yang dipin ke commit rilis terverifikasi. Dua interpreter dipisahkan; browser Playwright dipasang untuk setiap versi interpreter yang benar-benar meluncurkannya. Kontrak autentikasi, pencabutan akses, tenant, stok dan idempotensi tetap diperiksa.
 
-Audit visual, seed visual, dan benchmark besar yang memerlukan opt-in lokal tetap terpisah; status dilewati harus dilaporkan secara eksplisit, bukan dihitung lulus. CI lengkap tidak berarti load test atau pembuktian GUI produksi dengan akun nyata.
+Seluruh 19 modul regresi/audit browser opt-in dijadwalkan eksplisit. Seed visual dan dua modul benchmark besar tetap terpisah; status dilewati harus dilaporkan secara eksplisit, bukan dihitung lulus. CI lengkap tidak berarti load test atau pembuktian GUI produksi dengan akun nyata.
 
 Jika ada kegagalan, simpan JUnit/log, bedakan masalah aplikasi, fixture, dan kapasitas runner, kemudian uji ulang kandidat akhir. Promosi memeriksa SHA dan semua profil wajib SUCCESS. Perubahan CI saja tidak memerlukan migrasi atau koreksi transaksi. Rollback konfigurasi harus patch terarah dari main terkini, tanpa membatalkan perubahan Flow atau data produksi.
+
+Laporan assertion memakai verbosity ringkas, sedangkan nama dan status setiap tes tetap dicatat. Ini mencegah perbandingan diff HTML registry besar mendominasi runner ketika assertion gagal; kondisi dan hasil tes tidak diubah.
