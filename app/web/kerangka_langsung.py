@@ -8,7 +8,8 @@ from fastapi import HTTPException, Request
 log = logging.getLogger(__name__)
 LITERAL = ('/barang-masuk', '/barang-masuk?status=belum',
            '/barang-masuk?status=diterima', '/pekerjaan?tab=berjalan',
-           '/pekerjaan', '/pekerjaan?tab=tindakan')
+           '/pekerjaan', '/pekerjaan?tab=tindakan',
+           '/pekerjaan?tab=berjalan&informasi=1')
 OPSIONAL = ('/jasa',)
 BATAS_DOKUMEN_NATIVE = 4 * 1024 * 1024
 
