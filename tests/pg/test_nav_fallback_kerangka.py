@@ -1,5 +1,8 @@
 """Hasil pembacaan gagal tidak boleh mengubah struktur sidebar."""
 import asyncio
+import json
+import os
+from pathlib import Path
 import pytest
 from bs4 import BeautifulSoup
 from playwright.async_api import expect
@@ -52,7 +55,14 @@ async def test_hanya_g1_isi_giling_terpasang_tanpa_mengganti_chrome(pg,pabrik,ro
             transport['completed'][path] = completed
             try:
                 await page.goto(BASE+'/riwayat-giling')
-                await asyncio.wait_for(entered.wait(),15)
+                try:
+                    await asyncio.wait_for(entered.wait(),15)
+                except TimeoutError:
+                    diagnostic = dict(gets=transport['gets'],errors=transport['errors'],url=page.url,
+                                      shell=await page.locator('[data-halaman-bertahap]').count(),
+                                      body=(await page.locator('body').inner_text())[:1200])
+                    (Path(os.environ['DETAIL_OUT'])/('g1-timeout-'+role+'-'+str(width)+'.json')).write_text(json.dumps(diagnostic))
+                    raise
                 sidebar = await page.locator('#laci').element_handle()
                 header = await page.locator('header.bar').element_handle()
                 assert sidebar and header
