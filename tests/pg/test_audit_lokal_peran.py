@@ -270,7 +270,7 @@ async def test_potret_kontrol_perbaikan(pg,pabrik,keluar_dua):
                 record={'state':state,'role':key,'url':url,'http':response.status}
                 if expected==200:
                     await page.wait_for_timeout(150)
-                    target=page.locator(selector).first if selector else page.locator('.rsp-actions').first
+                    target=page.locator(selector).first if selector else page.locator('.rsd-actions').first
                     await target.evaluate('(e)=>e.scrollIntoView({block:"center",behavior:"instant"})')
                     if state=='pk_tutup':assert (await target.get_attribute('aria-disabled')=='true')==(key=='operator_g1')
                     if state=='retur_mulai':assert await target.is_disabled()==(key=='operator_g2')

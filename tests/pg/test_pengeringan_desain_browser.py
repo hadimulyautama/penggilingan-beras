@@ -31,7 +31,7 @@ async def browser(c, width):
                 # ASGITransport mengumpulkan seluruh body; SSE tidak berakhir.
                 # Saat stream tidak tersedia, browser memakai polling native.
                 if urlsplit(req.url).path == '/api/aliran':
-                    await r.abort()
+                    await r.fulfill(status=503, content_type='text/plain', body='SSE uji tidak tersedia')
                     return
                 headers = {k: v for k, v in req.headers.items()
                            if k.lower() not in ('host', 'cookie', 'content-length')}

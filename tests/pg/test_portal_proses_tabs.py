@@ -58,9 +58,23 @@ async def test_process_skeleton_has_real_panels_but_no_customer_data_or_write():
 
 
 async def test_conditional_read_skips_composer_only_after_fresh_scope(pg,portal,alur,monkeypatch):
+    import hashlib,json
     from app.web import layar_berjalan
+    from app.web.portal import pembaruan_proses
     from app.models import DryingLot
+    from app.database import SessionLocal
     from sqlalchemy import select
+    # Keep real HTTP authentication, ownership and revocation checks. Native
+    # WAL may change for unrelated commits, so this fast-path contract needs a
+    # deterministic fixture version. The native stamp is tested separately.
+    async def version_fixture(request,reader):
+        code=request.url.path.rsplit('/',1)[1]
+        async with SessionLocal() as db:
+            value=await db.scalar(select(DryingLot.target_kadar_air).where(DryingLot.kode_lot==code))
+        query=sorted((k,v) for k,v in request.query_params.multi_items() if k!='tab_detail')
+        payload=[reader.account_id,reader.pelanggan_id,request.url.path,query,value]
+        return '"fixture-'+hashlib.sha256(json.dumps(payload,default=str).encode()).hexdigest()+'"'
+    monkeypatch.setattr(pembaruan_proses,'penanda',version_fixture)
     original=layar_berjalan.detail_proses_aktif
     calls=[]
     async def compose(*args,**kwargs):
@@ -95,6 +109,14 @@ async def test_conditional_read_skips_composer_only_after_fresh_scope(pg,portal,
 
 
 async def test_change_during_render_does_not_issue_stamp(pg,portal,alur,monkeypatch):
+    from app.web.portal import pembaruan_proses
+    native=pembaruan_proses.penanda
+    stamps=[]
+    async def record_stamp(request,reader):
+        stamp=await native(request,reader)
+        stamps.append(stamp)
+        return stamp
+    monkeypatch.setattr(pembaruan_proses,'penanda',record_stamp)
     from app.web import layar_berjalan
     from app.models import DryingLot
     from sqlalchemy import select
@@ -111,3 +133,4 @@ async def test_change_during_render_does_not_issue_stamp(pg,portal,alur,monkeypa
     async with client(portal.accounts[0]) as own:
         response=await own.get(path)
         assert response.status_code==200 and 'etag' not in response.headers
+        assert len(stamps)==2 and all(stamps) and stamps[0]!=stamps[1]

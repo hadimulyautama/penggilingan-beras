@@ -19,7 +19,7 @@ async def guide(page,width):
  await page.locator('[data-lk-buka=rqd-panduan]:visible').first.click()
  await expect(page.locator('#rqd-panduan')).to_be_visible()
  await page.locator('[data-rqd-guide-close]').click()
- await expect(page.locator('.laporan-nav__tabs')).to_be_visible()
+ await expect(page.locator('.laporan-nav .kontrol-tab')).to_be_visible()
 
 @pytest.mark.parametrize('width',[1440,390,320])
 async def test_semua_jenis_putaran_rumus_asal_dan_navigasi(pg,qc,width):
@@ -35,7 +35,7 @@ async def test_semua_jenis_putaran_rumus_asal_dan_navigasi(pg,qc,width):
     assert await page.locator('.laporan-nav__jenis a').count()==5
     await page.locator('.tabel-standar__baris').first.click()
     await expect(page.locator('[data-rqd-panel=ringkasan]')).to_be_visible()
-    assert await page.locator('.qc-history-round').count()==n
+    await expect(page.locator('.qc-history-round')).to_have_count(n)
     await page.locator('#qc-tab-ringkasan').focus();await page.keyboard.press('ArrowRight')
     await expect(page.locator('#qc-tab-putaran')).to_have_attribute('aria-selected','true')
     await page.select_option('#qc-putaran','1');await page.locator('.qc-picker button').click()

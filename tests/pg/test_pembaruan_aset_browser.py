@@ -30,7 +30,7 @@ async def test_pembaruan_dipasang_otomatis_pada_saat_aman(pg, silos, draft):
             return r
         c.request = request
         async with browser(c, 390) as page:
-            await page.route('**/api/aliran', lambda r:r.abort())
+            await page.route('**/api/aliran', lambda r:r.fulfill(status=503, content_type='text/plain', body='SSE uji tidak tersedia'))
             navigasi = []
             page.on('framenavigated', lambda f:navigasi.append(f.url) if f == page.main_frame else None)
             await page.goto('https://uji/pekerjaan'+('?buka=mulai_giling' if draft else '?tab=tindakan'))
@@ -73,7 +73,7 @@ async def test_dokumen_lama_menerima_pembaruan_tanpa_ketukan(pg, silos):
         c.request = request
         before = await fakta(pg)
         async with browser(c, 390) as page:
-            await page.route('**/api/aliran', lambda r:r.abort())
+            await page.route('**/api/aliran', lambda r:r.fulfill(status=503, content_type='text/plain', body='SSE uji tidak tersedia'))
             await page.goto('https://uji/pekerjaan?tab=tindakan')
             await page.wait_for_function('() => performance.getEntriesByType("navigation")[0]?.type === "reload"', timeout=5000)
             await page.wait_for_load_state('networkidle')

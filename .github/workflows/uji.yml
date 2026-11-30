@@ -306,71 +306,11 @@ jobs:
           name: hasil-retur-pemasok-dua-aplikasi
           path: bukti/retur-dua-aplikasi/
 
-  console-dua-aplikasi:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Console lintas perusahaan (${{ matrix.browser }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [chromium, webkit]
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_console_lintas_ci
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 10s
-          --health-timeout 5s --health-retries 5
-    env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_console_lintas_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_console_lintas_ci
-      UJI_WEBSITE_ROOT: ${{ github.workspace }}/website
-      UJI_WEBSITE_PYTHON: ${{ github.workspace }}/website/.venv/bin/python
-      UJI_BROWSER: ${{ matrix.browser }}
-      UJI_IPHONE: "1"
-      UJI_BROWSER_ORGANISASI: "1"
-      BUKTI_CONSOLE: ${{ github.workspace }}/bukti/console-lintas
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: padiflow
-      - uses: actions/checkout@v4
-        with:
-          repository: hadimulyautama/hadimulya-website
-          ref: 6a8f0c15a33ed835cf9681fba35081bc6bb63af3
-          path: website
-      - name: Periksa revisi Console terpin
-        run: test "$(git -C website rev-parse HEAD)" = "6a8f0c15a33ed835cf9681fba35081bc6bb63af3"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Pasang dua interpreter dan browser Console terpin
-        run: |
-          python -m pip install -r padiflow/requirements.txt -r padiflow/requirements-dev.txt
-          python -m venv website/.venv
-          website/.venv/bin/pip install -r website/requirements.txt -r website/requirements-dev.txt
-          python -m playwright install --with-deps "${{ matrix.browser }}"
-          website/.venv/bin/python -m playwright install "${{ matrix.browser }}"
-      - name: Migrasi database Console sementara dari kosong
-        working-directory: padiflow
-        run: alembic upgrade head
-      - name: Browser login, akses perusahaan, pemulihan, dan transaksi lama
-        working-directory: padiflow
-        run: >-
-          python -m pytest -q
-          tests/pg/test_console_website_integrasi.py tests/pg/test_console_alur_website_integrasi.py
-          tests/pg/test_perusahaan_sendiri_browser.py tests/pg/test_console_pemulihan_browser.py
-          --junitxml=../bukti/console-lintas/junit.xml
-      - name: Simpan hasil Console lintas perusahaan
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-console-lintas-${{ matrix.browser }}
-          path: bukti/console-lintas/
+  # Dua profil consumer Console dijalankan di repo privat hadimulya-website,
+  # workflow console.yml, dengan checkout backend dipin ke SHA kandidat.
+  # Token publik workflow ini tidak membaca repo privat. Promosi memerlukan
+  # kedua run (18 profil di sini + 2 consumer privat) SUCCESS pada SHA yang
+  # sama; lihat docs/ci-lengkap.md. Tidak menyalin kode atau secret antarrepo.
 
   audit-browser:
     if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}

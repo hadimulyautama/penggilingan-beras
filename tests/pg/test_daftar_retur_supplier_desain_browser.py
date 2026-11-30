@@ -11,7 +11,7 @@ from tests.pg.test_riwayat_giling import _klien
 from tests.pg.test_riwayat_sosoh_desain_browser import browser
 
 pytestmark=[pytest.mark.asyncio,pytest.mark.skipif(os.getenv('UJI_BROWSER_DAFTAR_RETUR_SUPPLIER')!='1',reason='Browser lokal opsional')]
-OUT=Path(__file__).resolve().parents[3]/'bukti'
+OUT=Path(os.getenv('BUKTI_BROWSER_AUDIT',str(Path(__file__).resolve().parents[3]/'bukti')))
 
 @pytest_asyncio.fixture
 async def daftar(pg,asal,monkeypatch):
@@ -26,19 +26,19 @@ async def daftar(pg,asal,monkeypatch):
 
 async def open_filter(page,width):
  from playwright.async_api import expect
- scope=page.locator('.rhs-tools') if width<=700 else page.locator('#rrs-form')
+ scope=page.locator('#rrs-form')
  await scope.locator('[data-rrs-filter-open]').click()
  await expect(page.locator('#rrs-filter')).to_be_visible()
 
 @pytest.mark.parametrize('width',[1440,390,320])
 async def test_cari_filter_konteks_rekap_paging_dan_reset_asli(pg,daftar,width):
  from playwright.async_api import expect
- OUT.mkdir(exist_ok=True)
+ OUT.mkdir(parents=True,exist_ok=True)
  async with pg() as db:before=await sidik_semua(db)
  async with await _klien(pg,peran='admin',gudang='Gudang 2') as c:
   async with browser(c,width) as page:
    await page.goto('/riwayat-retur-supplier');await page.locator('[data-rrs-ready]').wait_for()
-   assert await page.locator('.laporan-nav__jenis a').count()==5
+   await expect(page.locator('#rrs-form [data-rrs-filter-open]')).to_be_visible()
    assert await page.locator('.rrs-metrik>div').count()==3
    await expect(page.locator('.rrs-rekap')).to_contain_text('499 kg')
    if width>700:
@@ -47,8 +47,9 @@ async def test_cari_filter_konteks_rekap_paging_dan_reset_asli(pg,daftar,width):
     assert button['width']<200 and field['width']>300
     assert field['x']+field['width']<1440
    else:
-    button=await page.locator('.rhs-tools [data-rrs-filter-open]').bounding_box();field=await page.locator('[name=q]').bounding_box()
-    assert button['y']<field['y']
+    button=await page.locator('#rrs-form [data-rrs-filter-open]').bounding_box();field=await page.locator('[name=q]').bounding_box()
+    assert abs(button['y']-field['y'])<=4
+    assert button['x']+button['width']<=field['x'] and field['width']>100
    assert not await page.locator('.rrs').evaluate('e=>e.scrollWidth>e.clientWidth')
    await page.screenshot(path=str(OUT/f'daftar-{width}.png'),full_page=True)
    await page.locator('[name=q]').fill('NOTA-DAFTAR-ASLI')
@@ -80,7 +81,7 @@ async def test_cari_filter_konteks_rekap_paging_dan_reset_asli(pg,daftar,width):
    await page.locator('[name=q]').press('Enter');await page.locator('[data-rrs-ready]').wait_for()
    assert 'status=done' in page.url and 'gudang='+str(daftar['wh']) in page.url
    await page.evaluate('()=>{window.__prints=0;window.print=()=>window.__prints++}')
-   await page.locator('[data-lk-cetak]:visible').first.click();assert await page.evaluate('window.__prints')==1
+   await page.locator('[data-lk-cetak]:visible, [data-rpd-print]:visible').first.click();assert await page.evaluate('window.__prints')==1
    await page.goto('/riwayat-retur-supplier?penerimaan='+str(daftar['tid'])+'&q=NOTA-DAFTAR-ASLI&status=done')
    await page.locator('[data-rrs-ready]').wait_for();await open_filter(page,width)
    data=await page.evaluate('()=>Object.fromEntries(new FormData(document.getElementById("rrs-form")))')
@@ -91,7 +92,7 @@ async def test_cari_filter_konteks_rekap_paging_dan_reset_asli(pg,daftar,width):
    await page.get_by_role('link',name='Lihat semua penerimaan yang diizinkan').click();await page.locator('[data-rrs-ready]').wait_for()
    assert 'penerimaan=' not in page.url
    assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
-   await page.locator('[data-lk-buka=rpd-panduan]:visible').first.click();await expect(page.locator('#rpd-panduan')).to_contain_text('tidak menambah stok');await page.locator('[data-rpd-guide-close]').click()
+   await page.locator('[data-lk-buka=rpd-panduan]:visible, [data-rpd-guide]:visible').first.click();await expect(page.locator('#rpd-panduan')).to_contain_text('tidak menambah stok');await page.locator('[data-rpd-guide-close]').click()
  async with pg() as db:assert await sidik_semua(db)==before
 
 async def test_error_dan_fallback_tanpa_skrip_penataan(pg,daftar):

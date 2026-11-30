@@ -1,5 +1,5 @@
 """Regresi perjalanan historis: tiket lama tetap dapat diselesaikan setelah transfer generik."""
-import asyncio,os,socket,subprocess,json,uuid
+import asyncio,os,socket,subprocess,json,uuid,re
 from pathlib import Path
 from decimal import Decimal
 from contextlib import asynccontextmanager
@@ -53,7 +53,7 @@ async def tekan(locator):
 
 async def buka(page,url):
  r=await page.goto(url);assert r and r.status<400,(url,r.status if r else None)
- await expect(page.locator('#pk-pesan')).to_have_text('Status diperbarui.')
+ await expect(page.locator('#tp-segar')).to_have_attribute('data-status','segar')
  assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
 async def angka(page,name,value):
@@ -91,10 +91,14 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,pabrik,monkeypat
     await dialog.locator('[data-name=cara]').select_option('kg');await dialog.locator('[data-name=berat]').fill('6000')
     await tekan(dialog.get_by_role('button',name='Minta PK',exact=True));await expect(dialog).not_to_be_visible()
     async with pg() as db:r=await db.scalar(select(PermintaanPk));rid=r.id;assert r.bertahap and r.status=='diminta'
-    await buka(dest,pf+'/transfer-bertahap');await expect(dest.locator(f'#pk-daftar [data-id="{rid}"]')).to_contain_text('Menunggu persetujuan Admin');assert await dest.locator('[name=pilih]').count()==0
+    await buka(dest,pf+'/transfer-bertahap');await expect(dest.locator('#pk-daftar')).to_contain_text('Menunggu Admin');assert await dest.locator('[name=pilih]').count()==0
     # Admin memeriksa jumlah & tujuan inline, lalu langsung menyetujui.
-    await buka(admin,pf+'/transfer-bertahap');row=admin.locator(f'#pk-daftar [data-id="{rid}"]');await row.locator('[name=pilih]').check();await row.locator('[name=berat]').fill('6000');await row.locator('[name=tujuan]').select_option(tujuan)
-    await tekan(admin.get_by_role('button',name='Setujui 1 permintaan dipilih',exact=True));await expect(admin.locator('#pk-pesan')).to_have_text('Permintaan dipilih telah disetujui.')
+    await buka(admin,pf+'/transfer-bertahap')
+    await tekan(admin.locator(f'#pk-daftar [data-catatan="{rid}"]:visible').first)
+    form=admin.locator('#pk-form');await expect(form).to_be_visible()
+    await form.locator('[name=berat]').fill('6000');await form.locator('[name=tujuan]').select_option(tujuan)
+    await tekan(form.get_by_role('button',name='Setujui 1 permintaan',exact=True))
+    await expect(form).not_to_be_visible();await expect(admin.locator('#pk-pesan')).to_have_text('Permintaan dipilih telah disetujui.')
     scenario=[]
     for index,(amount,actual) in enumerate([(2000,1995),(4000,3980 if width in (430,768,1440) else 3960)]):
      # Simulasikan perjalanan yang sudah ada sebelum alur generik dirilis.
@@ -107,8 +111,13 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,pabrik,monkeypat
      async with pg() as db:j=await db.scalar(select(PengirimanPk).order_by(PengirimanPk.id.desc()));jid=j.id;assert await transfer.saldo_pk(db,pabrik['proses_id'])==(6000 if index==0 else 4000)
      response=await source.request.get(pf+'/api/transfer-bertahap');data=await response.json();assert data['permintaan'][0]['sisa']==('4000' if index==0 else '0')
      # Operator tujuan melihat perjalanan, tanpa langkah konfirmasi penerimaan.
-     await buka(dest,pf+'/transfer-bertahap');assert await dest.locator('[name=pilih],[data-action]').count()==0;await expect(dest.locator(f'#perjalanan-{jid}')).to_contain_text('Menunggu timbang')
-     href=await source.locator(f'#perjalanan-{jid} a').get_attribute('href');assert 'pengiriman_pk_id='+str(jid) in href
+     await buka(dest,pf+f'/transfer-bertahap?tab=riwayat&pengiriman={jid}')
+     await expect(dest.locator('#pk-detail')).to_be_visible()
+     await expect(dest.locator('#pk-detail')).to_contain_text('K 9773 J')
+     assert await dest.locator('#pk-detail [data-action]').count()==0
+     await buka(source,pf+f'/transfer-bertahap?tab=riwayat&pengiriman={jid}')
+     await expect(source.locator('#pk-detail')).to_be_visible()
+     href=await source.locator('#pk-detail a[href*="pengiriman_pk_id="]').get_attribute('href');assert 'pengiriman_pk_id='+str(jid) in href
      await source.goto(href)
      if '/masuk' in source.url:
       await source.locator('[name=username]').fill(username);await source.locator('[name=sandi]').fill('rahasia123');await tekan(source.get_by_role('button',name='Masuk',exact=True));await source.wait_for_url(lambda u:'/masuk' not in u,timeout=15000)
@@ -125,7 +134,7 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,pabrik,monkeypat
      assert await source.evaluate('document.documentElement.scrollWidth<=innerWidth')
      await source.screenshot(path=str(OUT/f'tera-{width}-{tujuan.replace(" ","-")}-{index}.png'),full_page=True)
      if index==1:
-      await buka(admin,pf+'/transfer-bertahap');card=admin.locator(f'#perjalanan-{jid}');await expect(card).to_contain_text('Selisih · perlu Admin');assert await dest.locator('[data-action=terima-selisih]').count()==0
+      await buka(admin,pf+f'/transfer-bertahap?tab=riwayat&pengiriman={jid}');card=admin.locator('#pk-detail');await expect(card).to_be_visible();await expect(card).to_contain_text('perlu Admin');assert await dest.locator('[data-action=terima-selisih]').count()==0
       await tekan(card.get_by_role('button',name='Periksa & terima selisih',exact=True));await admin.locator('#pk-alasan [name=alasan]').fill('Muatan asal dan hasil timbang sudah diperiksa; selisih diterima.')
       await tekan(admin.get_by_role('button',name='Simpan keputusan',exact=True));await expect(admin.locator('#pk-pesan')).to_have_text('Keputusan tersimpan.')
       # Jalankan tugas sinkronisasi yang sama dengan pekerja latar sebenarnya.
@@ -136,7 +145,11 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,pabrik,monkeypat
       await source.reload();await expect(source.get_by_text('Transfer selesai · stok telah tercatat',exact=True)).to_be_visible()
 
      scenario.append(dict(perjalanan=jid,muatan=amount,timbang=actual,penyelesaian='otomatis' if index==0 else 'Admin'))
-    await buka(dest,pf+'/transfer-bertahap');await expect(dest.locator(f'#pk-daftar [data-id="{rid}"]')).to_contain_text('Selesai');assert await dest.locator('[data-action]').count()==0
+    await buka(dest,pf+'/transfer-bertahap')
+    await tekan(dest.get_by_role('button',name=re.compile('^Selesai & ditutup')))
+    await expect(dest.locator('#pk-daftar')).to_contain_text('Selesai')
+    assert await dest.locator(f'#pk-daftar [data-detail="permintaan"][data-id="{rid}"]').count()>0
+    assert await dest.locator('[data-action]').count()==0
     async with pg() as db:
      r=await db.get(PermintaanPk,rid);assert r.status=='selesai' and r.berat_final_kg==6000 and r.berat_setuju_kg==6000
      assert await db.scalar(select(func.sum(InternalTransfer.berat_kg)))==6000

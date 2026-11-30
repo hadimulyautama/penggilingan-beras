@@ -97,14 +97,16 @@ async def test_tab_draf_koreksi_qc_pdf_dan_asal_asli(pg,riwayat,width):
     assert float(await db.scalar(select(func.sum(PolishingOutputLog.berat_kg))))==2300
     q=await db.get(SampelQcSosoh,riwayat['q']);assert float(q.kadar_air)==13.46 and float(q.md)==123.46
    await page.locator('.rhs-pack>summary').click()
-   assert await page.locator('.rhs-pack a').count()==4
+   # Reject nol tidak ditawarkan; tiga rincian ini berasal dari fixture.
+   hrefs=await page.locator('.rhs-pack a').evaluate_all('(els)=>els.map(e=>e.getAttribute("href"))')
+   assert set(hrefs)=={f'/pengemasan-otomatis/sosoh/{riwayat["id"]}/{jenis}' for jenis in ('broken','menir','bekatul')}
    for a in await page.locator('.rhs-pack a').all():
     r=await c.get(await a.get_attribute('href'));assert r.status_code==200
    r=await c.get('/riwayat-sosoh/'+str(riwayat['id'])+'/laporan');assert r.status_code==200
    r=await c.get('/riwayat-sosoh/'+str(riwayat['id'])+'/laporan.pdf');assert r.status_code==200 and 'application/pdf' in r.headers['content-type']
    await page.locator('[data-rhs-tab=riwayat]').click();await expect(page.locator('#rhs-panel-riwayat')).to_contain_text('Informasi proses')
    await page.locator('[data-lk-buka=rhs-panduan]:visible').click();await expect(page.locator('#rhs-panduan')).to_be_visible();await page.locator('[data-rhs-guide-close]').click()
-   await expect(page.locator('.laporan-nav__tabs')).to_be_visible()
+   await expect(page.locator('.laporan-nav .kontrol-tab')).to_be_visible()
 
 async def test_operator_tanpa_koreksi_dan_hash_qc(pg,riwayat):
  from playwright.async_api import expect
