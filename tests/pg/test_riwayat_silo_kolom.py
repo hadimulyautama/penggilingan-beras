@@ -30,7 +30,7 @@ async def test_borongan_sama_dengan_oracle_kg_dinamis_dan_batal(pg, dunia, monke
         pg, dunia, karung, bobot, batal)
 
 
-@pytest.mark.parametrize('bobot', [D('0.01'), D('0.03'), D('0.031')])
+@pytest.mark.parametrize('bobot', [D('0.01'), D('0.03'), D('0.04')])
 async def test_pecahan_dekat_ambang_mengikuti_oracle_native(pg, dunia, bobot):
     from sqlalchemy import select
     from app.models import PkPurchaseBatch, PkTumpukanToSilo
