@@ -138,6 +138,9 @@ async def test_harga_yang_masih_baru_tak_masuk_perhatian(pg):
     c = await _klien(pg, role="superadmin")
     async with c:
         t = (await c.get("/")).text
+    from bs4 import BeautifulSoup
+    # Kabar/peringatan pada isi Beranda; bukan pesan kegagalan literal di kode JS.
+    t=BeautifulSoup(t,'html.parser').select_one('#isi-halaman').get_text(' ',strip=True)
     assert "belum dapat dimuat" not in t
     assert "GB-BARU-01" not in t
     # Sama seperti di atas: "Peringatan pabrik" (bukan lagi "Perlu

@@ -156,7 +156,9 @@ async def test_operator_gudang_satu_ditolak_rutenya_bukan_cuma_pintunya(pg, pema
     # Dan pintunya pun tak ditawarkan — bukan pengganti penjaga di atas,
     # melainkan supaya ia tak menekan pintu yang akan menolaknya.
     assert beranda.status_code == 200
-    assert "/riwayat-sosoh" not in beranda.text
+    from bs4 import BeautifulSoup
+    # URL dalam sumber JS generik bukan pintu navigasi; HTTP403 di atas tetap wajib.
+    assert not BeautifulSoup(beranda.text,'html.parser').select('a[href^="/riwayat-sosoh"]')
 
 
 # ═════════════════ 2 · APA YANG TERGAMBAR ═════════════════

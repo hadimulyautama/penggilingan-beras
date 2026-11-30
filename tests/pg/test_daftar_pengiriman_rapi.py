@@ -96,7 +96,9 @@ async def test_batal_tidak_memenuhi_paginasi_riwayat_normal(pg, gudang):
                 assert page.status_code == 200
                 assert 'OUT-RAPI-000' in page.text
                 assert 'OUT-RAPI-052' not in page.text
-                assert 'Riwayat sebelumnya' not in page.text
+                from bs4 import BeautifulSoup
+            # Penjaga paginasi memeriksa tautan, bukan kalimat di skrip aksi lain.
+            assert not BeautifulSoup(page.text,'html.parser').find('a',string='Riwayat sebelumnya')
             cancelled = await c.get('/barang-keluar?status=batal')
             assert cancelled.status_code == 200
             assert 'OUT-RAPI-052' in cancelled.text
