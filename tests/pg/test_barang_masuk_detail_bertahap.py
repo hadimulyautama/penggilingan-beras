@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+from urllib.parse import parse_qs,urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
@@ -146,7 +147,9 @@ async def test_native_click_four_tabs_delayed_error_retry_back_and_leave(pg, len
             shell=page.locator('[data-halaman-bertahap][data-kind=barang-masuk-detail]')
             await expect(shell).to_be_visible()
             assert path not in transport['gets'][first:]
-            assert await page.locator('[data-bm-back]').get_attribute('href')=='/barang-masuk'
+            expected_back=parse_qs(urlsplit(target).query).get('kembali_kerja',['/barang-masuk'])[0]
+            assert urlsplit(expected_back).path=='/barang-masuk' and not urlsplit(expected_back).netloc
+            assert await page.locator('[data-bm-back]').get_attribute('href')==expected_back
             await expect(shell.locator('[role=tab]')).to_have_count(4)
             for key in ('tiket','qc','riwayat','ringkasan'):
                 tab=shell.locator('[data-bm-tab='+key+']')

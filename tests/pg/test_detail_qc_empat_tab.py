@@ -185,7 +185,8 @@ async def test_portal_tab_dan_putaran_baca_saja_scope_tetap(pg,portal):
             r=await c.get('/pelanggan/riwayat-qc/pk-hasil-giling/LOT-QC-DETAIL?tab_qc='+tab)
             assert r.status_code==200
             s=BeautifulSoup(r.text,'html.parser')
-            assert len(s.select('.qc-tabs a'))==4 and not s.select('.qc-detail form[method=post]')
+            active=s.select_one('main .qc-detail');assert active
+            assert len(active.select('[role=tablist] [role=tab]'))==4 and not s.select('.qc-detail form[method=post]')
             assert s.select_one('.qc-picker')['action'].startswith('/pelanggan/riwayat-qc/')
             assert not s.select('dialog,[data-post],[data-kirim]')
             assert (await c.get('/pelanggan/riwayat-qc/pk-hasil-giling/LOT-RAHASIA-B?tab_qc='+tab)).status_code==404

@@ -19,7 +19,14 @@ BASE='http://127.0.0.1:59994'
 @pytest.mark.parametrize('pelanggan',[False,True])
 @pytest.mark.parametrize('engine',os.environ.get('UJI_PONSEL_ENGINES',os.getenv('UJI_BROWSER',os.getenv('OWNER_BROWSER','chromium'))).split(','))
 @pytest.mark.parametrize('width',[320,390])
-async def test_sidebar_detail_sekali_sentuh(pg,portal,pelanggan,engine,width):
+async def test_sidebar_detail_sekali_sentuh(pg,portal,pelanggan,engine,width,monkeypatch):
+    if not pelanggan:
+        # Profil ini menjaga fallback HTML ketika registry opsional tidak
+        # tersedia. Jalur default registry persisten diuji oleh
+        # test_kerangka_langsung_browser dan test_kerangka_langsung_lifecycle.
+        from unittest.mock import AsyncMock
+        from app.web import kerangka_langsung
+        monkeypatch.setattr(kerangka_langsung,'susun_registry',AsyncMock(return_value=None))
     asal='/pelanggan/' if pelanggan else '/barang-masuk'
     daftar='/pelanggan/riwayat-proses' if pelanggan else '/jasa'
     detail=f'/pelanggan/riwayat-giling/{portal.process[0]["giling"]}' if pelanggan else f'/jasa/pelanggan/{portal.owners[0].id}'
@@ -63,7 +70,7 @@ async def test_sidebar_detail_sekali_sentuh(pg,portal,pelanggan,engine,width):
                 await _catat_tampilan_lama(page,pelanggan)
                 await page.locator(menu+f' a[href="{daftar}"]').first.tap()
                 await asyncio.wait_for(started[daftar].wait(),5)
-                await _pastikan_tampilan_lama_menunggu(page)
+                await _pastikan_tampilan_lama_menunggu(page,daftar)
                 # Membuka menu lagi ketika data masih di jalan adalah tindakan
                 # pengguna; datangnya data tidak boleh menutup atau menggantinya.
                 await page.locator(buka).tap()
@@ -94,7 +101,7 @@ async def test_sidebar_detail_sekali_sentuh(pg,portal,pelanggan,engine,width):
                 await _catat_tampilan_lama(page,pelanggan)
                 await page.locator('main a[href="'+detailHref+'"]').first.tap()
                 await asyncio.wait_for(started[detail].wait(),5)
-                await _pastikan_tampilan_lama_menunggu(page)
+                await _pastikan_tampilan_lama_menunggu(page,detailHref)
                 await asyncio.sleep(2);gates[detail].set()
                 await expect(page).to_have_url(BASE+detailHref,timeout=10000)
                 await expect(page.locator('.halaman-memuat')).to_have_count(0)

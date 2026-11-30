@@ -34,7 +34,28 @@ async def _catat_tampilan_lama(page, pelanggan=False):
     }""", pelanggan)
 
 
-async def _pastikan_tampilan_lama_menunggu(page):
+async def _pastikan_tampilan_lama_menunggu(page, tujuan=None):
+    # Portal kini memasang prototype baca yang sudah dimiliki dokumen. Untuk
+    # tujuan itu, kerangka target langsung tampil; fallback tanpa prototype
+    # masih wajib mempertahankan isi lama dengan inert di bawah.
+    if await page.locator('#isi-pelanggan [data-portal-menunggu]').count():
+        assert tujuan,'Oracle kerangka harus mengikat alamat tujuan yang diklik'
+        facts=await page.evaluate("""target => {
+            const s=window.__tampilanLama,main=document.querySelector('#isi-pelanggan');
+            const shell=main.querySelector('[data-portal-menunggu]'),heading=main.querySelector('h1');
+            const u=new URL(target,location.href);
+            const declared=[...document.querySelectorAll('template[data-portal-tujuan]')].some(t=>
+                t.content.querySelector('[data-portal-menunggu]')?.dataset.portalMenunggu===shell?.dataset.portalMenunggu);
+            return {main:main===s.main,header:document.querySelector('.portal-topbar')===s.header,
+                declared,busy:main.getAttribute('aria-busy')==='true',interactive:!main.inert,
+                single:main.querySelectorAll('[data-portal-menunggu]').length===1,
+                target:location.pathname+location.search===u.pathname+u.search,
+                history:history.length===s.history+1,
+                title:!!heading&&document.title.includes(heading.textContent.trim()),
+                readonly:!main.querySelector('dialog,form[method=post],[data-post],[data-kirim]')};
+        }""",tujuan)
+        assert all(facts.values()),facts
+        return
     await expect(page.locator('#isi-pelanggan,#isi-halaman')).to_have_attribute('aria-busy', 'true', timeout=700)
     await expect(page.locator('.halaman-memuat')).to_have_count(0)
     facts = await page.evaluate("""() => {
@@ -148,7 +169,7 @@ async def jalankan(pg,portal,pelanggan,width):
                 await page.locator(menu+' a[href="'+tujuan+'"]').first.click()
                 await asyncio.wait_for(started.wait(),5)
                 if pelanggan:
-                    await _pastikan_tampilan_lama_menunggu(page)
+                    await _pastikan_tampilan_lama_menunggu(page,tujuan)
                 else:
                     root=page.locator('[data-halaman-bertahap][data-kind="stok"]')
                     await expect(root).to_be_visible(timeout=700)

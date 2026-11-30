@@ -8,7 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select, func
 from app.database import now_local
-from app.models import User, MillingProcess, MillingProgressLog, Jasa, ActivityLog
+from app.models import User, MillingProcess, MillingProgressLog, Jasa, ActivityLog, Pelanggan
 from tests.pg.test_konsolidasi_stok import stok_lengkap, sosoh_jasa, PASANGAN
 from tests.pg.test_riwayat_giling import _klien, pabrik, _giling_selesai
 from tests.pg.test_stok_pk_qc import dunia, dunia_asal
@@ -41,6 +41,12 @@ async def lengkap(pg, stok_lengkap):
     return {**d,'jasa_kedua':j.id}
 
 async def test_semua_kategori_detail_dan_pk_dua_pesanan(pg,lengkap):
+    # Marker data privat sengaja tidak sama dengan contoh tetap pada komentar
+    # JS yang ikut registry inert. Assertion tetap membaca SELURUH HTML mentah.
+    nama_pelanggan_rahasia = 'PEMILIK-JASA-PRIVAT-904711-RAW'
+    async with pg() as db:
+        (await db.get(Pelanggan,lengkap['pelanggan_id'])).nama_pelanggan = nama_pelanggan_rahasia
+        await db.commit()
     from app.web import tampilan
     from unittest.mock import patch
     saved=[];asli=tampilan.render
@@ -63,7 +69,7 @@ async def test_semua_kategori_detail_dan_pk_dua_pesanan(pg,lengkap):
                 assert len(links)==1,(owner,jenis)
                 det=await c.get(links[0]);assert det.status_code==200
                 if jenis!='medium':assert '125,25' in det.text,(owner,jenis)
-                assert ('Bu Sri' in det.text)==(owner=='jasa')
+                assert (nama_pelanggan_rahasia in det.text)==(owner=='jasa')
                 assert ('POL-UJIJ-01' in det.text)==(owner=='jasa')
         for kode,pesan in [('LOT-AUDIT-BERJALAN','Mesin masih giling'),('LOT-AUDIT-KOSONG','belum')]:
             det=await c.get('/stok/pk/detail',params={'gudang':'g1','kode':kode})
