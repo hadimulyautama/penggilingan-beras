@@ -49,6 +49,10 @@ async def test_hanya_g1_isi_giling_terpasang_tanpa_mengganti_chrome(pg,pabrik,ro
     async with await _klien(pg,peran=role,gudang='Gudang 1') as client:
         before = await _sidik(pg)
         async with peramban(client,width) as (page,transport):
+            # ASGI route interception tidak selalu membawa Sec-Fetch-* pada
+            # dokumen awal. Negosiasi renderer eksplisit adalah kontrak
+            # native yang sama; bukan perubahan aktor/data/izin fixture.
+            await page.set_extra_http_headers({'X-Kerangka-Halaman':'1'})
             entered,release,completed = asyncio.Event(),asyncio.Event(),asyncio.Event()
             path = '/api/halaman-bertahap/riwayat-giling'
             transport['gates'][path] = (entered,release)
