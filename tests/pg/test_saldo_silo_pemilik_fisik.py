@@ -64,6 +64,10 @@ async def test_jasa_tetap_satu_kategori_bukan_per_pesanan(pg,dunia):
 
 @pytest.mark.parametrize('operation',['new','dirty','deleted'])
 async def test_pending_tidak_memakai_memo_lama_dan_rollback(pg,dunia,monkeypatch,operation):
+    from app.performa import pasang_penghitung
+    # Mesin fixture memasang invalidator INSERT/UPDATE/DELETE runtime yang
+    # sama dengan aplikasi, bukan cache atau aturan invalidasi tiruan.
+    pasang_penghitung(pg.kw['bind'])
     async with pg() as db:
         actor=await db.get(User,dunia[0]);sid=(await g2.get_g2_silo(db,'A')).id
         ids=await pemilik(db)
@@ -96,6 +100,7 @@ async def test_pending_tidak_memakai_memo_lama_dan_rollback(pg,dunia,monkeypatch
                 finally:event.remove(engine,'before_cursor_execute',count)
                 assert len(sql)==1
             assert not db.new and not db.dirty and not db.deleted  # autoflush happened
+            assert (await g2._saldo_silo_halaman(db,'semua'))[sid]==expected
         await halaman(read)
         await db.rollback()
     assert await _sidik(pg)==before
