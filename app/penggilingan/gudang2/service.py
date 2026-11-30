@@ -608,9 +608,23 @@ async def sisa_tumpukan_banyak(db: AsyncSession, intakes) -> dict[int, Decimal |
     Kg hasil timbang tetap dikurangkan terpisah. Tidak menjumlah kg karung
     yang pernah dibulatkan, dan tidak meminjam R partai tetangganya.
     """
+    saldo, _ = await sisa_tumpukan_dan_gerak_banyak(db, intakes)
+    return saldo
+
+
+async def sisa_tumpukan_dan_gerak_banyak(db: AsyncSession, intakes) -> tuple[
+    dict[int, Decimal | None], dict[int, tuple[int, Decimal]]
+]:
+    """Saldo dan metadata gerak dari pembacaan sumber yang sama.
+
+    Metadata per intake berisi (karung dipindah, kg tetap dipindah). Pembaca
+    label dapat memakai hasil ini langsung tanpa menjumlah karung lagi.
+    Tidak ada memo: setiap panggilan membaca ulang dalam sesi pemanggil,
+    dengan filter cermin aktif native dan daftar intake yang diberikan.
+    """
     ids = [i.id for i in intakes]
     if not ids:
-        return {}
+        return {}, {}
     gerak = dict((r[0], (int(r[1]), Decimal(str(r[2])))) for r in (await db.execute(
         select(PkTumpukanToSilo.pk_gudang2_intake_id,
                func.coalesce(func.sum(PkTumpukanToSilo.jumlah_karung), 0),
@@ -639,7 +653,7 @@ async def sisa_tumpukan_banyak(db: AsyncSession, intakes) -> dict[int, Decimal |
             retur_kg=retur_supplier.get(f'pk:{i.pk_purchase_batch_id}',(Decimal(0),0))[0]
             hasil[i.id]-=retur_kg
             if retur_kg and -Decimal('.000001')<=hasil[i.id]<0:hasil[i.id]=Decimal(0)
-    return hasil
+    return hasil, gerak
 
 
 async def sesuaikan_stok_pk_lama(db, *, user, intake_id: int, selisih_kg, alasan: str, tanggal):

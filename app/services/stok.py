@@ -761,8 +761,7 @@ async def pk_gudang2(db: AsyncSession, *, user=None) -> list[LotPkG2]:  # noqa: 
     """
     from app.models import InternalTransfer, OutgoingItem, PkGudang2Intake, Supplier
     from app.penggilingan.gudang2.models import (PkPurchaseBatch,
-                                                 PkPurchaseQcLog,
-                                                 PkTumpukanToSilo)
+                                                 PkPurchaseQcLog)
     from app.penggilingan.gudang2.service import (_JENIS_PK_LABEL,
                                                    hitung_stok_tumpukan)
     from app.services.jasa import nama_pemilik_banyak
@@ -777,18 +776,12 @@ async def pk_gudang2(db: AsyncSession, *, user=None) -> list[LotPkG2]:  # noqa: 
         return []
     from app.services.cakupan_fasilitas import lokasi_banyak
     lokasi_kartu=await lokasi_banyak(db,PkGudang2Intake,[i.id for i in intakes])
-    ids = [i.id for i in intakes]
-
-    # Sudah berapa yang dipindah ke silo per pemasukan — SATU kueri terkelompok,
-    # bukan `_sisa_tumpukan_intake` dipanggil bergilir (itu sendiri 1+ kueri
-    # per pemasukan, lewat `db.get` plus sum).
-    from app.penggilingan.gudang2.service import sisa_tumpukan_banyak
+    # Saldo dan label memakai jumlah karung dari pembacaan yang sama,
+    # terbatas daftar intake berizin di atas; bukan cache lintas panggilan.
+    from app.penggilingan.gudang2.service import sisa_tumpukan_dan_gerak_banyak
     from app.penggilingan.gudang2.karung import selisih_kiriman, peringatan_karung, teks_sisa_karung
-    saldo = await sisa_tumpukan_banyak(db, intakes)
-    karung_dipindah = dict((await db.execute(select(PkTumpukanToSilo.pk_gudang2_intake_id,
-        func.coalesce(func.sum(PkTumpukanToSilo.jumlah_karung), 0))
-        .where(dalam(db, PkTumpukanToSilo.pk_gudang2_intake_id, ids))
-        .group_by(PkTumpukanToSilo.pk_gudang2_intake_id))).all())
+    saldo, gerak = await sisa_tumpukan_dan_gerak_banyak(db, intakes)
+    karung_dipindah = {iid: nilai[0] for iid, nilai in gerak.items()}
     batches_karung = {b.id: b for b in (await db.execute(select(PkPurchaseBatch).where(
         PkPurchaseBatch.id.in_([i.pk_purchase_batch_id for i in intakes if i.pk_purchase_batch_id])))).scalars().all()}
 
