@@ -22,6 +22,7 @@ from app.performa import baca_sekali, boleh_memo
 from dataclasses import dataclass
 from datetime import date, time
 from decimal import Decimal
+from functools import lru_cache
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
@@ -373,10 +374,12 @@ async def _saldo_silo_halaman(db, pemilik):
     return {row[0]: _jumlah_saldo_silo(row[1:]) for row in rows}
 
 
+@lru_cache(maxsize=3)
 def _query_saldo_silo_berkelompok(pemilik):
     """Tujuh ekspresi native, satu agregasi per arus alih-alih per silo."""
     from sqlalchemy.sql import visitors
 
+    # Cache bentuk SQL tanpa sesi, parameter perusahaan, maupun hasil saldo.
     # Urutannya sama dengan _kolom_saldo_silo dan _jumlah_saldo_silo.
     kunci_arus = (PkGudang2Intake.silo_id, PkTumpukanToSilo.silo_id,
                   BrokenKeSilo.silo_id, PolishingSiloUsage.silo_id,
