@@ -1113,6 +1113,8 @@ async def _isian_silo_banyak(
     from app.models import BrokenKeSilo, InternalTransfer, PkGudang2Intake
     from app.penggilingan.gudang2.models import (PkPurchaseBatch, PkTumpukanToSilo,
                                                  PolishingProcess, PolishingSiloUsage)
+    from app.penggilingan.gudang2.karung import bobot_per_karung
+    from types import SimpleNamespace
 
     if not permintaan:
         return {}
@@ -1137,14 +1139,26 @@ async def _isian_silo_banyak(
             kg = float(i.berat_kg or 0)
             gerak_pk[i.silo_id].append((i.waktu_masuk, kg,
                 (i.tanggal_masuk, kg, i.internal_transfer_id, i.pk_purchase_batch_id)))
-        for pindah, i in (await db.execute(
-            select(PkTumpukanToSilo, PkGudang2Intake)
+        # Riwayat hanya memakai metadata ini, bukan objek perpindahan utuh.
+        # Memuat objek juga menjalankan selectin relasi batch per 500 baris,
+        # termasuk seluruh riwayat kg tetap yang tidak memerlukan batch.
+        # Bobot/jumlah batch tetap dibaca dan memakai pembagi Decimal Python
+        # yang sama dengan _isian_silo dan properti berat_kg, bukan rumus SQL baru.
+        for sid, waktu, tanggal, tetap, karung, bobot_batch, karung_batch, transfer_id, batch_id in (await db.execute(
+            select(PkTumpukanToSilo.silo_id, PkTumpukanToSilo.waktu,
+                   PkTumpukanToSilo.tanggal, PkTumpukanToSilo.berat_timbang_kg,
+                   PkTumpukanToSilo.jumlah_karung, PkPurchaseBatch.berat_total_kg,
+                   PkPurchaseBatch.jumlah_karung, PkGudang2Intake.internal_transfer_id,
+                   PkGudang2Intake.pk_purchase_batch_id)
+            .select_from(PkTumpukanToSilo)
             .join(PkGudang2Intake, PkGudang2Intake.id == PkTumpukanToSilo.pk_gudang2_intake_id)
+            .outerjoin(PkPurchaseBatch, PkPurchaseBatch.id == PkGudang2Intake.pk_purchase_batch_id)
             .where(PkTumpukanToSilo.silo_id.in_(silo_pk))
         )).all():
-            kg = float(pindah.berat_kg or 0)
-            gerak_pk[pindah.silo_id].append((pindah.waktu, kg,
-                (pindah.tanggal, kg, i.internal_transfer_id, i.pk_purchase_batch_id)))
+            bobot = tetap if karung is None else bobot_per_karung(
+                SimpleNamespace(berat_total_kg=bobot_batch, jumlah_karung=karung_batch), jumlah=karung)
+            kg = float(bobot or 0)
+            gerak_pk[sid].append((waktu, kg, (tanggal, kg, transfer_id, batch_id)))
 
     gerak_broken: dict[int, list[tuple]] = {s: [] for s in silo_broken}
     if silo_broken:
