@@ -40,11 +40,13 @@ async def test_informasi_operator_tersedia_di_registry_dan_data_tetap_native(pg,
             assert html.select_one('a[href="' + TUJUAN + '"]')
         registry = json.loads(html.select_one('#padi-kerangka-langsung').string)
         frame = ''.join(registry['potongan'][i] for i in registry['frames'][TUJUAN])
-        shell = BeautifulSoup(frame, 'html.parser').select_one('[data-kind="pekerjaan"][data-halaman-bertahap]')
+        document = BeautifulSoup(frame, 'html.parser')
+        shell = document.select_one('[data-kind="pekerjaan"][data-halaman-bertahap]')
         assert shell['data-url'] == '/api/halaman-bertahap/pekerjaan?tab=berjalan&informasi=1'
         assert shell['data-filtered'] == '1'
         assert shell.select_one('input[name="informasi"][value="1"]')
-        assert shell.select_one('nav[aria-label="Tab pekerjaan"] a[aria-current="page"]')['href'] == '/pekerjaan?tab=berjalan'
+        # Native grouped navigation is outside the deferred data root.
+        assert document.select_one('nav[aria-label="Tab pekerjaan"] a[aria-current="page"]')['href'] == '/pekerjaan?tab=berjalan'
         assert len(shell.select('thead th')) == 5
         assert 'LOT-STOK-PABRIK' not in frame
 
