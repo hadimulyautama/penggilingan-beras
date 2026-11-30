@@ -364,9 +364,24 @@ def _jumlah_saldo_silo(arus):
 
 @baca_sekali
 async def _saldo_silo_halaman(db, pemilik):
+    native = not boleh_memo() or db.new or db.dirty or db.deleted
+    if pemilik == "semua":
+        # Sama dengan hitung_stok_silo: toleransi satu kelompok pemilik
+        # tidak mengurangi saldo kelompok lain. Jasa tetap satu kelompok.
+        if native:
+            # Satu snapshot native, termasuk sebelum autoflush mengosongkan
+            # db.dirty. Jangan memakai memo GET lama untuk bagian berikutnya.
+            query = select(Silo.id, *_kolom_saldo_silo(Silo.id, "pabrik"),
+                           *_kolom_saldo_silo(Silo.id, "jasa"))
+            rows = (await db.execute(query)).all()
+            return {row[0]: (_jumlah_saldo_silo(row[1:8])
+                             + _jumlah_saldo_silo(row[8:])) for row in rows}
+        pabrik = await _saldo_silo_halaman(db, "pabrik")
+        jasa = await _saldo_silo_halaman(db, "jasa")
+        return {sid: pabrik[sid] + jasa[sid] for sid in pabrik}
     # Penulis dan sesi dengan perubahan tertunda tetap memakai SELECT native.
     # Hanya pembacaan halaman yang mengelompokkan arus sebelum join ke silo.
-    if not boleh_memo() or db.new or db.dirty or db.deleted:
+    if native:
         query = select(Silo.id, *_kolom_saldo_silo(Silo.id, pemilik))
     else:
         query = _query_saldo_silo_berkelompok(pemilik)

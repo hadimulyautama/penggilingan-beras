@@ -25,3 +25,20 @@ latensi produksi.
 
 Rollback memakai kode rilis sebelumnya tanpa pemulihan database atau backfill.
 Tidak ada struktur data baru yang perlu dibaca oleh versi sebelumnya.
+
+## Saldo fisik semua pemilik pada koreksi
+
+`_saldo_silo_halaman(..., "semua")` mengikuti saldo operasional native:
+`max(0, saldo_pabrik) + max(0, saldo_jasa)`. Defisit historis kecil pada satu
+kategori tidak mengurangi saldo kategori lain. Contoh: pabrik 40,25 kg dan
+jasa −0,25 kg menghasilkan ketersediaan 40,25 kg; jumlah arus bertanda tetap
+40,00 kg dan histori tidak ditulis ulang. Jasa tetap satu kategori native,
+bukan clamp terpisah untuk setiap pesanan.
+
+Konteks, sidik acuan, serta ringkasan peristiwa koreksi baru memakai pembaca
+ini. Validasi sumber dan penulis transaksi tidak diganti. Replay kunci yang
+sudah tercatat tetap mengembalikan hasil peristiwa aslinya, termasuk ringkasan
+lama. Tidak ada backfill, perubahan skema, atau perubahan toleransi timbang.
+Sesi transaksi atau GET dengan perubahan tertunda membaca dua kategori dalam
+satu SELECT native sebelum autoflush; GET bersih memakai pembaca kategori
+yang sudah ada. Rollback kode tidak memerlukan rollback data.
