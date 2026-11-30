@@ -9,7 +9,7 @@ import hmac
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 import hmu_tampilan
 
@@ -542,7 +542,7 @@ async def beranda(request: Request):
 
 
 @app.get("/health")
-async def health() -> dict:
+async def health(response: Response = None) -> dict:
     """Kesehatan, termasuk apakah SKEMA-nya selaras dengan kode ini.
 
     Sebelumnya jawabannya "ok" tanpa pernah melihat basis datanya. Layanan
@@ -550,14 +550,9 @@ async def health() -> dict:
     pencatatan dan menyimpannya salah — dan tak ada satu tanda pun yang
     menyebut sebabnya. Temuan QA X-04.
     """
-    from app.web.skema import keadaan
-
-    skema = await keadaan()
-    return {
-        "status": "ok" if skema["selaras"] else "skema-tidak-selaras",
-        "skema": skema,
-        "model": settings.claude_model,
-    }
+    if response is not None:response.headers['Cache-Control']='no-store'
+    from app.services.console_kesehatan import lokal
+    return dict(await lokal(), model=settings.claude_model)
 
 
 def _pintasan_aksi(view: str) -> tuple[tuple[str, str], ...]:

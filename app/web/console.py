@@ -478,3 +478,14 @@ async def gangguan_console(company_id:int|None=None,produk:str='',jam:int=24,kat
             return await operasi_console.gangguan(db,company_id=company_id,produk=produk,jam=jam,kategori=kategori,halaman=halaman)
     except LookupError as e:raise HTTPException(404,str(e))
     except (ValueError,PermissionError) as e:raise HTTPException(422,str(e))
+
+
+@router.get('/internal/console/kesehatan')
+async def kesehatan_console(company_id:int|None=None,produk:str='',actor=Depends(pelaku)):
+    from app.services import console_kesehatan as kesehatan
+    try:
+        # Jangan menahan koneksi/transaction saat probe layanan sebelah.
+        async with SessionLocal() as db:plan=await kesehatan.rencana(db,company_id,produk)
+        return await kesehatan.periksa(plan)
+    except LookupError as e:raise HTTPException(404,str(e))
+    except (ValueError,PermissionError) as e:raise HTTPException(422,str(e))
