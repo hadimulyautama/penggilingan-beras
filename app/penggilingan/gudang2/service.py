@@ -422,6 +422,7 @@ def _query_saldo_silo_berkelompok(pemilik):
 async def komposisi_bahan_silo(
     db: AsyncSession, silo_id: int, *, sampai=None,
     kecuali_proses_id: int | None = None, target_kg: float | None = None,
+    baca_ringkas: bool = False,
 ) -> dict[str, float]:
     """Komposisi bahan yang tersedia di silo pada satu waktu.
 
@@ -463,10 +464,18 @@ async def komposisi_bahan_silo(
         PkGudang2Intake.dibatalkan_pada.is_(None),
     ))).scalars().all():
         tambah(r.waktu_masuk, "pk", r.berat_kg)
-    for r in (await db.execute(select(PkTumpukanToSilo).where(
-        PkTumpukanToSilo.silo_id == silo_id,
-    ))).scalars().all():
-        tambah(r.waktu, "pk", r.berat_kg)
+    pk_ringkas = None
+    if baca_ringkas:
+        from app.services.komposisi_pk_baca import gerak_pk_tumpukan
+        pk_ringkas = await gerak_pk_tumpukan(db, silo_id)
+    if pk_ringkas is None:
+        for r in (await db.execute(select(PkTumpukanToSilo).where(
+            PkTumpukanToSilo.silo_id == silo_id,
+        ))).scalars().all():
+            tambah(r.waktu, "pk", r.berat_kg)
+    else:
+        for waktu, berat in pk_ringkas:
+            tambah(waktu, "pk", berat)
     for r in (await db.execute(select(BerasKeSilo).where(
         BerasKeSilo.silo_id == silo_id,
     ))).scalars().all():

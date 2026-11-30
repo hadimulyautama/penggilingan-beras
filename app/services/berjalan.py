@@ -2704,6 +2704,7 @@ async def _kartu_penyosohan_g2(db: AsyncSession, asal_silo, *,
                     db, u.silo_id,
                     sampai=(u.updated_at if dibebaskan else now_local()),
                     kecuali_proses_id=pr.id, target_kg=total_u,
+                    baca_ringkas=True,
                 )
                 for jenis, kg in komposisi.items():
                     komposisi_total[jenis] = komposisi_total.get(jenis, 0.0) + kg
