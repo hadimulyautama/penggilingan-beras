@@ -909,15 +909,27 @@ async def _isian_silo(
         kg = float(i.berat_kg or 0)
         gerak.append((i.waktu_masuk, kg,
                       (i.tanggal_masuk, kg, i.internal_transfer_id, i.pk_purchase_batch_id)))
-    for pindah, i in (await db.execute(
-        select(PkTumpukanToSilo, PkGudang2Intake)
+    # Garis waktu hanya memakai nilai ini, bukan objek/cermin yang akan
+    # disunting. Memuat ORM pemindahan juga memicu selectin batch per ratusan
+    # baris sejarah, meskipun pemindahannya memakai kg tetap. Pertahankan
+    # pembagi Decimal Python yang sama untuk karung dinamis; jangan mengganti
+    # rumus atau membulatkan bobot ketika mengurangi materialisasi ORM.
+    from types import SimpleNamespace
+    from app.penggilingan.gudang2.karung import bobot_per_karung
+    for waktu, tanggal, tetap, karung, bobot_batch, karung_batch, trf_id, batch_id in (await db.execute(
+        select(PkTumpukanToSilo.waktu, PkTumpukanToSilo.tanggal,
+               PkTumpukanToSilo.berat_timbang_kg, PkTumpukanToSilo.jumlah_karung,
+               PkPurchaseBatch.berat_total_kg, PkPurchaseBatch.jumlah_karung,
+               PkGudang2Intake.internal_transfer_id, PkGudang2Intake.pk_purchase_batch_id)
         .join(PkGudang2Intake, PkGudang2Intake.id == PkTumpukanToSilo.pk_gudang2_intake_id)
+        .outerjoin(PkPurchaseBatch, PkPurchaseBatch.id == PkGudang2Intake.pk_purchase_batch_id)
         .where(PkTumpukanToSilo.silo_id == silo_id,
                *([PkTumpukanToSilo.waktu <= sampai] if sampai else []))
     )).all():
-        kg = float(pindah.berat_kg or 0)
-        gerak.append((pindah.waktu, kg,
-                      (pindah.tanggal, kg, i.internal_transfer_id, i.pk_purchase_batch_id)))
+        bobot = tetap if karung is None else bobot_per_karung(
+            SimpleNamespace(berat_total_kg=bobot_batch, jumlah_karung=karung_batch), jumlah=karung)
+        kg = float(bobot or 0)
+        gerak.append((waktu, kg, (tanggal, kg, trf_id, batch_id)))
     # Pengurangnya penyosohan. `PolishingSiloUsage` tak punya cap waktu sendiri,
     # jadi waktunya diambil dari prosesnya: SELESAI-nya, sebab di situlah
     # `berat_akhir_kg` terisi dan di situlah `hitung_stok_silo` mulai
