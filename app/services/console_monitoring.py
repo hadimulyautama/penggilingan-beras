@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime,timedelta,time,timezone
 from zoneinfo import ZoneInfo
-from sqlalchemy import select,func,case,cast,String,Date,text,or_,and_,literal,union_all,table,column,Integer,DateTime
+from sqlalchemy import select,func,case,cast,String,Date,text,or_,and_,literal,union_all,table,column,Integer,DateTime,BigInteger
 from hmu_identitas import peran as P
 from hmu_identitas.model import Akun
 from hmu_identitas.monitoring import KejadianPemakaian as E,SumberMonitoring,PembukaanMasuk,PemulihanAkun
@@ -194,13 +194,25 @@ async def ringkasan(db,f:FilterMonitoring):
     applicable=[s for s in sources if not f.aplikasi or s.aplikasi==f.aplikasi]
     first=min((s.mulai for s in applicable),default=None)
     tanggal_event=cast(func.timezone(settings.app_timezone,E.waktu),Date)
-    perday=(await db.execute(select(tanggal_event,func.count(func.distinct(subject)),func.count()).where(*manual).group_by(tanggal_event))).all()
+    # Deduplicate typed accounts before each panel's totals. Grouping keeps
+    # repeated interactions out of DISTINCT sorts without caching source data.
+    daily_accounts=(select(tanggal_event.label('tanggal'),E.jenis_akun,E.akun_id,func.count().label('jumlah'))
+        .where(*manual).group_by(tanggal_event,E.jenis_akun,E.akun_id).subquery('aktivitas_harian'))
+    perday=(await db.execute(select(daily_accounts.c.tanggal,func.count(),cast(func.sum(daily_accounts.c.jumlah),BigInteger))
+        .group_by(daily_accounts.c.tanggal))).all()
     days={d:(u,n) for d,u,n in perday};daily=[]
     for n in range(f.hari):
         day=today-timedelta(days=f.hari-1-n);known=first is not None and day>=first.astimezone(tz).date()
         u,c=days.get(day,(0,0));daily.append(dict(tanggal=day.isoformat(),pengguna=u if known else None,interaksi=c if known else None))
-    byapp=(await db.execute(select(E.aplikasi,func.count(func.distinct(subject)),func.count()).where(*manual).group_by(E.aplikasi))).all()
-    features=(await db.execute(select(E.aplikasi,E.layar,func.count(),func.count(func.distinct(subject))).where(*manual).group_by(E.aplikasi,E.layar).order_by(func.count().desc()).limit(15))).all()
+    application_accounts=(select(E.aplikasi,E.jenis_akun,E.akun_id,func.count().label('jumlah'))
+        .where(*manual).group_by(E.aplikasi,E.jenis_akun,E.akun_id).subquery('aktivitas_aplikasi'))
+    byapp=(await db.execute(select(application_accounts.c.aplikasi,func.count(),cast(func.sum(application_accounts.c.jumlah),BigInteger))
+        .group_by(application_accounts.c.aplikasi).order_by(application_accounts.c.aplikasi))).all()
+    feature_accounts=(select(E.aplikasi,E.layar,E.jenis_akun,E.akun_id,func.count().label('jumlah'))
+        .where(*manual).group_by(E.aplikasi,E.layar,E.jenis_akun,E.akun_id).subquery('aktivitas_fitur'))
+    feature_total=cast(func.sum(feature_accounts.c.jumlah),BigInteger)
+    features=(await db.execute(select(feature_accounts.c.aplikasi,feature_accounts.c.layar,feature_total,func.count())
+        .group_by(feature_accounts.c.aplikasi,feature_accounts.c.layar).order_by(feature_total.desc()).limit(15))).all()
     issues=(await db.execute(select(E.aplikasi,E.jenis,E.kode,func.count(),func.count(func.distinct(case((E.akun_id>0,subject),else_=None))),func.max(E.waktu)).where(*where,or_(and_(E.jenis=='login',E.kode!='berhasil'),E.jenis=='galat_browser',and_(E.jenis=='respons_web',func.substr(E.kode,1,1)=='5'))).group_by(E.aplikasi,E.jenis,E.kode).order_by(func.count().desc()).limit(15))).all()
     latest=(await db.execute(select(E.jenis_akun,E.akun_id,func.max(E.waktu),func.count(),func.count(func.distinct(cast(func.timezone(settings.app_timezone,E.waktu),Date)))).where(*manual).group_by(E.jenis_akun,E.akun_id).order_by(func.max(E.waktu).desc()).limit(10))).all()
     checks=[and_(identities.c.jenis==k,identities.c.id==i) for k,i,*_ in latest]

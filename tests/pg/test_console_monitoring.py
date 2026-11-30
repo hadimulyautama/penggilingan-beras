@@ -407,3 +407,11 @@ async def test_jendela_aktivitas_dedup_tipe_akun_dan_batas_periode(pg,orang,monk
             assert data['metrik']['respons_simpan']==0
             assert data['metrik']['galat']==0
             assert all(r['company_id']==orang['cid']for r in data['pengguna_aktif'])
+            for point in data['harian']:
+                own=[r for r in period if r[3].astimezone(ZoneInfo('Asia/Jakarta')).date().isoformat()==point['tanggal']]
+                assert point['interaksi']==len(own)
+                assert point['pengguna']==len({(r[1],r[2])for r in own})
+            expected_apps={app:(len({(r[1],r[2])for r in period if r[0]==app}),sum(r[0]==app for r in period))for app in {r[0]for r in period}}
+            assert {r['aplikasi']:(r['pengguna'],r['interaksi'])for r in data['per_aplikasi']}==expected_apps
+            assert {(r['aplikasi'],r['layar']):(r['pengguna'],r['interaksi'])for r in data['fitur']}=={(app,'stok'):counts for app,counts in expected_apps.items()}
+            assert data['kendala']==[]

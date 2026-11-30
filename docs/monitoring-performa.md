@@ -4,6 +4,8 @@ Lingkup baca Monitoring terikat perusahaan layanan dan produk aktif. Keputusan s
 
 Statistik periode tetap digabung dalam satu SELECT. Hitungan empat jendela aktivitas memakai satu subquery yang mengelompokkan pasangan `(jenis_akun, akun_id)` dan waktu interaksi terakhir. Subquery hanya memerlukan jendela aktivitas terpanjang, sementara grafik dan metrik periode tetap membaca rentang pilihan pengguna. Ini mempertahankan deduplikasi akun lintas PadiFlow–TeraFlow dan membedakan ID staf dari ID pelanggan yang sama. Akun nol serta event masa depan tetap dikecualikan dari aktivitas.
 
+Panel harian, aplikasi, dan fitur juga mengelompokkan pasangan akun terlebih dahulu, lalu menjumlahkan interaksi dan menghitung kelompok akun. Ini mempertahankan hitungan pengguna unik tiap dimensi tanpa menyortir seluruh event berulang untuk DISTINCT. Jumlah interaksi dijumlahkan sebagai bigint; data tidak diambil ke Python atau dicache.
+
 Pengelompokan menambah pembacaan event tetapi mengurangi pekerjaan DISTINCT berulang. Terima perubahan hanya setelah membandingkan latensi, CPU, memori, I/O, dan rencana SQL pada fixture yang sama; jumlah SELECT saja tidak membuktikan penghematan. Tidak ada indeks, tabel ringkasan, cache, atau worker baru untuk perubahan ini.
 
 Pada BFF Console, GET polling dapat langsung memakai endpoint data yang sudah memeriksa sesi aktual. Ini tidak berlaku pada autentikasi global atau POST. Penolakan sesi401 dipertahankan langsung. Gangguan transport tidak memulai pemeriksaan kedua yang memperpanjang tunggu. Kegagalan HTTP lain tetap memeriksa sesi bila diperlukan untuk mempertahankan respons akses lama. Kegagalan tidak menampilkan data baru atau menghapus cookie kecuali sesi benar-benar ditolak.
