@@ -363,3 +363,47 @@ async def test_audit_umum_tidak_menyimpan_rincian_keanggotaan_perusahaan_lain(pg
             item=json.loads(value)
             assert item['akun']['company_id']==x['cid']
             assert len(item['cakupan_sidik'])==64
+
+
+async def test_jendela_aktivitas_dedup_tipe_akun_dan_batas_periode(pg,orang,monkeypatch):
+    """Independent sets cover the grouped activity read, including 7 vs30days."""
+    from datetime import datetime,time,timezone
+    from zoneinfo import ZoneInfo
+    from sqlalchemy import delete
+    now=datetime(2026,11,30,0,10,tzinfo=ZoneInfo('Asia/Jakarta')).astimezone(timezone.utc)
+    monkeypatch.setattr(mon,'sekarang',lambda:now)
+    rows=[('padiflow','staf',1,now),('teraflow','staf',1,now-timedelta(seconds=1)),
+          ('portal','pelanggan',1,now-timedelta(seconds=2)),
+          ('padiflow','staf',77,now-timedelta(days=20)),
+          ('teraflow','staf',88,now-timedelta(days=40)),
+          ('padiflow','staf',99,now-timedelta(minutes=5)),
+          ('portal','pelanggan',99,now-timedelta(minutes=5,microseconds=1)),
+          ('padiflow','staf',123,now+timedelta(seconds=1)),
+          ('padiflow','staf',0,now),
+          ('teraflow','staf',456,now-timedelta(days=95))]
+    async with pg()as db:
+        await db.execute(delete(E))
+        for app in ('padiflow','teraflow','portal'):
+            db.add(SumberMonitoring(company_id=orang['cid'],aplikasi=app,mulai=now-timedelta(days=100),terakhir=now,versi='fixture'))
+        for app,kind,aid,when in rows:
+            db.add(E(company_id=orang['cid'],aplikasi=app,event_id=str(uuid.uuid4()),jenis_akun=kind,akun_id=aid,jenis='interaksi',layar='stok',waktu=when))
+        db.add(E(company_id=orang['asing'],aplikasi='padiflow',event_id=str(uuid.uuid4()),jenis_akun='staf',akun_id=98765,jenis='interaksi',layar='stok',waktu=now))
+        await db.commit()
+    def bound(days):
+        return datetime.combine(now.astimezone(ZoneInfo('Asia/Jakarta')).date()-timedelta(days=days-1),time.min,ZoneInfo('Asia/Jakarta')).astimezone(timezone.utc)
+    for days in (7,30,90):
+        for chosen in ('','padiflow','teraflow','portal'):
+            eligible=[r for r in rows if (not chosen or r[0]==chosen)and r[2]>0 and r[3]<=now]
+            async with pg()as db:
+                await db.execute(text('SET TRANSACTION READ ONLY'))
+                data=await mon.ringkasan(db,mon.FilterMonitoring(orang['cid'],days,chosen))
+            for key,lower in [('aktif_sekarang',now-timedelta(minutes=5)),('aktif_hari',bound(1)),('aktif_minggu',bound(7)),('aktif_bulan',bound(30))]:
+                expected={(r[1],r[2])for r in eligible if r[3]>=lower}
+                assert data['metrik'][key]==len(expected),(days,chosen,key,expected,data['metrik'])
+            period=[r for r in eligible if r[3]>=bound(days)]
+            assert data['metrik']['interaksi']==len(period)
+            assert sum(d['interaksi']or 0 for d in data['harian'])==len(period)
+            assert data['metrik']['p95_ms']is None
+            assert data['metrik']['respons_simpan']==0
+            assert data['metrik']['galat']==0
+            assert all(r['company_id']==orang['cid']for r in data['pengguna_aktif'])

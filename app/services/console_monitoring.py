@@ -154,15 +154,26 @@ async def ringkasan(db,f:FilterMonitoring):
     manual=[*where,E.jenis=='interaksi',E.akun_id>0]
     def batas(days):return datetime.combine(today-timedelta(days=days-1),time.min,tz).astimezone(timezone.utc)
     bounds=dict(aktif_sekarang=now-timedelta(minutes=5),aktif_hari=batas(1),aktif_minggu=batas(7),aktif_bulan=batas(30))
-    # Satu pembacaan event untuk seluruh metrik. Batas aktivitas tetap
-    # independen dari periode grafik; FILTER membatasi metrik periode.
+    # Metrik periode tetap digabung. Batas aktivitas independen dari periode
+    # grafik; FILTER membatasi metrik periode yang sedang ditampilkan.
     aggregate_where=[E.company_id==cid,E.aplikasi.in_(enabled),E.waktu>=min(start,*bounds.values()),E.waktu<=now]
     if f.aplikasi:aggregate_where.append(E.aplikasi==f.aplikasi)
     in_period=E.waktu>=start
     interaction=and_(E.jenis=='interaksi',E.akun_id>0)
     post=and_(in_period,E.jenis=='respons_web',E.metode.in_(['POST','PUT','PATCH','DELETE']),E.layar!='masuk')
+    # Reduce repeated activity to one row per typed account before counting
+    # the four windows. This keeps cross-product identities deduplicated and
+    # avoids sorting every interaction four times on large histories.
+    # Older rows cannot qualify for any of the four activity windows.
+    latest_interactions=(select(E.jenis_akun,E.akun_id,func.max(E.waktu).label('terakhir'))
+        .where(*aggregate_where,interaction,E.waktu>=min(bounds.values())).group_by(E.jenis_akun,E.akun_id)
+        .correlate(None).subquery('aktivitas_akun'))
+    activity_fields=[]
+    for key,lower in bounds.items():
+        activity_fields.extend([literal(key),func.count().filter(latest_interactions.c.terakhir>=lower)])
+    activity_stats=select(func.json_build_object(*activity_fields)).select_from(latest_interactions).scalar_subquery()
     stats=(await db.execute(select(
-        *[func.count(func.distinct(subject)).filter(interaction,E.waktu>=lower).label(key) for key,lower in bounds.items()],
+        activity_stats.label('activity'),
         func.count().filter(in_period,interaction).label('interaksi'),
         func.count().filter(post).label('respons_simpan'),
         func.count().filter(post,func.substr(E.kode,1,1).in_(['2','3'])).label('respons_diterima'),
@@ -173,7 +184,7 @@ async def ringkasan(db,f:FilterMonitoring):
         func.count().filter(in_period,or_(E.jenis=='galat_browser',and_(E.jenis=='respons_web',func.substr(E.kode,1,1)=='5'))).label('galat'),
         func.count().filter(in_period,E.jenis=='login',E.kode!='berhasil').label('login_gagal'),
     ).select_from(E).where(*aggregate_where))).mappings().one()
-    activity={key:stats[key] for key in bounds}
+    activity=stats['activity']
     events=stats['interaksi']
     response=tuple(stats[key] for key in ('respons_simpan','respons_diterima','akses_ditolak','validasi','server_error_simpan'))
     p95=stats['p95_ms'];errors=stats['galat'];loginfails=stats['login_gagal']
