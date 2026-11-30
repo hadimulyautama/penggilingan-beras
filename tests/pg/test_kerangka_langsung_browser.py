@@ -145,7 +145,14 @@ async def test_empat_literal_native_sebelum_semua_response(pg,lengkap,role,width
                     assert await page.evaluate('n=>window.__riwayatPush.slice(n)',pushes)==['/barang-masuk?status='+status]
                     await expect(page).to_have_url(BASE+'/barang-masuk?status='+status)
                     released.set();await asyncio.wait_for(completed.wait(),15)
-                    await page.wait_for_function('n=>!n.isConnected',arg=oldroot)
+                    # Controller native mempertahankan root/filter ketika
+                    # hanya hasil tab yang berubah. Tunggu hasil terpasang,
+                    # bukan penggantian root yang justru merupakan regresi.
+                    await page.wait_for_function('''({root,status})=>root.isConnected
+                        && document.querySelector('[data-bm-page]')===root
+                        && root.dataset.bmStatus===status
+                        && root.querySelector('[data-bm-results]')?.getAttribute('aria-busy')==='false' ''',
+                        arg={'root':oldroot,'status':status})
                 finally:
                     released.set();t['gates'].pop('/barang-masuk',None)
                 alamat='/barang-masuk?status='+status

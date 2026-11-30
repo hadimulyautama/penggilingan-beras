@@ -10,6 +10,24 @@ from tests.pg.test_stok_pk_g1_polesan import _klien
 
 pytestmark=pytest.mark.asyncio
 
+# Host yang telah diadopsi, bukan wildcard yang membuang semua script.
+HOST = {
+    'padi-kerangka-langsung':'registry', 'padi-stok-kerangka':'stok',
+    'padi-riwayat-kerangka':'riwayat', 'padi-beranda-kerangka':'beranda',
+    'padi-qc-kerangka':'qc', 'padi-kabar-kerangka':'kabar',
+    'padi-laporan-kerangka':'laporan', 'padi-karung-detail-kerangka':'karung_detail',
+    'padi-rsd-kerangka':'retur_detail', 'padi-rrs-kerangka':'retur_daftar',
+    'padi-pl-kerangka':'pekerjaan_lain', 'padi-muatan-kerangka':'muatan',
+    'padi-pengiriman-detail-kerangka':'pengiriman_detail',
+    'padi-pengambilan-kerangka':'pengambilan', 'padi-perbaikan-kerangka':'perbaikan',
+    'padi-ku-kerangka':'kemas_ulang', 'padi-jd-kerangka':'jasa_ringkasan',
+    'padi-jpr-kerangka':'jasa_penerimaan', 'padi-jpc-kerangka':'jasa_proses',
+    'padi-jst-kerangka':'jasa_stok', 'padi-jgr-kerangka':'jasa_pengambilan',
+    'padi-giling-laporan-kerangka':'giling_laporan',
+    'padi-sosoh-laporan-kerangka':'sosoh_laporan',
+    'padi-pengeringan-laporan-kerangka':'pengeringan_laporan',
+}
+
 
 def _tanpa_host_registry(html):
     """Hanya lepaskan tambahan inert persis; HTML native tidak dinormalisasi."""
@@ -30,11 +48,13 @@ def _tanpa_host_registry(html):
     assert registry['cap'] == host['data-cap'] == doc.html['data-versi']
     assert registry['sesi'] == sessions[0]['data-token']
     assert all(isinstance(registry[k], str) and registry[k] for k in ('konteks', 'cap', 'sesi'))
-    # Enam alamat wajib dan satu kerangka Jasa bila pintunya berizin.
+    # Tujuh alamat wajib (#118 menambah Status & informasi), plus Jasa
+    # hanya bila pintunya berizin.
     # Tetap exact-set, bukan menerima tujuan baru yang tidak ditinjau.
     expected = {'/barang-masuk', '/barang-masuk?status=belum',
                 '/barang-masuk?status=diterima', '/pekerjaan?tab=berjalan',
-                '/pekerjaan', '/pekerjaan?tab=tindakan'}
+                '/pekerjaan', '/pekerjaan?tab=tindakan',
+                '/pekerjaan?tab=berjalan&informasi=1'}
     if doc.select_one('#laci a[href="/jasa"]'):
         expected.add('/jasa')
     assert set(registry['frames']) == expected
@@ -45,14 +65,20 @@ def _tanpa_host_registry(html):
         assert isinstance(refs, list) and 0 < len(refs) <= 16384
         assert all(type(i) is int and 0 <= i < len(pieces) for i in refs)
         assert sum(len(pieces[i]) for i in refs) <= 524288
-    # Komentar baris pertama template meninggalkan tepat satu newline awal.
-    # Host produksi mempunyai urutan atribut ini dan tojson meng-escape '<'.
-    # Ambil host lengkap dari sumber, bukan serialisasi ulang/trim HTML native.
-    matches = list(re.finditer(
-        r'\n<script type="application/json" id="padi-kerangka-langsung" '
-        r'data-konteks="[^"]+" data-cap="[^"]+">([^<]*)</script>', html))
-    assert len(matches) == 1 and json.loads(matches[0][1]) == registry
-    start, end = matches[0].span()
+    metadata = {}
+    nodes = doc.select('script[id^="padi-"][id*="kerangka"]')
+    assert len(nodes) == len({n['id'] for n in nodes})
+    for node in nodes:
+        assert node['id'] in HOST
+        assert node.get('type') == 'application/json'
+        assert set(node.attrs) == {'type','id','data-konteks','data-cap'}
+        assert not node.find_parent(class_='bingkai')
+        value = json.loads(node.string)
+        assert type(value['versi']) is int and value['versi'] in (1,2)
+        assert value['konteks'] == node['data-konteks'] == registry['konteks']
+        assert value['cap'] == node['data-cap'] == registry['cap']
+        assert value['sesi'] == registry['sesi']
+        metadata[HOST[node['id']]] = value
     stocks = doc.select('#padi-stok-kerangka')
     assert len(stocks) <= 1
     if stocks:
@@ -79,12 +105,20 @@ def _tanpa_host_registry(html):
             assert frame.select_one('#formulir-sesi')['data-token']==registry['sesi']
             assert frame.html['data-versi']==registry['cap']
             assert frame.select_one('[data-halaman-bertahap][data-kind="stok"]')
-        stock_matches=list(re.finditer(
-            r'\n<script type="application/json" id="padi-stok-kerangka" '
-            r'data-konteks="[^"]+" data-cap="[^"]+">([^<]*)</script>',html))
-        assert len(stock_matches)==1 and stock_matches[0].start()==end
-        assert json.loads(stock_matches[0][1])==shape
-        end=stock_matches[0].end()
+    # Render host versi yang sama untuk memeriksa urutan, encoding dan
+    # SELURUH whitespace metadata secara exact; jangan trim/normalisasi UI.
+    from pathlib import Path
+    from fastapi.templating import Jinja2Templates
+    templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[2]/'app/web/templates'))
+    template = templates.get_template('_kerangka_langsung_registry.html')
+    approved = dict(re.findall(r'id="([^"]+)" data-konteks="{{ ([a-z_]+)\.konteks }}"',
+                               Path(template.filename).read_text()))
+    assert approved == HOST
+    exact = template.render(**metadata)
+    assert html.count(exact) == 1
+    start = html.index(exact)
+    end = start + len(exact)
+    assert start > 0 and html[start-1] == '\n'
     assert html.count('</body>') == 1 and html[end:].startswith('\n</body>')
     return html[:start] + html[end + 1:]
 
@@ -100,11 +134,12 @@ def _dokumen_registry_uji():
                     cap='cap-uji', sesi='sesi-uji', potongan=['<section></section>'],
                     frames={url: [0] for url in ('/barang-masuk', '/barang-masuk?status=belum',
                             '/barang-masuk?status=diterima', '/pekerjaan?tab=berjalan',
-                            '/pekerjaan', '/pekerjaan?tab=tindakan')})
+                            '/pekerjaan', '/pekerjaan?tab=tindakan',
+                            '/pekerjaan?tab=berjalan&informasi=1')})
     templates = Jinja2Templates(directory=str(
         Path(__file__).resolve().parents[2] / 'app/web/templates'))
     host = templates.get_template('_kerangka_langsung_registry.html').render(registry=registry)
-    assert host.startswith('\n<script') and host.endswith('</script>')
+    assert host.startswith('\n<script')
     return native, native.replace('</body>', host + '\n</body>'), host
 
 
@@ -129,9 +164,20 @@ async def test_oracle_menolak_host_di_luar_kontrak(kasus):
     elif kasus == 'shape-salah':
         full = full.replace('"versi": 2', '"versi": 1')
     else:
-        full = full.replace('</script>\n</body>', '</script>\n\n</body>')
+        full = full.replace(host+'\n</body>', host+'\n\n</body>')
     with pytest.raises(AssertionError):
         _tanpa_host_registry(full)
+
+
+async def test_oracle_menolak_host_tambahan_tanpa_kontrak_dan_konteks_salah():
+    _, full, _ = _dokumen_registry_uji()
+    value = dict(versi=1,konteks='konteks-uji',cap='cap-uji',sesi='sesi-uji')
+    unknown = '<script type="application/json" id="padi-asing-kerangka" data-konteks="konteks-uji" data-cap="cap-uji">'+json.dumps(value)+'</script>'
+    with pytest.raises(AssertionError):
+        _tanpa_host_registry(full.replace('</body>',unknown+'\n</body>'))
+    wrong = unknown.replace('padi-asing-kerangka','padi-beranda-kerangka').replace('"sesi-uji"','"sesi-lain"')
+    with pytest.raises(AssertionError):
+        _tanpa_host_registry(full.replace('</body>',wrong+'\n</body>'))
 
 
 async def _sidik(pg):
