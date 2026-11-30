@@ -54,7 +54,7 @@ async def test_hanya_g1_isi_giling_terpasang_tanpa_mengganti_chrome(pg,pabrik,ro
                 await page.goto(BASE+'/riwayat-giling')
                 await asyncio.wait_for(entered.wait(),15)
                 sidebar = await page.locator('#laci').element_handle()
-                header = await page.locator('.bingkai > header').element_handle()
+                header = await page.locator('header.bar').element_handle()
                 assert sidebar and header
                 await expect(page.locator('[data-halaman-bertahap]')).to_have_count(1)
                 release.set()
@@ -63,7 +63,7 @@ async def test_hanya_g1_isi_giling_terpasang_tanpa_mengganti_chrome(pg,pabrik,ro
                 await expect(page.locator('.rg-daftar')).to_be_visible()
                 await expect(page.locator('.rg-daftar')).to_contain_text(kode)
                 assert await page.evaluate('n=>n.isConnected && n===document.querySelector("#laci")',sidebar)
-                assert await page.evaluate('n=>n.isConnected && n===document.querySelector(".bingkai > header")',header)
+                assert await page.evaluate('n=>n.isConnected && n===document.querySelector("header.bar")',header)
                 await expect(page.locator('body')).not_to_contain_text('Konteks navigasi berubah')
                 assert not transport['posts'] and not transport['errors']
                 assert await _sidik(pg) == before
