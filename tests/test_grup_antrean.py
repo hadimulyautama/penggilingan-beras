@@ -505,8 +505,12 @@ def test_tak_ada_kelas_css_karangan_di_templat_app_ini():
     sumber_css = [p.read_text() for folder in (akar / "hmu_tampilan/static",
                                                akar / "app/web/static")
                   for p in folder.glob("*.css")]
-    for berkas in (akar / "app/web/templates").glob("*.html"):
-        sumber_css += re.findall(r"<style[^>]*>(.*?)</style>", berkas.read_text(), re.S)
+    # Template app juga memakai include gaya paket serta alias runtime Kabar.
+    for folder in (akar / "app/web/templates", akar / "hmu_tampilan/templates"):
+        for berkas in folder.glob("*.html"):
+            sumber_css += re.findall(r"<style[^>]*>(.*?)</style>", berkas.read_text(), re.S)
+    from app.web.kabar_bertahap import aset as aset_kabar
+    sumber_css += [a['code'] for a in aset_kabar() if a['tag']=='style']
     ada = set(re.findall(r"\.([a-zA-Z][\w-]*)", "\n".join(sumber_css)))
 
     # Kait interaksi bukan desain, tetapi harus benar-benar digunakan skrip.

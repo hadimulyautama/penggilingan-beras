@@ -104,9 +104,15 @@ def test_pendengar_papan_tik_tidak_menumpuk():
     begitu ada pendengar `keydown` lain, bukan pada `document`, lahir
     LEBIH DULU di berkasnya.
     """
-    for berkas, teks in (("aksi.js", AKSI), ("base.html", BASE)):
-        assert 'document.addEventListener("keydown"' not in teks, \
-            f"{berkas}: pendengar keydown pada document harus lewat PINDAH.pasang"
+    assert 'document.addEventListener("keydown"' not in AKSI
+    # Chrome kini persisten: satu pendengar Escape dipasang sekali bersama
+    # laci, bukan tiap pertukaran isi halaman (dijaga juga uji lifecycle browser).
+    awal = BASE.index('var laci = document.getElementById("laci")')
+    blok = BASE[awal:BASE.index('</script>', awal)]
+    assert BASE.count('document.addEventListener("keydown"') == 1
+    guard = blok.index('if (!laci || !tombol || laci.pfChromeTerpasang) return;')
+    pasang = blok.index('laci.pfChromeTerpasang = "1";')
+    assert guard < pasang < blok.index('document.addEventListener("keydown"')
 
 
 def test_setiap_kartu_membentang_di_tempat():

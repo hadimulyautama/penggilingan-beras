@@ -14,6 +14,9 @@ async def test_katalog_meneruskan_jumlah_tab(monkeypatch, query):
     from app import main
     from app.web import layar_pekerjaan, katalog_navigasi
     user = object()
+    from app.web import retur_supplier_kerangka
+    # Uji penghitung tab native; katalog kerangka diuji lewat HTTP/browser.
+    monkeypatch.setattr(retur_supplier_kerangka, 'pembaca', lambda *_: False)
     kelompok = SimpleNamespace(
         tindakan=[SimpleNamespace(kepemilikan='pabrik', gudang='g1', jenis='giling'),
                   SimpleNamespace(kepemilikan='jasa', gudang='g2', jenis='giling')],
@@ -37,7 +40,7 @@ async def test_katalog_meneruskan_jumlah_tab(monkeypatch, query):
     monkeypatch.setattr(layar_pekerjaan, 'siapkan_daftar_pekerjaan', daftar)
     monkeypatch.setattr(katalog_navigasi, 'tujuan_duplikat', duplikat)
     monkeypatch.setattr(main, 'render', lambda request, template, **context: context)
-    request = Request({'type': 'http', 'scheme': 'http', 'server': ('uji.local', 80),
+    request = Request({'type': 'http', 'method': 'GET', 'scheme': 'http', 'server': ('uji.local', 80),
                        'path': '/pekerjaan/catat-lain', 'headers': [],
                        'query_string': urlencode({'kembali': '/pekerjaan?'+urlencode(query)}).encode()})
     context = await main.halaman_aksi_lain(request)

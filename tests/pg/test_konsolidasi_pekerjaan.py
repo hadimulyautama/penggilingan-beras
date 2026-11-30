@@ -362,7 +362,9 @@ async def test_partai_lama_tanpa_tabel_rincian_tidak_gagal_atau_dikarang(pg,leng
         assert r.status_code==200
         assert 'Total partai kecil' in r.text and '9.800 kg' in r.text
         assert 'Rincian setiap penimbangan belum tersedia' in r.text
-        assert 'Timbang kedua' not in r.text
+        from bs4 import BeautifulSoup
+        # Dokumen juga memuat template navigasi dalam skrip; periksa konten nyata.
+        assert 'Timbang kedua' not in BeautifulSoup(r.text,'html.parser').get_text(' ',strip=True)
 
 
 @pytest.mark.parametrize('tujuan',['silo','silo:999999'])

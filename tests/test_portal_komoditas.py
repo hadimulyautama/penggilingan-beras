@@ -49,6 +49,6 @@ def test_berat_diketahui_dan_perkiraan_tidak_disebut_hasil_timbang_yang_sama():
             assert '0 kg' not in summary
         else:
             assert 'Ada barang belum ditimbang' in summary
-            assert ('Perkiraan berat' if perkiraan else 'Sudah ditimbang') in summary
+            assert ('Perkiraan berat' if perkiraan else 'Berat tercatat') in summary
             assert 'belum termasuk angka di atas' in s.get_text()
             if perkiraan:assert 'Sudah ditimbang' not in summary

@@ -302,6 +302,14 @@ def test_tiap_layar_berlaci_membawa_ketiga_lencana():
     assert not kurang, "layar ini lupa lencananya:\n  " + "\n  ".join(kurang)
     # Setiap pintu laci harus benar-benar punya layar yang dirender; kalau
     # tidak, tes di atas menjaga daftar kosong tanpa ada yang tahu.
+    # Katalog memilih template native/kerangka melalui variabel, keduanya
+    # menerima lencana yang sama. Regex literal di atas tidak membacanya.
+    from app.main import halaman_aksi_lain
+    katalog = inspect.getsource(halaman_aksi_lain)
+    assert 'template = "aksi_lain.html"' in katalog
+    assert 'template = "pekerjaan_lain.html"' in katalog
+    assert 'render(request, template,' in katalog and '**b.lencana()' in katalog
+    terlihat.add("aksi_lain.html")
     assert terlihat == berlaci, f"tak ketemu rendernya: {berlaci - terlihat}"
 
 

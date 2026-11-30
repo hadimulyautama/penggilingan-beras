@@ -48,7 +48,7 @@ def test_muat_hanya_jalan_bila_wadahnya_ada():
         "muat() masih dipanggil tanpa syarat"
 
 
-def test_hanya_satu_template_yang_punya_wadah_layar():
+def test_wadah_layar_hanya_pada_katalog_native_dan_kerangka():
     """Kalau suatu hari ada dua, syarat di atas berhenti menjelaskan apa pun
     dan harus ditinjau ulang — bukan didiamkan.
 
@@ -59,7 +59,10 @@ def test_hanya_satu_template_yang_punya_wadah_layar():
     punya = sorted({p.name for d in (AKAR / "web/templates",
                                      AKAR.parent / "hmu_tampilan/templates")
                     for p in d.glob("*.html") if 'id="layar"' in p.read_text()})
-    assert punya == ["aksi_lain.html"], punya
+    assert punya == ["aksi_lain.html", "pekerjaan_lain.html"], punya
+    kerangka = (AKAR / "web/templates/pekerjaan_lain.html").read_text()
+    assert 'data-pekerjaan-lain' in kerangka and 'data-pl-controller' in kerangka
+    assert 'pl_aset.engine' in kerangka
 
 
 def test_aksi_js_tak_lagi_menyentuh_layar_yang_mungkin_tak_ada():

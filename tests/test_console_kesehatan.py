@@ -73,3 +73,28 @@ async def test_produk_nonaktif_dan_registry_tidak_probe(monkeypatch):
   plan=dict(cakupan=dict(company_id=2,tersedia=connected),produk='',layanan=[dict(kode=k,aktif=active) for k in ('padiflow','teraflow')])
   result=await h.periksa(plan);assert all(s['status'] in ('unknown','inactive') for s in result['layanan'])
  fn.assert_not_called()
+
+
+@pytest.mark.parametrize('file_sha,env_sha,expected',[
+ ('a'*40,'a'*40,'a'*40),('a'*40,'','a'*40),('','b'*40,'b'*40),
+ ('a'*40,'b'*40,None),('not-a-commit','secret-value',None)])
+def test_identitas_build_berasal_dari_runtime_tanpa_tebakan(monkeypatch,tmp_path,file_sha,env_sha,expected):
+ from types import SimpleNamespace
+ (tmp_path/'KOMIT').write_text(file_sha)
+ monkeypatch.setattr(h,'Path',lambda *_:SimpleNamespace(resolve=lambda:SimpleNamespace(parents=[None,None,tmp_path])))
+ monkeypatch.setenv('RAILWAY_GIT_COMMIT_SHA',env_sha)
+ monkeypatch.setenv('HMU_COMPANY_ID','1');monkeypatch.setenv('HMU_RUANG_DATA',str(uuid.uuid4()))
+ data=h.identitas();assert data['app']=='padiflow' and data['company_id']==1
+ assert data['build']['commit']==expected and 'secret-value' not in str(data)
+
+@pytest.mark.asyncio
+async def test_health_mempertahankan_status_skema_dan_mencegah_cache(monkeypatch):
+ from fastapi import Response
+ from app.main import health
+ from app.web import skema
+ for aligned in (True,False):
+  state=dict(revisi='0135_uji',head='0135_uji' if aligned else '0136_uji',selaras=aligned)
+  monkeypatch.setattr(skema,'keadaan',AsyncMock(return_value=state))
+  response=Response();data=await health(response)
+  assert data['skema']==state and data['status']==('ok' if aligned else 'skema-tidak-selaras')
+  assert response.headers['cache-control']=='no-store'
