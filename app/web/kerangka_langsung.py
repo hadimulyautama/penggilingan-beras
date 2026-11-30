@@ -153,12 +153,18 @@ async def lengkapi_dokumen(request: Request, response):
     milik respons native. Registry opsional gagal tertutup ke navigasi lama.
     """
     from app.web.portal.scope import is_customer_read
+    from app.web.console import RuteConsole
     akun = getattr(request.state, 'akun', None)
     if (request.method != 'GET' or response.status_code != 200 or not akun
             or not getattr(request.state, 'dokumen_native_kerangka', False)
             or request.url.path.startswith(('/api/', '/miniapp/', '/pelanggan', '/static/'))
             or request.headers.get('X-Pindah') == '1'
             or request.headers.get('X-Barang-Masuk-Cari') == '1'
+            # Administrasi perusahaan/pemulihan mempunyai cakupan sendiri,
+            # bukan peran operasional global. Jangan melengkapinya dengan
+            # pilihan gudang dari registry operasional yang lebih luas.
+            # Handler, formulir dan pemeriksaan akses native tetap utuh.
+            or isinstance(request.scope.get('route'), RuteConsole)
             or is_customer_read(request)
             or getattr(request.state, 'menyusun_kerangka_langsung', False)
             or response.headers.get('content-disposition')
