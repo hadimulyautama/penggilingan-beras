@@ -12,7 +12,6 @@ pytestmark = pytest.mark.asyncio
     (None, D('25.01'), None), (1, D('100'), None), (2, D('100'), None),
     (1, None, None), (1, D('100'), 'batch'), (1, D('100'), 'intake'),
     (1, D('100'), 'pindah'), (None, D('25.01'), 'batch'),
-    (1, D('0.01'), None), (None, D('0.01'), None),
 ])
 async def test_borongan_sama_dengan_oracle_kg_dinamis_dan_batal(pg, dunia, monkeypatch, karung, bobot, batal):
     from app.services.berjalan import _isian_silo, _isian_silo_banyak
@@ -29,3 +28,28 @@ async def test_borongan_sama_dengan_oracle_kg_dinamis_dan_batal(pg, dunia, monke
     monkeypatch.setattr(nilai, '_isian_silo', bandingkan)
     await nilai.test_kg_dinamis_belum_ada_dan_batal_tidak_berubah(
         pg, dunia, karung, bobot, batal)
+
+
+@pytest.mark.parametrize('bobot', [D('0.01'), D('0.03'), D('0.031')])
+async def test_pecahan_dekat_ambang_mengikuti_oracle_native(pg, dunia, bobot):
+    from sqlalchemy import select
+    from app.models import PkPurchaseBatch, PkTumpukanToSilo
+    from app.services.berjalan import _isian_silo, _isian_silo_banyak
+    from tests.pg.test_halaman_bertahap import _sidik
+
+    # Fixture asli dimulai di atas ambang. Nilai kecil dibaca terpisah agar
+    # tidak memakai ekspektasi fixture lama yang mengabaikan titik kosong.
+    await nilai.test_kg_dinamis_belum_ada_dan_batal_tidak_berubah(
+        pg, dunia, 1, D('100'), None)
+    async with pg() as db:
+        batch = await db.scalar(select(PkPurchaseBatch).where(PkPurchaseBatch.kode_batch == 'PKB-KOLOM-01'))
+        batch.berat_total_kg = bobot
+        sid = await db.scalar(select(PkTumpukanToSilo.silo_id).where(PkTumpukanToSilo.kode_pindah == 'PTS-KOLOM-01'))
+        await db.commit()
+    before = await _sidik(pg)
+    async with pg() as db:
+        native = await _isian_silo(db, sid)
+        actual = (await _isian_silo_banyak(db, [(sid, False, None)]))[(sid, False, None)]
+        assert actual == native
+        assert (actual.masuk_kg == 0) == (bobot <= D('0.03'))
+    assert await _sidik(pg) == before
