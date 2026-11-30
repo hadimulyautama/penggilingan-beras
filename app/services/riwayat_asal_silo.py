@@ -1,5 +1,6 @@
 """Awalan garis waktu asal silo untuk beberapa batas baca dalam satu panggilan."""
 from datetime import datetime, timezone
+from bisect import bisect_right
 
 
 def masuk_sejak_nol_banyak(gerak_silo: list[tuple], sampai: list[datetime | None],
@@ -24,11 +25,13 @@ def masuk_sejak_nol_banyak(gerak_silo: list[tuple], sampai: list[datetime | None
     posisi, titik_nol, saldo = 0, -1, 0.0
     hasil = {}
     for batas in batas_baca:
-        while posisi < len(urut) and (batas is None or (urut[posisi][0] or awal) <= batas):
-            saldo += urut[posisi][1]
+        ujung = len(urut) if batas is None or batas == terakhir else bisect_right(
+            urut, batas, key=lambda g: g[0] or awal)
+        for indeks in range(posisi, ujung):
+            saldo += urut[indeks][1]
             if saldo <= epsilon:
-                titik_nol = posisi
-            posisi += 1
+                titik_nol = indeks
+        posisi = ujung
         if posisi == 0:
             hasil[batas] = ([], 0.0, 0.0)
             continue
