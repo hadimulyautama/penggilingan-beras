@@ -363,10 +363,42 @@ def _jumlah_saldo_silo(arus):
 
 @baca_sekali
 async def _saldo_silo_halaman(db, pemilik):
-    # Korelasi Silo.id memakai tujuh suku yang persis sama. Seluruh silo
-    # dikirim dalam satu perjalanan, alih-alih satu perjalanan per silo.
-    rows = (await db.execute(select(Silo.id, *_kolom_saldo_silo(Silo.id, pemilik)))).all()
+    # Penulis dan sesi dengan perubahan tertunda tetap memakai SELECT native.
+    # Hanya pembacaan halaman yang mengelompokkan arus sebelum join ke silo.
+    if not boleh_memo() or db.new or db.dirty or db.deleted:
+        query = select(Silo.id, *_kolom_saldo_silo(Silo.id, pemilik))
+    else:
+        query = _query_saldo_silo_berkelompok(pemilik)
+    rows = (await db.execute(query)).all()
     return {row[0]: _jumlah_saldo_silo(row[1:]) for row in rows}
+
+
+def _query_saldo_silo_berkelompok(pemilik):
+    """Tujuh ekspresi native, satu agregasi per arus alih-alih per silo."""
+    from sqlalchemy.sql import visitors
+
+    # Urutannya sama dengan _kolom_saldo_silo dan _jumlah_saldo_silo.
+    kunci_arus = (PkGudang2Intake.silo_id, PkTumpukanToSilo.silo_id,
+                  BrokenKeSilo.silo_id, PolishingSiloUsage.silo_id,
+                  OutgoingItem.silo_id, BerasKeSilo.silo_id,
+                  HasilSampingKeSilo.silo_id)
+    kunci_silo = Silo.id.__clause_element__()
+    query = select(Silo.id)
+    nilai = []
+    for index, (kunci, scalar) in enumerate(zip(
+            kunci_arus, _kolom_saldo_silo(Silo.id, pemilik), strict=True)):
+        # Ganti hanya korelasi silo dengan kunci arusnya. Rumus bobot,
+        # pemilik, join dan pembatalan tetap berasal dari pembaca native.
+        def ganti_kunci(node):
+            return kunci.__clause_element__() if node.compare(kunci_silo) else None
+
+        arus = visitors.replacement_traverse(scalar.element, {}, ganti_kunci)
+        kelompok = (arus.with_only_columns(
+            kunci.label("silo_id"), arus.selected_columns[0].label("kg"))
+            .correlate(None).group_by(kunci).subquery(f"arus_silo_{index}"))
+        query = query.outerjoin(kelompok, kelompok.c.silo_id == Silo.id)
+        nilai.append(func.coalesce(kelompok.c.kg, 0))
+    return query.add_columns(*nilai)
 
 
 async def komposisi_bahan_silo(
