@@ -11,7 +11,7 @@ from inspect import signature
 
 @dataclass
 class _Pembacaan:
-    aktif: bool = True
+    aktif: bool = False
     hasil: dict = field(default_factory=dict)
 
 
