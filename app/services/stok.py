@@ -2086,7 +2086,10 @@ async def barang_jadi_g2(db: AsyncSession, *, user=None) -> BarangJadiG2:
     for fg, sku, merk, kemasan, ukuran, mutu_kode, mutu_nama, pol in baris:
         kunci = (sku.id, fg.rice_quality_standard_id, fg.jasa_id)
         k = kartu.get(kunci)
-        if k is None:
+        # None menandai kelompok yang sudah dibaca dan habis. Bedakan dari
+        # kunci yang belum dibaca, agar tiap baris riwayat tidak menghitung
+        # saldo kosong yang sama lagi. Peta tetap lokal pada panggilan ini.
+        if kunci not in kartu:
             stok_ = await bj.hitung_stok_finished_goods(
                 db, sku.id, fg.rice_quality_standard_id, jasa_id=fg.jasa_id,user=user)
             if stok_["karung"] <= 0 and stok_["kg"] <= 0:
