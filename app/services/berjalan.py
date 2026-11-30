@@ -1184,31 +1184,19 @@ async def _isian_silo_banyak(
             if u.silo_id in gerak_broken:
                 gerak_broken[u.silo_id].append(kurang)
 
-    # ── Per permintaan: saring ke `sampai`-nya sendiri, cari titik nol ──
-    # terakhir — bagian MURNI dari `_isian_silo`, diulang di sini sebab
-    # dipanggil per permintaan, bukan per silo.
-    _AWAL = datetime.min.replace(tzinfo=timezone.utc)
-
-    def _masuk_sejak_nol(gerak_silo, sampai):
-        gerak = [g for g in gerak_silo if not sampai or (g[0] or _AWAL) <= sampai]
-        if not gerak:
-            return [], 0.0, 0.0
-        urut = sorted(gerak, key=lambda g: (g[0] or _AWAL, 0 if g[1] < 0 else 1))
-        saldo, batas = 0.0, -1
-        for n, (_, delta, _) in enumerate(urut):
-            saldo += delta
-            if saldo <= _EPS_KG:
-                batas = n
-        isian = urut[batas + 1:]
-        masuk = [m for _, _, m in isian if m is not None]
-        masuk_kg = sum(m[1] for m in masuk)
-        disosoh_kg = -sum(d for _, d, _ in isian if d < 0)
-        return masuk, masuk_kg, disosoh_kg
-
-    per_permintaan: dict[tuple, tuple] = {
-        key: _masuk_sejak_nol((gerak_broken if key[1] else gerak_pk).get(key[0], []), key[2])
-        for key in permintaan
-    }
+    # Satu urutan per silo, beberapa awalan sesuai waktu mulai tiap kartu.
+    # Pembukaan historis tetap utuh; hanya pekerjaan yang identik dibagi.
+    from app.services.riwayat_asal_silo import masuk_sejak_nol_banyak
+    batas_per_silo: dict[tuple, list] = {}
+    for silo_id, broken, sampai in permintaan:
+        batas_per_silo.setdefault((silo_id, broken), []).append(sampai)
+    awalan = {}
+    for (silo_id, broken), batas in batas_per_silo.items():
+        gerak = (gerak_broken if broken else gerak_pk).get(silo_id, [])
+        for sampai, nilai in masuk_sejak_nol_banyak(gerak, batas, epsilon=_EPS_KG).items():
+            awalan[(silo_id, broken, sampai)] = nilai
+    # Urutan keluaran tetap mengikuti permintaan, bukan urutan batas waktu.
+    per_permintaan = {key: awalan[key] for key in permintaan}
 
     # ── Label — borongan atas UNION seluruh permintaan sekaligus ──
     trf_ids: set[int] = set()
