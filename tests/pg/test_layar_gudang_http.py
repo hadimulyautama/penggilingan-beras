@@ -8,6 +8,7 @@ templatnya gagal dirender — dan templat yang gagal hanya terlihat saat dibuka.
 from __future__ import annotations
 
 import httpx
+from bs4 import BeautifulSoup
 import pytest
 
 pytestmark = pytest.mark.asyncio
@@ -72,9 +73,16 @@ async def test_super_membuka_kedua_gudang(pg, dua_gudang):
             r = await c.get(f"/gudang/{gid}")
             assert r.status_code == 200, r.text[:400]
             assert f"{nama} — {fungsi}" in r.text
-            # Tombol kembali, bukan laci: halaman ini punya induk.
-            assert 'class="bar__balik"' in r.text
-            assert 'id="buka-laci"' not in r.text
+            # Chrome menetap menyimpan kedua kontrol untuk navigasi parsial.
+            # Halaman detail harus menampilkan kembali dan menyembunyikan menu.
+            doc = BeautifulSoup(r.text, "html.parser")
+            balik = doc.select("header.bar .bar__balik")
+            menu = doc.select("header.bar #buka-laci")
+            assert len(balik) == len(menu) == 1
+            assert balik[0].get("href") == "/" and not balik[0].has_attr("hidden")
+            assert "display:none" not in balik[0].get("style", "").replace(" ", "")
+            assert menu[0].has_attr("hidden")
+            assert "display:none" in menu[0].get("style", "").replace(" ", "")
             # Detail memakai komponen alur yang sama dengan Beranda.
             assert f'data-alur-gudang="{gid}"' in r.text
             assert 'petak__sel' not in r.text
