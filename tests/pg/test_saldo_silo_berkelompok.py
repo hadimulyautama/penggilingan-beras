@@ -38,7 +38,7 @@ async def arus(pg,dunia):
     async with pg() as db:
         actor=await db.get(User,dunia[0]);now=now_local()
         sids=list(await db.scalars(select(Silo.id).order_by(Silo.id)))
-        wh=Warehouse(nama_gudang='Gudang saldo lain',kode_fungsi='g2');db.add(wh)
+        wh=Warehouse(nama_gudang='Gudang saldo lain',kode_fungsi='g1');db.add(wh)
         customer=Pelanggan(nama_pelanggan='Pemilik fixture saldo');db.add(customer);await db.flush()
         order=Jasa(kode='JAS-SALDO-GROUP',pelanggan_id=customer.id);db.add(order)
         empty=Silo(nama_silo='Kosong lain',warehouse_id=wh.id);db.add(empty);await db.flush()
