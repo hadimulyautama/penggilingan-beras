@@ -1,10 +1,13 @@
 """Hasil pembacaan gagal tidak boleh mengubah struktur sidebar."""
+import asyncio
 import pytest
 from bs4 import BeautifulSoup
+from playwright.async_api import expect
 from sqlalchemy import select
 
 from tests.pg.test_riwayat_giling import pabrik, _giling_selesai, _klien
 from tests.pg.test_halaman_bertahap import _sidik
+from tests.pg.test_barang_masuk_bertahap_browser import peramban, BASE
 
 pytestmark = pytest.mark.asyncio
 
@@ -34,3 +37,35 @@ async def test_hanya_g1_sidebar_kerangka_dan_isi_native_konsisten(pg,pabrik,role
         retired = {'/stok-produk','/stok-produk-jasa','/stok-pk-jasa','/stok-karung','/stok-karung-jasa'}
         assert not retired.intersection(href for href,_,_ in links(fresh))
         assert await _sidik(pg) == before
+
+
+@pytest.mark.parametrize('role', ['admin','operator'])
+@pytest.mark.parametrize('width', [390,1280])
+async def test_hanya_g1_isi_giling_terpasang_tanpa_mengganti_chrome(pg,pabrik,role,width):
+    kode = await _giling_selesai(pg,pabrik)
+    async with await _klien(pg,peran=role,gudang='Gudang 1') as client:
+        before = await _sidik(pg)
+        async with peramban(client,width) as (page,transport):
+            entered,release,completed = asyncio.Event(),asyncio.Event(),asyncio.Event()
+            path = '/api/halaman-bertahap/riwayat-giling'
+            transport['gates'][path] = (entered,release)
+            transport['completed'][path] = completed
+            try:
+                await page.goto(BASE+'/riwayat-giling')
+                await asyncio.wait_for(entered.wait(),15)
+                sidebar = await page.locator('#laci').element_handle()
+                header = await page.locator('.bingkai > header').element_handle()
+                assert sidebar and header
+                await expect(page.locator('[data-halaman-bertahap]')).to_have_count(1)
+                release.set()
+                await asyncio.wait_for(completed.wait(),15)
+                await expect(page.locator('[data-halaman-bertahap]')).to_have_count(0)
+                await expect(page.locator('.rg-daftar')).to_be_visible()
+                await expect(page.locator('.rg-daftar')).to_contain_text(kode)
+                assert await page.evaluate('n=>n.isConnected && n===document.querySelector("#laci")',sidebar)
+                assert await page.evaluate('n=>n.isConnected && n===document.querySelector(".bingkai > header")',header)
+                await expect(page.locator('body')).not_to_contain_text('Konteks navigasi berubah')
+                assert not transport['posts'] and not transport['errors']
+                assert await _sidik(pg) == before
+            finally:
+                release.set()
