@@ -4,7 +4,7 @@ from datetime import datetime,timezone,timedelta
 from decimal import Decimal as D
 import json
 import pytest
-from sqlalchemy import event,select,update
+from sqlalchemy import event,select,update,func,text
 from app.models import User,Silo,PkPurchaseBatch,PkGudang2Intake,PkTumpukanToSilo
 from app.penggilingan.gudang2.service import komposisi_bahan_silo
 from app.services.komposisi_pk_baca import gerak_pk_tumpukan
@@ -15,10 +15,10 @@ pytestmark=pytest.mark.asyncio
 AT=datetime(2026,11,20,8,tzinfo=timezone.utc)
 
 
-async def prepare(pg,dunia,karung=1,bobot=D('100'),batal=None,n=1):
+async def prepare(pg,dunia,karung=1,bobot=D('100'),batal=None,n=1,code='01'):
     async with pg()as db:
         u=await db.get(User,dunia[0]);sid=await db.scalar(select(Silo.id).where(Silo.warehouse_id==u.default_warehouse_id).order_by(Silo.id))
-        b=PkPurchaseBatch(kode_batch='PKB-BACA-01',supplier_id=dunia[1],berat_total_kg=bobot,jumlah_karung=3 if karung is not None else None,
+        b=PkPurchaseBatch(kode_batch='PKB-BACA-'+code,supplier_id=dunia[1],berat_total_kg=bobot,jumlah_karung=3 if karung is not None else None,
             tanggal_pembelian=AT.date(),waktu_pembelian=AT,input_by=u.id,sumber_berat='manual',warehouse_id=u.default_warehouse_id,
             dibatalkan_pada=AT if batal=='batch'else None)
         db.add(b);await db.flush()
@@ -26,7 +26,7 @@ async def prepare(pg,dunia,karung=1,bobot=D('100'),batal=None,n=1):
             tanggal_masuk=AT.date(),waktu_masuk=AT,input_by=u.id,warehouse_id=u.default_warehouse_id,dibatalkan_pada=AT if batal=='intake'else None)
         db.add(i);await db.flush();moves=[]
         for index in range(n):
-            r=PkTumpukanToSilo(kode_pindah=f'PTS-BACA-{index:05}',pk_gudang2_intake_id=i.id,silo_id=sid,
+            r=PkTumpukanToSilo(kode_pindah=f'PTS-BACA-{code}-{index:04}',pk_gudang2_intake_id=i.id,silo_id=sid,
                 berat_timbang_kg=D('25.01')if karung is None else None,jumlah_karung=karung,
                 tanggal=AT.date(),waktu=AT,input_by=u.id,dibatalkan_pada=AT if batal=='pindah'else None)
             db.add(r);moves.append(r)
@@ -67,6 +67,18 @@ async def test_chunk500_dan_urutan_asli(pg,dunia):
     finally:event.remove(e,'after_cursor_execute',capture)
     assert [len(p)for p in params]==[500,500,1]
     assert await _sidik(pg)==before
+
+
+async def test_tie_bobot_berbeda_karung_dan_kg_tetap_tidak_diurut_ulang(pg,dunia):
+    sid,*_=await prepare(pg,dunia,n=3)
+    await prepare(pg,dunia,karung=2,bobot=D('0.07'),n=3,code='02')
+    await prepare(pg,dunia,karung=None,n=3,code='03')
+    before=await _sidik(pg)
+    async with pg()as db:
+        native=[(r.waktu,r.berat_kg)for r in(await db.scalars(select(PkTumpukanToSilo).where(PkTumpukanToSilo.silo_id==sid))).all()]
+    async with pg()as db:assert await gerak_pk_tumpukan(db,sid)==native
+    assert len({w for _,w in native})==3
+    await parity(pg,sid,target_kg=42.31);assert await _sidik(pg)==before
 
 
 @pytest.mark.parametrize('state',['move','batch','dirty','new'])
@@ -130,6 +142,33 @@ async def test_cancel_lookup_tidak_ada_hasil_parsial_pool_pulih(pg,dunia):
     finally:
         event.remove(e.pool,'checkout',checkout);event.remove(e.pool,'checkin',checkin)
     assert await _sidik(pg)==before
+
+
+async def test_cancel_driver_saat_lookup_lambat_pool_dapat_dipakai_lagi(pg,dunia):
+    sid,*_=await prepare(pg,dunia,n=8);before=await _sidik(pg)
+    async def read():
+        async with pg()as db:
+            original=db.execute
+            async def execute(stmt,*a,**kw):
+                if str(stmt).startswith('SELECT pk_tumpukan_to_silo_1.id'):
+                    # Hanya fixture: perlambat SELECT lookup yang benar di PG.
+                    # Tidak mengubah query produk atau menyaring error aktif.
+                    stmt=stmt.add_columns(func.pg_sleep(0.5))
+                return await original(stmt,*a,**kw)
+            db.execute=execute
+            await gerak_pk_tumpukan(db,sid)
+    task=asyncio.create_task(read());observed=False
+    try:
+        for _ in range(100):
+            async with pg()as db:
+                observed=bool(await db.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state='active' AND query LIKE '%pg_sleep%'") ))
+            if observed:break
+            await asyncio.sleep(0.01)
+        assert observed,'Must observe actual in-flight driver query before cancellation'
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):await task
+    await parity(pg,sid);assert await _sidik(pg)==before
 
 
 async def test_dua_koreksi_aktif_dengan_auto_packing_dan_baca_tidak_menulis(pg,running):
