@@ -1,4 +1,4 @@
-"""Uji terarah dua aplikasi; tidak dipanggil otomatis tanpa profil lokal."""
+"""Uji dua aplikasi pada profil eksplisit lokal/CI dengan database uji_rsp_* terisolasi."""
 import os,re,socket,subprocess,sys,time
 from pathlib import Path
 from contextlib import contextmanager

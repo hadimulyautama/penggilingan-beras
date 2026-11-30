@@ -1,6 +1,6 @@
 """Koreksi pasca-keluar dengan formulir/audit tiket TeraFlow yang sebenarnya.
 
-Opt-in lokal yang sama dengan uji dua aplikasi lama; tidak memicu CI.
+Opt-in eksplisit yang sama pada lokal/CI; database khusus uji_rsp_* tetap wajib.
 """
 import re,json
 from decimal import Decimal as D
