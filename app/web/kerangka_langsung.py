@@ -193,6 +193,8 @@ async def lengkapi_dokumen(request: Request, response):
             return response
     body = b''.join(part.encode() if isinstance(part, str) else part for part in chunks)
     if b'<!-- isi-halaman:akhir -->' in body and b'data-pindah-konteks=' in body:
+        from app.web import metadata_kerangka
+        pembacaan_metadata = metadata_kerangka.mulai()
         try:
             from app.web.halaman_bertahap import konteks_kerangka
             nav_request = Request({**request.scope, 'state': dict(request.scope.get('state', {}))})
@@ -401,6 +403,8 @@ async def lengkapi_dokumen(request: Request, response):
             # Hanya tambahan presentasi ini yang opsional. Handler native,
             # pembacaan stream dan CancelledError tetap di luar penangkap.
             log.warning('Metadata kerangka langsung belum tersedia (%s); navigasi native dipertahankan', type(e).__name__)
+        finally:
+            metadata_kerangka.selesai(pembacaan_metadata)
     async def isi():
         yield body
     response.body_iterator = isi()

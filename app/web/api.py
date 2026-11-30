@@ -13,6 +13,7 @@ formulirnya.
 """
 from __future__ import annotations
 from app.services.cakupan_fasilitas import batas as batas_lokasi
+from app.web.metadata_kerangka import baca_sekali as metadata_kerangka_sekali
 
 import logging
 from datetime import date, datetime
@@ -290,6 +291,7 @@ async def dashboard(user: User = Depends(pengguna_aksi)) -> dict:
 
 # ─────────────────────── Aksi cepat: role helper ───────────────────────
 
+@metadata_kerangka_sekali
 async def _is_wh_operator(user: User, kode_fungsi: str) -> bool:
     """Admin KE ATAS selalu boleh; operator hanya bila gudang yang SEDANG
     dikerjakannya cocok.
@@ -328,6 +330,7 @@ async def _is_wh_operator(user: User, kode_fungsi: str) -> bool:
 
 
 
+@metadata_kerangka_sekali
 async def _is_drying_operator(user, *, kode_lot=None, dryer_id=None):
     from sqlalchemy import select
     from app.models import Dryer, DryingLot, Warehouse
@@ -353,6 +356,7 @@ async def _is_proses_operator(user,jenis,kode):
         col=model.kode_lot if model is DryingLot else model.kode_proses
         return bool(await db.scalar(select(model.id).where(col==kode,batas(user,model))))
 
+@metadata_kerangka_sekali
 async def _is_jenis_operator(user,kode):
     from app.services.cakupan_fasilitas import boleh_jenis
     async with SessionLocal() as db:return await boleh_jenis(db,user,kode)
