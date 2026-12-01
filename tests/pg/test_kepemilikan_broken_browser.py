@@ -27,7 +27,9 @@ async def server():
         if scope['type']=='http':
             path=scope['path'];method=scope['method'];state['calls'].append((method,path))
             if path=='/api/aliran':
-                await Response(status_code=503)(scope,receive,send);return
+                # A 204 deliberately ends the unrelated fixture SSE subscription.
+                # A retrying 503 can race reload and produce a WebKit CORS error.
+                await Response(status_code=204)(scope,receive,send);return
             if method=='POST' and path.endswith('/periksa') and state['reject_preview']:
                 state['reject_preview']=False
                 await Response('{"detail":"Pembacaan tertunda, coba lagi."}',status_code=503,media_type='application/json')(scope,receive,send);return
@@ -65,6 +67,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
         await order(pg,w)
     client=await _klien(pg,peran='admin')
     out,engine=settings(tmp_path);out.mkdir(parents=True,exist_ok=True)
+    suffix='-pending' if with_pending else ''
     report={'status':'FAIL','engine':engine,'width':width,'mode':mode,'pending':with_pending,'fixture':True}
     async with server() as (origin,state):
         async with async_playwright() as pw:
@@ -111,7 +114,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
                 assert sum(m=='POST' and x.endswith('/simpan') for m,x in state['calls'])==1
                 await expect(page.locator('[data-kod-isi]')).to_contain_text('1.100,00 kg' if with_pending else '1.600,00 kg')
                 assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                await page.screenshot(path=str(out/f'ownership-{width}-{mode}.png'),full_page=True)
+                await page.screenshot(path=str(out/f'ownership-{width}-{mode}{suffix}.png'),full_page=True)
                 await page.reload(wait_until='load')
                 await expect(page.locator('[data-kod-isi]')).to_contain_text('1.100,00 kg' if with_pending else '1.600,00 kg')
                 async with pg() as db:
@@ -120,7 +123,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
                 assert not errors,errors
                 report.update(status='PASS',one_save=True,preview_failure_and_cancel_no_write=True,recovery_same_key=True,no_horizontal_overflow=True)
             finally:
-                (out/f'browser-{width}-{mode}.json').write_text(json.dumps(report,indent=2))
+                (out/f'browser-{width}-{mode}{suffix}.json').write_text(json.dumps(report,indent=2))
                 await context.close();await browser.close();await client.aclose()
 
 

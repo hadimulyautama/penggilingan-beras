@@ -138,3 +138,27 @@ async def test_binary_float_residue_does_not_consume_transfer_hundredth(pg,world
     async with pg() as db:
         event=await db.get(Peristiwa,result['events'][0]);assert D(event.muatan['kg'])==800
         links=json.loads(await db.scalar(select(ActivityLog.new_value).where(ActivityLog.record_id==event.id,ActivityLog.table_name=='peristiwa',ActivityLog.field_name=='cakupan_pesanan')));assert sum(D(x['kg']) for x in links)==500
+
+
+async def test_pending_coverage_two_corrections_cancel_no_rebinding(pg,world):
+    from tests.pg.test_kepemilikan_koreksi import change
+    w=world;p=await seed(pg,w);_,iid=await order(pg,w)
+    result,body=await save(pg,w,p,w['owners'][0]);ident=result['events'][0]
+    async with pg() as db:
+        pending=s.raw(await db.get(OutgoingItem,iid))
+        cover=await db.scalar(select(ByproductStock).join(ActivityLog,ActivityLog.record_id==ByproductStock.id).where(ActivityLog.table_name=='byproduct_stock',ActivityLog.field_name=='cakupan_pesanan_kepemilikan'))
+        cover_id=cover.id;cover_before=s.raw(cover)
+    for amount in [600,700]:
+        await change(pg,w,ident,amount)
+        async with pg() as db:
+            assert await auto.saldo(db,None)==D(2400-amount)
+            assert await auto.saldo(db,w['owners'][0])==D('5000.55')+amount
+            assert s.raw(await db.get(ByproductStock,cover_id))==cover_before
+            assert s.raw(await db.get(OutgoingItem,iid))==pending
+    await change(pg,w,ident,mode='batal',quantity=None)
+    async with pg() as db:
+        assert await auto.saldo(db,None)==D(2400)
+        assert await auto.saldo(db,w['owners'][0])==D('5000.55')
+        assert s.raw(await db.get(ByproductStock,cover_id))==cover_before
+        assert s.raw(await db.get(OutgoingItem,iid))==pending
+        assert await db.scalar(select(func.count()).select_from(ActivityLog).where(ActivityLog.field_name=='cakupan_pesanan_kepemilikan'))==1
