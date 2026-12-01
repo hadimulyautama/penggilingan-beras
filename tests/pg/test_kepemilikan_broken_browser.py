@@ -20,16 +20,20 @@ pytestmark=pytest.mark.asyncio
 @asynccontextmanager
 async def server():
     import uvicorn
-    from starlette.responses import Response
+    from starlette.responses import Response,StreamingResponse
     from app.main import app
     state=dict(drop_reply=False,reject_preview=False,calls=[])
     async def guarded(scope,receive,send):
         if scope['type']=='http':
             path=scope['path'];method=scope['method'];state['calls'].append((method,path))
             if path=='/api/aliran':
-                # A 204 deliberately ends the unrelated fixture SSE subscription.
-                # A retrying 503 can race reload and produce a WebKit CORS error.
-                await Response(status_code=204)(scope,receive,send);return
+                # Valid, DB-free heartbeat transport for this ownership-only
+                # fixture. Error responses race document reload in WebKit.
+                async def heartbeat():
+                    while True:
+                        yield ': fixture heartbeat\n\n'
+                        await asyncio.sleep(.25)
+                await StreamingResponse(heartbeat(),media_type='text/event-stream',headers={'Cache-Control':'no-store'})(scope,receive,send);return
             if method=='POST' and path.endswith('/periksa') and state['reject_preview']:
                 state['reject_preview']=False
                 await Response('{"detail":"Pembacaan tertunda, coba lagi."}',status_code=503,media_type='application/json')(scope,receive,send);return
@@ -123,6 +127,8 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
                 assert not errors,errors
                 report.update(status='PASS',one_save=True,preview_failure_and_cancel_no_write=True,recovery_same_key=True,no_horizontal_overflow=True)
             finally:
+                report['page_errors']=errors
+                report['sse_requests']=sum(x=='/api/aliran' for m,x in state['calls'])
                 (out/f'browser-{width}-{mode}{suffix}.json').write_text(json.dumps(report,indent=2))
                 await context.close();await browser.close();await client.aclose()
 
