@@ -1,7 +1,18 @@
+{% if sumber_otomatis and sumber_otomatis['items'] %}
+<section class="riwayat-detail__card" aria-labelledby="judul-hasil-kepemilikan">
+<h2 id="judul-hasil-kepemilikan">Pindah kepemilikan broken kemas otomatis</h2>
+<p>Pilih hasil asal. Jumlah karung tetap dihitung otomatis; tidak perlu mencatat pengemasan lagi. Saldo bebas diperiksa sebelum simpan.</p>
+<div class="daftar-standar">{% for row in sumber_otomatis['items'] %}
+<article class="daftar-standar__baris"><strong>{{ row.code }}</strong><p>Hasil otomatis {{ row.quantity }} kg · ketersediaan diperiksa di detail</p>
+<a class="btn btn--kecil" href="{{ row.url }}?kembali_stok={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode }}{% if BOLEH_PINDAH_SUMBER %}&amp;tindakan=pindah{% endif %}">{{ 'Pindah kepemilikan' if BOLEH_PINDAH_SUMBER else 'Detail sumber' }}</a></article>
+{% endfor %}</div>
+{% if sumber_otomatis.pages>1 %}<nav aria-label="Halaman hasil otomatis">{% if sumber_otomatis.page>1 %}<a href="{{ request.url.include_query_params(otomatis_page=sumber_otomatis.page-1) }}">Sebelumnya</a>{% endif %} <span>{{ sumber_otomatis.page }}/{{ sumber_otomatis.pages }}</span> {% if sumber_otomatis.page<sumber_otomatis.pages %}<a href="{{ request.url.include_query_params(otomatis_page=sumber_otomatis.page+1) }}">Berikutnya</a>{% endif %}</nav>{% endif %}
+</section>
+{% endif %}
 {% if sumber_kepemilikan %}
 <section class="riwayat-detail__card" aria-labelledby="judul-sumber-kepemilikan"><h2 id="judul-sumber-kepemilikan">Detail sumber stok &amp; kepemilikan</h2>
 <p>Pilih baris asal yang benar sebelum pindah kepemilikan. Jumlah di bawah adalah saldo baris tersimpan; pemakaian, alokasi, dan ketersediaan efektif diperiksa pada detail sumber.</p>
-<div class="daftar-standar">{% for row in sumber_kepemilikan['items'] %}<article class="daftar-standar__baris"><strong>{{ row.code }}</strong><p>{{ row.owner }}{% if row.gudang %} · {{ row.gudang }}{% endif %}</p><p>{{ row.quantity }} {{ row.unit }}{% if row.weight and row.unit=='karung' %} · {{ row.weight }} kg{% endif %}</p><a class="btn btn--kecil" href="{{ row.url }}?kembali_stok={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode }}">Detail sumber</a></article>{% else %}<p>Tidak ada baris sumber tersimpan yang sesuai. Ringkasan turunan tidak dianggap transaksi pengemasan baru.</p>{% endfor %}</div>
+<div class="daftar-standar">{% for row in sumber_kepemilikan['items'] %}<article class="daftar-standar__baris"><strong>{{ row.code }}</strong><p>{{ row.owner }}{% if row.gudang %} · {{ row.gudang }}{% endif %}</p><p>{{ row.quantity }} {{ row.unit }}{% if row.weight and row.unit=='karung' %} · {{ row.weight }} kg{% endif %}</p><a class="btn btn--kecil" href="{{ row.url }}?kembali_stok={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode }}">Detail sumber</a>{% if BOLEH_PINDAH_SUMBER %} <a class="btn btn--kecil" href="{{ row.url }}?tindakan=pindah&amp;kembali_stok={{ (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode }}">Pindah kepemilikan</a>{% endif %}</article>{% else %}<p>Tidak ada baris sumber tersimpan yang sesuai. Ringkasan turunan tidak dianggap transaksi pengemasan baru.</p>{% endfor %}</div>
 {% if sumber_kepemilikan.pages>1 %}<nav aria-label="Halaman sumber stok">{% if sumber_kepemilikan.page>1 %}<a class="btn" href="{{ request.url.include_query_params(sumber_page=sumber_kepemilikan.page-1) }}">Sebelumnya</a>{% endif %} <span>{{ sumber_kepemilikan.total }} sumber · halaman {{ sumber_kepemilikan.page }}/{{ sumber_kepemilikan.pages }}</span> {% if sumber_kepemilikan.page<sumber_kepemilikan.pages %}<a class="btn" href="{{ request.url.include_query_params(sumber_page=sumber_kepemilikan.page+1) }}">Berikutnya</a>{% endif %}</nav>{% endif %}
 </section>
 {% endif %}

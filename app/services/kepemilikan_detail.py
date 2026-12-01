@@ -181,6 +181,10 @@ async def konteks(db,*,user,kind,id,bulk_key='',page=1,bulk_page=1):
 
 async def pelanggan(db,*,user,kind,id,q='',page=1):
     src=await sumber(db,user,kind,id);await s.izin(db,user,[src['warehouse_id']])
+    return await pelanggan_sumber(db,src=src,q=q,page=page)
+
+async def pelanggan_sumber(db,*,src,q='',page=1):
+    kind=src['kind']
     source_customer=src['owner'] if kind=='karung' else (await db.get(Jasa,src['owner'])).pelanggan_id if src['owner'] else None
     query=select(Pelanggan.id,Pelanggan.nama_pelanggan).where(Pelanggan.status=='aktif',Pelanggan.deleted_at.is_(None))
     if source_customer:query=query.where(Pelanggan.id!=source_customer)

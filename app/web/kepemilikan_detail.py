@@ -10,9 +10,13 @@ from app.models import Peristiwa
 from app.web.deps import pengguna_aksi
 from app.web.security import butuh_akun
 from app.web.tampilan import render_laci
-from app.services import kepemilikan_detail as s
+from app.services import kepemilikan_detail as s, kepemilikan_otomatis as otomatis
 from app.services.kepemilikan import InventoryError
 router=APIRouter()
+
+def service(kind):
+    return otomatis if kind==otomatis.KIND else s
+
 def kembali_detail(value):
     from urllib.parse import urlsplit,parse_qsl,urlencode
     from app.web.stok_navigasi import kembali_aman
@@ -21,7 +25,7 @@ def kembali_detail(value):
     parsed=urlsplit(value or '')
     if parsed.scheme or parsed.netloc or parsed.fragment or any(c in (value or '') for c in ('\\','\r','\n')):return '/stok'
     if parsed.path not in ('/stok/karung/detail','/stok-produk/detail','/stok-produk-jasa/detail'):return '/stok'
-    allowed={'material','ukuran','merk','pemilik','sumber_page','jenis','pelanggan_id','kembali_stok'}
+    allowed={'material','ukuran','merk','pemilik','sumber_page','jenis','pelanggan_id','kembali_stok','otomatis_page'}
     args=[(k,v[:500]) for k,v in parse_qsl(parsed.query) if k in allowed]
     return parsed.path+('?' + urlencode(args) if args else '')
 
@@ -50,7 +54,7 @@ async def karung_detail(request:Request,material:str,ukuran:int,merk:str='',pemi
 @router.get('/stok/sumber/{kind}/{id:int}')
 async def halaman(kind:str,id:int,request:Request,curah:str='',curah_page:int=Query(1,ge=1),akun=Depends(butuh_akun)):
     async with SessionLocal() as db:
-        try:data=await s.konteks(db,user=akun.user,kind=kind,id=id,bulk_key=curah,bulk_page=curah_page)
+        try:data=await service(kind).konteks(db,user=akun.user,kind=kind,id=id,bulk_key=curah,bulk_page=curah_page)
         except (PermissionError,InventoryError) as e:raise gagal(e)
     from app.web.stok_navigasi import kembali_aman
     return await render_laci(request,'kepemilikan_sumber.html',sumber=data,layar='stok',breadcrumb_detail=data['parts'][0]['code'],kembali=kembali_detail(request.query_params.get('kembali_stok')),mulai=request.query_params.get('tindakan')=='pindah')
@@ -58,13 +62,13 @@ async def halaman(kind:str,id:int,request:Request,curah:str='',curah_page:int=Qu
 @router.get('/api/stok-sumber/{kind}/{id:int}')
 async def konteks(kind:str,id:int,curah:str='',page:int=Query(1,ge=1),curah_page:int=Query(1,ge=1),user=Depends(pengguna_aksi)):
     async with SessionLocal() as db:
-        try:return response(await s.konteks(db,user=user,kind=kind,id=id,bulk_key=curah,page=page,bulk_page=curah_page))
+        try:return response(await service(kind).konteks(db,user=user,kind=kind,id=id,bulk_key=curah,page=page,bulk_page=curah_page))
         except (PermissionError,InventoryError) as e:raise gagal(e)
 
 @router.get('/api/stok-sumber/{kind}/{id:int}/pelanggan')
 async def pelanggan(kind:str,id:int,q:str=Query('',max_length=100),page:int=Query(1,ge=1),user=Depends(pengguna_aksi)):
     async with SessionLocal() as db:
-        try:return response(await s.pelanggan(db,user=user,kind=kind,id=id,q=q,page=page))
+        try:return response(await service(kind).pelanggan(db,user=user,kind=kind,id=id,q=q,page=page))
         except (PermissionError,InventoryError) as e:raise gagal(e)
 
 @router.post('/api/stok-sumber/{kind}/{id:int}/{phase}')
@@ -72,7 +76,7 @@ async def tulis(kind:str,id:int,phase:str,body:Rancangan,user=Depends(pengguna_a
     if phase not in ('periksa','simpan'):raise HTTPException(404,'Tahap tidak dikenal.')
     async with SessionLocal() as db:
         try:
-            result=await (s.periksa if phase=='periksa' else s.simpan)(db,user=user,kind=kind,id=id,req=body.model_dump())
+            result=await (service(kind).periksa if phase=='periksa' else service(kind).simpan)(db,user=user,kind=kind,id=id,req=body.model_dump())
             if phase=='simpan':await db.commit()
             else:await db.rollback()
             return response(result)
@@ -91,4 +95,9 @@ async def status(key:str,user=Depends(pengguna_aksi)):
             kind,id=e.muatan['source'].split(':')
             try:await s.sumber(db,user,kind,int(id))
             except (PermissionError,InventoryError) as exc:raise gagal(exc)
+        if not e:
+            e=await db.scalar(select(Peristiwa).where(Peristiwa.jenis==otomatis.OP,Peristiwa.kunci_kiriman==f'kepemilikan-otomatis:{user.id}:{key}'))
+            if e:
+                try:await otomatis.sumber(db,user,otomatis.KIND,e.muatan['process_id'])
+                except (PermissionError,InventoryError) as exc:raise gagal(exc)
         return response(dict(recorded=e is not None,**(e.muatan['result'] if e else {})))
