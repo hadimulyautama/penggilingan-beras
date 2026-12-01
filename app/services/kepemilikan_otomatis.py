@@ -251,7 +251,7 @@ async def _simpan(db, *, user, kind, id, req):
         db.add(coverage_row);await db.flush()
         await log_activity(db,table_name='byproduct_stock',record_id=coverage_row.id,action='INSERT',changed_by=user.id,
             aksi='broken_catat_otomatis',gudang='g2',field_name='cakupan_pesanan_kepemilikan',alasan=body['note'],
-            new_value=f'{proc.kode_proses}: {n:.2f} kg hasil existing tetap milik asal untuk melindungi pesanan tertunda; bukan hasil/packing/penerimaan baru.')
+            new_value=f'{proc.kode_proses}: {n:.2f} kg hasil existing dihubungkan ke alokasi/pengeluaran pemilik asal; bukan hasil/packing/penerimaan baru.')
         prepared.append(dict(stock_id=coverage_row.id,process_id=proc.id,kg=str(n)))
     row = ByproductStock(jenis_produk='broken', source_type='polishing', source_id=id, berat_kg=amount,
                          jasa_id=owner, warehouse_id=src['warehouse_id'], tanggal=now.date(), waktu=now, input_by=user.id)
