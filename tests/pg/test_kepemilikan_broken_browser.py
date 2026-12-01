@@ -12,6 +12,7 @@ from app.models import ByproductStock,Peristiwa
 from app.services import kepemilikan_otomatis as auto
 from tests.pg.test_kepemilikan_broken_otomatis import world,seed
 from tests.pg.test_riwayat_giling import _klien
+from tests.profil_browser import mesin
 
 pytestmark=pytest.mark.asyncio
 
@@ -53,12 +54,14 @@ async def server():
 
 @pytest.mark.parametrize('width',[390,1440])
 @pytest.mark.parametrize('mode',['normal','lost_reply'])
-async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode):
+async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path):
     w=world;p=await seed(pg,w);client=await _klien(pg,peran='admin')
-    out=Path(os.environ['DETAIL_OUT']);report={'status':'FAIL','engine':os.environ['OWNER_BROWSER'],'width':width,'mode':mode,'fixture':True}
+    out=Path(os.environ.get('DETAIL_OUT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
+    engine=os.environ.get('OWNER_BROWSER') or os.environ.get('UJI_BROWSER','chromium')
+    report={'status':'FAIL','engine':engine,'width':width,'mode':mode,'fixture':True}
     async with server() as (origin,state):
         async with async_playwright() as pw:
-            browser=await getattr(pw,os.environ['OWNER_BROWSER']).launch()
+            browser=await mesin(pw,engine).launch()
             context=await browser.new_context(viewport=dict(width=width,height=900),has_touch=width==390,is_mobile=width==390,service_workers='allow')
             await context.add_cookies([dict(name=c.name,value=c.value,url=origin) for c in client.cookies.jar])
             page=await context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))

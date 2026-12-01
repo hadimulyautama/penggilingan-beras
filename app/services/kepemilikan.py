@@ -156,7 +156,19 @@ async def free_rows(db,kind,identity,ident,*,allocating=False):
         from app.services.retur_supplier_reservasi import terikat
         from app.penggilingan.gudang2 import service as g2
         if identity['jenis']=='broken':
-            return [(r,max(D(0),D(await g2._sisa_broken_row(db,r.id))-await terikat(db,sumber=f'broken:{r.id}'))) for r in rows]
+            # Source availability must deduct actual dispatch as well as silo
+            # use. Pending orders are deducted once by bagian_bebas later.
+            from app.services.cakupan_fasilitas import lokasi,lokasi_banyak
+            locations=await lokasi_banyak(db,ByproductStock,[r.id for r in rows])
+            used=dict((await db.execute(select(lokasi(OutgoingItem),func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(
+                OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct=='broken',
+                OutgoingItem.jasa_id==ident).group_by(lokasi(OutgoingItem)))).all())
+            result=[]
+            for r in rows:
+                wid=locations[r.id]['warehouse_id'];n=max(D(0),D(await g2._sisa_broken_row(db,r.id)))
+                consumed=min(n,D(used.get(wid,0)));used[wid]=D(used.get(wid,0))-consumed
+                result.append((r,max(D(0),n-consumed-await terikat(db,sumber=f'broken:{r.id}'))))
+            return result
         # Bekatul outgoing is pooled. FIFO consumes the same ordered source rows;
         # no inference from the owner's remaining combined balance alone.
         outgoing=D(await db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==identity['jenis'],OutgoingItem.jasa_id==ident)))
