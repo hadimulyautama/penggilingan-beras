@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+from decimal import Decimal as D
 from pathlib import Path
 from contextlib import asynccontextmanager
 import pytest
@@ -104,7 +105,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode):
                 await expect(page.locator('[data-kod-isi]')).to_contain_text('1.600,00 kg')
                 async with pg() as db:
                     assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==auto.OP))==1
-                    assert await auto.saldo(db,w['owners'][0])==5800.55
+                    assert await auto.saldo(db,w['owners'][0])==D('5800.55')
                 assert not errors,errors
                 report.update(status='PASS',one_save=True,preview_failure_and_cancel_no_write=True,recovery_same_key=True,no_horizontal_overflow=True)
             finally:
