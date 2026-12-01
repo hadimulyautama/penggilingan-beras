@@ -5,6 +5,7 @@ commit together. Automatic bag counts remain projections; no packing is made.
 """
 from decimal import Decimal as D
 import hmac
+import json
 import math
 from sqlalchemy import select, func, case, or_, cast, String, literal
 from app.database import now_local
@@ -268,7 +269,8 @@ async def _simpan(db, *, user, kind, id, req):
     if [await saldo(db, owner, src['warehouse_id']), await saldo(db, dest, src['warehouse_id'])] != [before[0]-amount, before[1]+amount]:
         raise s.InventoryError('Konservasi saldo gagal; seluruh perpindahan dibatalkan.')
     if prepared:
-        root=await db.get(Peristiwa,result['events'][0])
-        root.muatan=dict(root.muatan,automatic_preparation=prepared)
+        await log_activity(db,table_name='peristiwa',record_id=result['events'][0],action='INSERT',
+            changed_by=user.id,aksi='broken_cakupan_pesanan',gudang='g2',field_name='cakupan_pesanan',
+            new_value=json.dumps(prepared,sort_keys=True),alasan=body['note'])
         await db.flush()
     return result

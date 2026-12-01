@@ -1,5 +1,6 @@
 """Regression for PR131 review: reservation coverage and small positive tails."""
 import copy
+import json
 from decimal import Decimal as D
 import pytest
 from sqlalchemy import select,func
@@ -40,7 +41,7 @@ async def test_preview_save_preserve_orders_and_exact_coverage(pg,world,pending,
     async with pg() as db:
         assert [s.raw(await db.get(OutgoingRecord,oid)),s.raw(await db.get(OutgoingItem,iid))]==records
         assert [await auto.saldo(db,x) for x in [owner,dest]]==[before[0]-800,before[1]+800]
-        event=await db.get(Peristiwa,result['events'][0]);bound=event.muatan['automatic_preparation']
+        event=await db.get(Peristiwa,result['events'][0]);bound=json.loads(await db.scalar(select(ActivityLog.new_value).where(ActivityLog.record_id==event.id,ActivityLog.table_name=='peristiwa',ActivityLog.field_name=='cakupan_pesanan')))
         assert sum(D(x['kg']) for x in bound)==coverage
         for x in bound:
             row=await db.get(ByproductStock,x['stock_id']);assert row.jasa_id==owner and row.warehouse_id==w['wh']
@@ -81,7 +82,7 @@ async def test_coverage_follows_source_fifo_without_changing_selected_origin(pg,
     result,_=await save(pg,w,selected,w['owners'][0])
     async with pg() as db:
         event=await db.get(Peristiwa,result['events'][0]);assert event.muatan['lines'][0]['source_before']['source_id']==selected
-        assert [D(x['kg']) for x in event.muatan['automatic_preparation']]==[100,400]
+        links=json.loads(await db.scalar(select(ActivityLog.new_value).where(ActivityLog.record_id==event.id,ActivityLog.table_name=='peristiwa',ActivityLog.field_name=='cakupan_pesanan')));assert [D(x['kg']) for x in links]==[100,400]
 
 
 async def test_failure_after_preparation_rolls_back_even_if_caller_commits(pg,world,monkeypatch):
@@ -131,4 +132,4 @@ async def test_binary_float_residue_does_not_consume_transfer_hundredth(pg,world
     result,_=await save(pg,w,p,w['owners'][0])
     async with pg() as db:
         event=await db.get(Peristiwa,result['events'][0]);assert D(event.muatan['kg'])==800
-        assert sum(D(x['kg']) for x in event.muatan['automatic_preparation'])==500
+        links=json.loads(await db.scalar(select(ActivityLog.new_value).where(ActivityLog.record_id==event.id,ActivityLog.table_name=='peristiwa',ActivityLog.field_name=='cakupan_pesanan')));assert sum(D(x['kg']) for x in links)==500
