@@ -137,7 +137,7 @@ async def periksa(db, *, user, kind, id, req):
         raise s.InventoryError('Saldo atau identitas sumber berubah. Isian dipertahankan; periksa ulang data terbaru.')
     body = detail.normalized(req)
     amount = D(body['quantity'])
-    if not amount.is_finite() or amount <= 0 or amount != angka(amount) or amount > src['available']:
+    if not amount.is_finite() or amount <= 0 or amount > src['available'] or amount != angka(amount):
         raise s.InventoryError('Jumlah kg harus positif, paling banyak dua desimal, dan tidak melebihi hasil bebas.')
     if D(body['bulk']) != 0 or body['bulk_key']:
         raise s.InventoryError('Hasil otomatis tidak digabung dengan sumber lain.')

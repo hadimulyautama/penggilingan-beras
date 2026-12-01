@@ -136,3 +136,45 @@ async def test_http_knop_dan_status_simpan(pg,world):
         assert (await client.get(endpoint+'/pelanggan')).status_code==403
     async with await _klien(pg,peran='admin') as other:
         assert not (await other.get('/api/stok-kepemilikan-status/'+b['key'])).json()['recorded']
+
+
+async def test_dua_kiriman_baru_tidak_memakai_preview_basi(pg,world):
+    import asyncio
+    w=world;p=await seed(pg,w);requests=[]
+    for _ in range(2):
+        async with pg() as db:
+            b=await body(db,w,p,w['owners'][0]);pre=await auto.periksa(db,user=await db.get(User,w['user']),kind=auto.KIND,id=p,req=b)
+            b.update(review=pre['review'],confirm=True);requests.append(b);await db.rollback()
+    async def worker(b):
+        async with pg() as db:
+            try:
+                r=await auto.simpan(db,user=await db.get(User,w['user']),kind=auto.KIND,id=p,req=b);await db.commit();return r
+            except old.InventoryError:
+                await db.rollback();return None
+    results=await asyncio.gather(*(worker(b) for b in requests))
+    assert sum(x is not None for x in results)==1
+    async with pg() as db:assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==native.OP))==1
+
+
+async def test_koreksi_sumber_terikat_tidak_mengambil_stok_pabrik_lain(pg,world):
+    w=world;p=await seed(pg,w);result,_=await save(pg,w,p,w['owners'][0])
+    await change(pg,w,result['events'][0],600)
+    async with pg() as db:
+        now=now_local();db.add(ByproductStock(jenis_produk='broken',source_type='retur',source_id=None,
+            warehouse_id=w['wh'],berat_kg=5000,tanggal=now.date(),waktu=now,input_by=w['user'],jasa_id=None));await db.commit()
+    # Only 200 kg returned by this same event is eligible, despite 5000 kg of
+    # unrelated factory stock being available.
+    with pytest.raises(old.InventoryError,match='Sumber bebas'):
+        await change(pg,w,result['events'][0],900)
+    await change(pg,w,result['events'][0],700)
+    async with pg() as db:
+        unrelated=await db.scalar(select(ByproductStock).where(ByproductStock.source_type=='retur',ByproductStock.jasa_id.is_(None)))
+        assert unrelated.berat_kg==5000
+
+
+async def test_pecahan_kecil_tetap_dua_desimal(pg,world):
+    w=world;p=await seed(pg,w)
+    result,_=await save(pg,w,p,w['owners'][0],'0.01')
+    async with pg() as db:
+        event=await db.get(Peristiwa,result['events'][0]);assert D(event.muatan['kg'])==D('.01')
+        assert await auto.saldo(db,None)==D('2399.99')
