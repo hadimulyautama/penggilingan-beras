@@ -90,6 +90,18 @@ def batas_identitas(cid):
                and_(~any_member,legacy))
 
 
+def batas_identitas_massal(cid):
+    from sqlalchemy import union
+    from hmu_core import KeanggotaanPerusahaan as M,ProdukAplikasiPerusahaan as CP
+    local=select(M.user_id.label('user_id')).where(M.company_id==cid)
+    platform=select(User.id.label('user_id')).where(func.lower(func.trim(User.role))==P.SUPERADMIN).correlate(None)
+    any_member=select(M.id).where(M.user_id==User.id).correlate(User).exists()
+    legacy=select(CP.company_id).where(CP.company_id==cid,CP.warisan.is_(True)).exists()
+    unassigned=select(User.id.label('user_id')).where(~any_member,legacy).correlate(None)
+    eligible=union(local,platform,unassigned).cte('identitas_diizinkan')
+    return User.id.in_(select(eligible.c.user_id))
+
+
 async def sumber_akun(db,cid):
     """Union identitas lokal. Filter dan LIMIT dikerjakan database sebelum nama dimuat."""
     shared=select(case((Akun.id.is_(None),'staf_belum_login'),else_='staf').label('jenis'),

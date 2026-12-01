@@ -36,7 +36,7 @@ async def cari_pengguna(db,*,company_id=None,produk='',cari='',halaman=1):
     with db.no_autoflush:
         ctx=await scope(db,company_id)
         q=select(User.id,User.nama,Akun.username).outerjoin(Akun,Akun.user_id==User.id)
-        if company_id:q=q.where(mon.batas_identitas(company_id))
+        if company_id:q=q.where(mon.batas_identitas_massal(company_id))
         cari=cari.strip()
         if cari:
             term='%'+cari.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
