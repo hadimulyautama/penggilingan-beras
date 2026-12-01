@@ -207,6 +207,7 @@ async def periksa(db, *, user, kind, id, req):
 
 
 async def simpan(db, *, user, kind, id, req):
+    await s.izin(db,user)
     async with db.begin_nested():
         return await _simpan(db,user=user,kind=kind,id=id,req=req)
 

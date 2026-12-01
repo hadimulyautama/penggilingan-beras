@@ -60,6 +60,11 @@ async def test_positive_tail_can_move_and_audit_exactly(pg,world,tail):
     async with pg() as db:
         ctx=await auto.konteks(db,user=await db.get(User,w['user']),kind=auto.KIND,id=p)
         assert D(ctx['parts'][0]['available'])==D(tail)
+        if D(tail)<=D('.50'):
+            from app.models import PolishingProcess
+            from app.services.saldo_broken_silo import proses
+            silo=await proses(db,await db.get(PolishingProcess,p),None,w['wh'])
+            assert silo['mesin']==0 # existing silo tolerance is deliberately unchanged
     result,_=await save(pg,w,p,w['owners'][0],tail)
     async with pg() as db:
         event=await db.get(Peristiwa,result['events'][0]);assert D(event.muatan['kg'])==D(tail)

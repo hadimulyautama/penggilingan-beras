@@ -29,3 +29,23 @@ buta. Rollback hanya kode; tidak menghapus/mengubah transaksi.
 Cakupan rilis ini: hasil broken otomatis dan akses ke tombol sumber tersimpan.
 Produk biasa, produk manufaktur, jenis hasil lain, serta aturan bisnisnya
 mengikuti jalur existing; tidak digabung atau diubah menjadi kategori baru.
+
+## Cakupan pesanan dan sisa kecil
+
+Alokasi pesanan yang sudah ada tetap dilindungi. Bila masih ditopang hasil
+otomatis, Simpan mengikat bagian itu dahulu ke sumber asal yang sama/gudang
+yang berwenang, lalu mengalihkan hanya jumlah bebas yang disepakati. Keduanya
+berada dalam satu savepoint dan satu commit. Preview tidak membukukan bagian
+ini, dan menampilkan jumlah yang tetap dicadangkan. Audit tambahan menunjuk
+peristiwa kepemilikan serta baris cakupan; jurnal peristiwa tidak diubah.
+
+Ketersediaan sumber mengurangi pengeluaran aktual menurut FIFO pada gudang
+yang sama sebelum alokasi tertunda. Angka pembaca dikembalikan ke presisi
+penyimpanan dua desimal agar residu binary float tidak menahan satu perseratus
+kg. Saldo positif 0,01 sampai 0,50 kg tetap bisa dialihkan; batas toleransi
+operasi Isi Silo tidak digunakan untuk kepemilikan dan tidak diubah. Cakupan
+yang belum terbukti pada gudang lain ditolak, bukan didanai dari sumber ini.
+
+Tes browser memakai direktori sementara dan profil Chromium bawaan bila
+pengaturan runner privat tidak tersedia; konfigurasi `UJI_BROWSER` tetap
+dihormati. Ini tidak memicu atau menggantikan CI lengkap.

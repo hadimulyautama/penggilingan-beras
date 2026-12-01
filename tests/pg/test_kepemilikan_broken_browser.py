@@ -129,7 +129,7 @@ async def test_native_pending_order_and_lost_save_reply(pg,world,width,tmp_path)
     await test_stok_ke_form_native_dan_pemulihan(pg,world,width,'lost_reply',tmp_path,with_pending=True)
 
 
-def test_normal_environment_defaults(tmp_path,monkeypatch):
+async def test_normal_environment_defaults(tmp_path,monkeypatch):
     for name in ['DETAIL_OUT','OWNER_BROWSER','UJI_BROWSER']:monkeypatch.delenv(name,raising=False)
     assert settings(tmp_path)==(tmp_path,'chromium')
 
