@@ -1,0 +1,112 @@
+"""Native app/DB, real clicks, and no production sessions or data."""
+import asyncio
+import json
+import os
+from pathlib import Path
+from contextlib import asynccontextmanager
+import pytest
+from sqlalchemy import select,func
+from playwright.async_api import async_playwright,expect
+from app.models import ByproductStock,Peristiwa
+from app.services import kepemilikan_otomatis as auto
+from tests.pg.test_kepemilikan_broken_otomatis import world,seed
+from tests.pg.test_riwayat_giling import _klien
+
+pytestmark=pytest.mark.asyncio
+
+
+@asynccontextmanager
+async def server():
+    import uvicorn
+    from starlette.responses import Response
+    from app.main import app
+    state=dict(drop_reply=False,reject_preview=False,calls=[])
+    async def guarded(scope,receive,send):
+        if scope['type']=='http':
+            path=scope['path'];method=scope['method'];state['calls'].append((method,path))
+            if path=='/api/aliran':
+                await Response(status_code=503)(scope,receive,send);return
+            if method=='POST' and path.endswith('/periksa') and state['reject_preview']:
+                state['reject_preview']=False
+                await Response('{"detail":"Pembacaan tertunda, coba lagi."}',status_code=503,media_type='application/json')(scope,receive,send);return
+            if method=='POST' and path.endswith('/simpan') and state['drop_reply']:
+                state['drop_reply']=False;messages=[]
+                async def capture(message):messages.append(message)
+                await app(scope,receive,capture)
+                assert messages[0]['status']==200
+                await Response('{"detail":"Respons terputus setelah commit."}',status_code=503,media_type='application/json')(scope,receive,send);return
+        await app(scope,receive,send)
+    runner=uvicorn.Server(uvicorn.Config(guarded,host='127.0.0.1',port=59364,lifespan='off',access_log=False,log_level='warning',timeout_graceful_shutdown=3))
+    task=asyncio.create_task(runner.serve())
+    try:
+        for _ in range(200):
+            if runner.started:break
+            if task.done():await task
+            await asyncio.sleep(.02)
+        assert runner.started
+        yield 'http://127.0.0.1:59364',state
+    finally:
+        runner.should_exit=True
+        await asyncio.wait_for(task,10)
+
+
+@pytest.mark.parametrize('width',[390,1440])
+@pytest.mark.parametrize('mode',['normal','lost_reply'])
+async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode):
+    w=world;p=await seed(pg,w);client=await _klien(pg,peran='admin')
+    out=Path(os.environ['DETAIL_OUT']);report={'status':'FAIL','engine':os.environ['OWNER_BROWSER'],'width':width,'mode':mode,'fixture':True}
+    async with server() as (origin,state):
+        async with async_playwright() as pw:
+            browser=await getattr(pw,os.environ['OWNER_BROWSER']).launch()
+            context=await browser.new_context(viewport=dict(width=width,height=900),has_touch=width==390,is_mobile=width==390,service_workers='allow')
+            await context.add_cookies([dict(name=c.name,value=c.value,url=origin) for c in client.cookies.jar])
+            page=await context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            try:
+                await page.goto(origin+'/stok-produk/detail?jenis=broken',wait_until='load')
+                action=page.locator(f'a[href^="/stok/sumber/{auto.KIND}/{p}"]').first
+                await expect(action).to_be_visible();assert await action.inner_text()=='Pindah kepemilikan'
+                await action.press('Enter')
+                await expect(page.locator('[data-kepemilikan-sumber]')).to_be_visible()
+                await page.get_by_label('Cari pelanggan tujuan').fill('Pelanggan A')
+                await page.get_by_role('button',name='Cari pelanggan',exact=True).click()
+                await page.locator('select[name=destination]').select_option('jasa:'+str(w['owners'][0]))
+                await page.locator('input[name=quantity]').fill('800.00')
+                # A failed preview preserves values and cannot create sources.
+                state['reject_preview']=True
+                await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
+                await expect(page.locator('[data-kod-error]')).to_contain_text('Pembacaan tertunda')
+                await expect(page.locator('input[name=quantity]')).to_have_value('800.00')
+                await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
+                await expect(page.get_by_role('heading',name='Periksa perpindahan',exact=True)).to_be_visible()
+                await expect(page.locator('[data-kod-isi]')).to_contain_text('800,00 kg')
+                # Leaving review is a UI action and never saves ownership.
+                await page.get_by_role('button',name='Ubah isian',exact=True).click()
+                await page.get_by_role('button',name='Kembali ke detail',exact=True).click()
+                async with pg() as db:
+                    assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==auto.OP))==0
+                    assert await db.scalar(select(func.count()).select_from(ByproductStock).where(ByproductStock.source_id==p,ByproductStock.source_type=='polishing'))==0
+                await page.get_by_role('button',name='Lanjutkan pindah kepemilikan',exact=True).click()
+                await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
+                await page.locator('.kod-check input').check()
+                state['drop_reply']=mode=='lost_reply'
+                await page.get_by_role('button',name='Konfirmasi pindah kepemilikan',exact=True).evaluate('(b)=>{b.click();b.click();}')
+                if mode=='lost_reply':
+                    await expect(page.get_by_role('button',name='Periksa status simpan',exact=True)).to_be_visible()
+                    # Reload retains the same uncertain key and never reposts.
+                    await page.reload(wait_until='load')
+                    await page.get_by_role('button',name='Periksa status simpan',exact=True).click()
+                await expect(page.locator('[data-kod-status]')).to_contain_text('Kepemilikan dipindahkan')
+                assert sum(m=='POST' and x.endswith('/simpan') for m,x in state['calls'])==1
+                await expect(page.locator('[data-kod-isi]')).to_contain_text('1.600,00 kg')
+                assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                await page.screenshot(path=str(out/f'ownership-{width}-{mode}.png'),full_page=True)
+                await page.reload(wait_until='load')
+                await expect(page.locator('[data-kod-isi]')).to_contain_text('1.600,00 kg')
+                async with pg() as db:
+                    assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==auto.OP))==1
+                    assert await auto.saldo(db,w['owners'][0])==5800.55
+                assert not errors,errors
+                report.update(status='PASS',one_save=True,preview_failure_and_cancel_no_write=True,recovery_same_key=True,no_horizontal_overflow=True)
+            finally:
+                (out/f'browser-{width}-{mode}.json').write_text(json.dumps(report,indent=2))
+                await context.close();await browser.close();await client.aclose()
