@@ -4,10 +4,9 @@ GET/preview never materialize stock. Source binding, native ownership and audit
 commit together. Automatic bag counts remain projections; no packing is made.
 """
 from decimal import Decimal as D
-import hashlib
 import hmac
 import math
-from sqlalchemy import select, func, case, or_
+from sqlalchemy import select, func, case, or_, cast, String, literal
 from app.database import now_local
 from app.models import (PolishingProcess, PolishingOutputLog, ByproductStock,
                         FinishedGoodsStock, ProductSku, Warehouse, Jasa, Peristiwa)
@@ -16,7 +15,7 @@ from app.services import kepemilikan as s, kepemilikan_detail as detail, stok
 from app.services.cakupan_fasilitas import batas, lokasi
 
 KIND = 'broken_otomatis'
-OP = 'pindah_kepemilikan_hasil_otomatis'
+OP = detail.OP
 
 
 def angka(value):
@@ -103,7 +102,10 @@ async def konteks(db, *, user, kind, id, bulk_key='', page=1, bulk_page=1):
         raise s.InventoryError('Hasil otomatis tidak digabung dengan sumber lain.')
     src = await sumber(db, user, kind, id)
     history = []
-    query = select(Peristiwa).where(Peristiwa.jenis == OP, Peristiwa.muatan['process_id'].as_integer() == id)
+    query = select(Peristiwa).join(ByproductStock,
+        Peristiwa.muatan['source'].as_string() == literal('curah:') + cast(ByproductStock.id, String)).where(
+        Peristiwa.jenis == OP, ByproductStock.source_type == 'polishing',
+        ByproductStock.source_id == id, ByproductStock.jenis_produk == 'broken')
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
     for wrapper in await db.scalars(query.order_by(Peristiwa.id.desc()).offset((page-1)*25).limit(25)):
         for eid in wrapper.muatan['result']['events']:
@@ -152,12 +154,14 @@ async def simpan(db, *, user, kind, id, req):
     from app.services.activity_log import log_activity
     await s.izin(db, user)
     await s.lock(db)
-    key = f'kepemilikan-otomatis:{user.id}:{req["key"]}'
+    key = f'kepemilikan-detail:{user.id}:{req["key"]}'
     body = detail.normalized(req)
     old = await db.scalar(select(Peristiwa).where(Peristiwa.jenis == OP, Peristiwa.kunci_kiriman == key))
     if old:
         await sumber(db, user, kind, id)
-        if old.muatan['process_id'] != id or old.muatan['request'] != body:
+        source_kind, source_id = old.muatan['source'].split(':')
+        bound = await db.get(ByproductStock, int(source_id)) if source_kind == 'curah' else None
+        if not bound or bound.source_type != 'polishing' or bound.source_id != id or old.muatan['request'] != body:
             raise s.InventoryError('Kunci permintaan sudah digunakan untuk isian berbeda.')
         return dict(old.muatan['result'], retry=True)
     src = await sumber(db, user, kind, id, locked=True)
@@ -178,13 +182,10 @@ async def simpan(db, *, user, kind, id, req):
     if [await saldo(db, owner, src['warehouse_id']), await saldo(db, dest, src['warehouse_id'])] != before:
         raise s.InventoryError('Pengikatan sumber mengubah saldo; seluruh perpindahan dibatalkan.')
     native = dict(body, baseline=(await detail.konteks(db, user=user, kind='curah', id=row.id))['baseline'],
-                  key=hashlib.sha256(('otomatis:'+req['key']).encode()).hexdigest()[:32])
+                  key=req['key'])
     proof = await detail.periksa(db, user=user, kind='curah', id=row.id, req=native)
     native.update(review=proof['review'], confirm=True)
     result = await detail.simpan(db, user=user, kind='curah', id=row.id, req=native)
     if [await saldo(db, owner, src['warehouse_id']), await saldo(db, dest, src['warehouse_id'])] != [before[0]-amount, before[1]+amount]:
         raise s.InventoryError('Konservasi saldo gagal; seluruh perpindahan dibatalkan.')
-    db.add(Peristiwa(jenis=OP, pelaku_id=user.id, kunci_kiriman=key,
-                    muatan=dict(process_id=id, request=body, result=result)))
-    await db.flush()
     return result

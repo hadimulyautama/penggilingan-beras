@@ -95,9 +95,4 @@ async def status(key:str,user=Depends(pengguna_aksi)):
             kind,id=e.muatan['source'].split(':')
             try:await s.sumber(db,user,kind,int(id))
             except (PermissionError,InventoryError) as exc:raise gagal(exc)
-        if not e:
-            e=await db.scalar(select(Peristiwa).where(Peristiwa.jenis==otomatis.OP,Peristiwa.kunci_kiriman==f'kepemilikan-otomatis:{user.id}:{key}'))
-            if e:
-                try:await otomatis.sumber(db,user,otomatis.KIND,e.muatan['process_id'])
-                except (PermissionError,InventoryError) as exc:raise gagal(exc)
         return response(dict(recorded=e is not None,**(e.muatan['result'] if e else {})))

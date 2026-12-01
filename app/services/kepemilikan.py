@@ -383,6 +383,20 @@ async def give_back(db,state,amount,user):
     await db.flush()
     return changes
 
+def bind_returned_sources(state,changes):
+    # A partial reversal creates a new source row. Keep only these proven
+    # descendants eligible when the same bound transfer is increased later.
+    # Never widen a bound transfer to the owner's unrelated pooled stock.
+    if not state.get('detail') or not state.get('bound_source_ids'):
+        return
+    ids=set(state['bound_source_ids'])
+    for change in changes:
+        for key in ('restored','source_after'):
+            row=change.get(key)
+            if row and row.get('jasa_id' if state['kind']!='karung' else 'pelanggan_id') in state['owners']:
+                ids.add(row['id'])
+    state['bound_source_ids']=sorted(ids)
+
 async def blocker(db,state,row):
     """Only authorized dependencies; caller already authorized all owners."""
     kind=state['kind'];ident=owner(row,kind)
@@ -428,9 +442,12 @@ async def apply(db,*,user,ident,req):
     original=await physical(db,kind,state['identity']);mutations=[]
     if changed_owner or selected and kind!='karung':
         mutations+=await give_back(db,state,old,user)
+        bind_returned_sources(state,mutations)
         state['lines']=[];state['customer']=customer
         state['lines']=await allocate(db,kind,state['identity'],owners,amount,customer,user,source_ids=selected or state.get('bound_source_ids') or None,detail=state.get('detail',False))
-    elif amount<old:mutations+=await give_back(db,state,old-amount,user)
+    elif amount<old:
+        mutations+=await give_back(db,state,old-amount,user)
+        bind_returned_sources(state,mutations)
     elif amount>old:
         state['lines']+=await allocate(db,kind,state['identity'],owners,amount-old,customer,user,source_ids=selected or state.get('bound_source_ids') or None,detail=state.get('detail',False))
     if selected and state.get('detail'):state['bound_source_ids']=selected
