@@ -52,6 +52,10 @@ async def server():
         await asyncio.wait_for(task,10)
 
 
+def settings(tmp_path):
+    return Path(os.environ.get('DETAIL_OUT') or str(tmp_path)), os.environ.get('OWNER_BROWSER') or os.environ.get('UJI_BROWSER','chromium')
+
+
 @pytest.mark.parametrize('width',[390,1440])
 @pytest.mark.parametrize('mode',['normal','lost_reply'])
 async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,with_pending=False):
@@ -60,8 +64,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
         from tests.pg.test_kepemilikan_broken_review import order
         await order(pg,w)
     client=await _klien(pg,peran='admin')
-    out=Path(os.environ.get('DETAIL_OUT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
-    engine=os.environ.get('OWNER_BROWSER') or os.environ.get('UJI_BROWSER','chromium')
+    out,engine=settings(tmp_path);out.mkdir(parents=True,exist_ok=True)
     report={'status':'FAIL','engine':engine,'width':width,'mode':mode,'pending':with_pending,'fixture':True}
     async with server() as (origin,state):
         async with async_playwright() as pw:
@@ -124,3 +127,14 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
 @pytest.mark.parametrize('width',[390,1440])
 async def test_native_pending_order_and_lost_save_reply(pg,world,width,tmp_path):
     await test_stok_ke_form_native_dan_pemulihan(pg,world,width,'lost_reply',tmp_path,with_pending=True)
+
+
+def test_normal_environment_defaults(tmp_path,monkeypatch):
+    for name in ['DETAIL_OUT','OWNER_BROWSER','UJI_BROWSER']:monkeypatch.delenv(name,raising=False)
+    assert settings(tmp_path)==(tmp_path,'chromium')
+
+
+async def test_browser_without_private_fixture_environment(pg,world,tmp_path,monkeypatch):
+    monkeypatch.delenv('DETAIL_OUT',raising=False);monkeypatch.delenv('OWNER_BROWSER',raising=False)
+    await test_stok_ke_form_native_dan_pemulihan(pg,world,390,'normal',tmp_path)
+    assert (tmp_path/'browser-390-normal.json').is_file()

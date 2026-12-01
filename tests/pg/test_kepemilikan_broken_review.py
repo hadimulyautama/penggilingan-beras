@@ -119,3 +119,16 @@ async def test_other_warehouse_unbacked_order_is_not_funded_from_this_source(pg,
         with pytest.raises(s.InventoryError,match='gudang lain'):
             await auto.konteks(db,user=await db.get(User,w['user']),kind=auto.KIND,id=p)
         assert await db.scalar(select(func.count()).select_from(ByproductStock).where(ByproductStock.source_id==p,ByproductStock.source_type=='polishing'))==0
+
+
+async def test_binary_float_residue_does_not_consume_transfer_hundredth(pg,world):
+    from app.models import BrokenKeSilo,Silo
+    w=world;p=await seed(pg,w);rid=await incoming(pg,w,'1000.30')
+    async with pg() as db:
+        now=now_local();silo=await db.scalar(select(Silo).where(Silo.warehouse_id==w['wh']))
+        db.add(BrokenKeSilo(kode_pindah='BR-ROUND-FIXTURE',byproduct_stock_id=rid,silo_id=silo.id,berat_kg=1000,tanggal=now.date(),waktu=now,input_by=w['user'],jasa_id=None));await db.commit()
+    await order(pg,w,pending='500',loaded='0.30')
+    result,_=await save(pg,w,p,w['owners'][0])
+    async with pg() as db:
+        event=await db.get(Peristiwa,result['events'][0]);assert D(event.muatan['kg'])==800
+        assert sum(D(x['kg']) for x in event.muatan['automatic_preparation'])==500

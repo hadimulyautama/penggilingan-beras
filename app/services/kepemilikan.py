@@ -165,7 +165,7 @@ async def free_rows(db,kind,identity,ident,*,allocating=False):
                 OutgoingItem.jasa_id==ident).group_by('wid'))).all())
             result=[]
             for r in rows:
-                wid=locations[r.id]['warehouse_id'];n=max(D(0),D(await g2._sisa_broken_row(db,r.id)))
+                wid=locations[r.id]['warehouse_id'];n=max(D(0),D(await g2._sisa_broken_row(db,r.id)).quantize(D('.01')))
                 consumed=min(n,D(used.get(wid,0)));used[wid]=D(used.get(wid,0))-consumed
                 result.append((r,max(D(0),n-consumed-await terikat(db,sumber=f'broken:{r.id}'))))
             return result
