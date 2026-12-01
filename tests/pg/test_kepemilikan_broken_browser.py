@@ -54,11 +54,15 @@ async def server():
 
 @pytest.mark.parametrize('width',[390,1440])
 @pytest.mark.parametrize('mode',['normal','lost_reply'])
-async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path):
-    w=world;p=await seed(pg,w);client=await _klien(pg,peran='admin')
+async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,with_pending=False):
+    w=world;p=await seed(pg,w)
+    if with_pending:
+        from tests.pg.test_kepemilikan_broken_review import order
+        await order(pg,w)
+    client=await _klien(pg,peran='admin')
     out=Path(os.environ.get('DETAIL_OUT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
     engine=os.environ.get('OWNER_BROWSER') or os.environ.get('UJI_BROWSER','chromium')
-    report={'status':'FAIL','engine':engine,'width':width,'mode':mode,'fixture':True}
+    report={'status':'FAIL','engine':engine,'width':width,'mode':mode,'pending':with_pending,'fixture':True}
     async with server() as (origin,state):
         async with async_playwright() as pw:
             browser=await mesin(pw,engine).launch()
@@ -83,6 +87,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path):
                 await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
                 await expect(page.get_by_role('heading',name='Periksa perpindahan',exact=True)).to_be_visible()
                 await expect(page.locator('[data-kod-isi]')).to_contain_text('800,00 kg')
+                if with_pending:await expect(page.locator('[data-kod-isi]')).to_contain_text('500,00 kg')
                 # Leaving review is a UI action and never saves ownership.
                 await page.get_by_role('button',name='Ubah isian',exact=True).click()
                 await page.get_by_role('button',name='Kembali ke detail',exact=True).click()
@@ -101,11 +106,11 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path):
                     await page.get_by_role('button',name='Periksa status simpan',exact=True).click()
                 await expect(page.locator('[data-kod-status]')).to_contain_text('Kepemilikan dipindahkan')
                 assert sum(m=='POST' and x.endswith('/simpan') for m,x in state['calls'])==1
-                await expect(page.locator('[data-kod-isi]')).to_contain_text('1.600,00 kg')
+                await expect(page.locator('[data-kod-isi]')).to_contain_text('1.100,00 kg' if with_pending else '1.600,00 kg')
                 assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 await page.screenshot(path=str(out/f'ownership-{width}-{mode}.png'),full_page=True)
                 await page.reload(wait_until='load')
-                await expect(page.locator('[data-kod-isi]')).to_contain_text('1.600,00 kg')
+                await expect(page.locator('[data-kod-isi]')).to_contain_text('1.100,00 kg' if with_pending else '1.600,00 kg')
                 async with pg() as db:
                     assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==auto.OP))==1
                     assert await auto.saldo(db,w['owners'][0])==D('5800.55')
@@ -114,3 +119,8 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path):
             finally:
                 (out/f'browser-{width}-{mode}.json').write_text(json.dumps(report,indent=2))
                 await context.close();await browser.close();await client.aclose()
+
+
+@pytest.mark.parametrize('width',[390,1440])
+async def test_native_pending_order_and_lost_save_reply(pg,world,width,tmp_path):
+    await test_stok_ke_form_native_dan_pemulihan(pg,world,width,'lost_reply',tmp_path,with_pending=True)

@@ -85,9 +85,9 @@ async def cakupan_pesanan(db, user, owner, wid):
         physical[place]=physical.get(place,D(0))+angka(n)
     from app.services.cakupan_fasilitas import KonteksGudang
     from app.penggilingan.inventory.finished_goods import hitung_stok_broken_curah
-    used=(await db.execute(select(lokasi(OutgoingItem),func.sum(OutgoingItem.berat_kg)).where(
+    used=(await db.execute(select(lokasi(OutgoingItem).label('wid'),func.sum(OutgoingItem.berat_kg)).where(
         OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct=='broken',
-        OutgoingItem.jasa_id==owner).group_by(lokasi(OutgoingItem)))).all()
+        OutgoingItem.jasa_id==owner).group_by('wid'))).all()
     places={wid}|set(pending)|{place for place,n in used if n}
     needs={}
     for place in places:

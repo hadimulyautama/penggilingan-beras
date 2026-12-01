@@ -160,9 +160,9 @@ async def free_rows(db,kind,identity,ident,*,allocating=False):
             # use. Pending orders are deducted once by bagian_bebas later.
             from app.services.cakupan_fasilitas import lokasi,lokasi_banyak
             locations=await lokasi_banyak(db,ByproductStock,[r.id for r in rows])
-            used=dict((await db.execute(select(lokasi(OutgoingItem),func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(
+            used=dict((await db.execute(select(lokasi(OutgoingItem).label('wid'),func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(
                 OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct=='broken',
-                OutgoingItem.jasa_id==ident).group_by(lokasi(OutgoingItem)))).all())
+                OutgoingItem.jasa_id==ident).group_by('wid'))).all())
             result=[]
             for r in rows:
                 wid=locations[r.id]['warehouse_id'];n=max(D(0),D(await g2._sisa_broken_row(db,r.id)))
