@@ -118,8 +118,20 @@ async def test_http_knop_dan_status_simpan(pg,world):
         html=await client.get('/stok-produk/detail?jenis=broken')
         assert html.status_code==200
         doc=BeautifulSoup(html.text,'html.parser')
-        link=doc.select_one(f'a[href^="/stok/sumber/{auto.KIND}/{p}"]');assert link and 'Pindah kepemilikan' in link.text
-        assert 'tindakan=pindah' in link['href']
+        # Stock detail now enters the shared FIFO form. The signed selection
+        # retains the actor/product/owner scope; the old process-specific API
+        # below remains covered as a compatibility contract.
+        link=doc.select_one('a[href^="/stok/pindah/"]');assert link and 'Pindah kepemilikan' in link.text
+        from urllib.parse import urlsplit
+        from app.web import security
+        from app.models import ProduksiAkun
+        from app.services import stok_pindah_fifo
+        aid,_=security.baca_token(client.cookies.get(security.NAMA_COOKIE))
+        async with pg() as db:
+            actor=await db.get(User,(await db.get(ProduksiAkun,aid)).user_id)
+            selection=stok_pindah_fifo.unpack(actor,urlsplit(link['href']).path.rsplit('/',1)[-1])
+            assert selection['product']=='broken' and selection['form']=='otomatis'
+            assert selection['owner'] is None and selection['purpose']=='transfer'
         page=await client.get(link['href']);assert page.status_code==200
         endpoint=f'/api/stok-sumber/{auto.KIND}/{p}'
         ctx=(await client.get(endpoint)).json();assert ctx['can_transfer']
