@@ -230,6 +230,7 @@ async def rencana(db,ident,user,req,*,lock=False):
         after['pengajuan'].update(muatan=muatan,hasil_pemeriksaan=buku.bersih(asdict(result)),status_pemeriksaan='diterima_manual')
     if muatan is not None:
         by_id={m['outgoing_item_id']:m for m in muatan}
+        reductions={};capacity_delta={}
         for x in after['barang']:
             new=by_id.get(x['asal']['id']);kg=D(new['berat_kg']) if new else D(0);count=new['jumlah_karung'] if new else 0
             x['item'].update(jumlah_karung=count,berat_total_kg=format(kg.normalize(),'f'))
@@ -238,32 +239,47 @@ async def rencana(db,ident,user,req,*,lock=False):
             if removed>0:
                 source=x['asal']
                 if x['stock_type']=='barang':
+                    key=('barang',source['product_sku_id'],source['rice_quality_standard_id'],source['jasa_id'])
                     from app.penggilingan.inventory.finished_goods import hitung_stok_finished_goods
                     free=(await hitung_stok_finished_goods(db,source['product_sku_id'],source['rice_quality_standard_id'],jasa_id=source['jasa_id']))['kg']
                 elif x['stock_type']=='curah':
+                    key=('curah',source['jenis_byproduct'],source['jasa_id'])
                     from app.penggilingan.inventory.finished_goods import hitung_stok_byproduct_curah
                     free=await hitung_stok_byproduct_curah(db,source['jenis_byproduct'],jasa_id=source['jasa_id'])
                 elif x['stock_type']=='pk':
+                    key=('pk',x['stok']['warehouse_id'],source['jasa_id'])
                     from app.penggilingan.gudang2.service import hitung_stok_tumpukan
                     free=await hitung_stok_tumpukan(db,jasa_id=source['jasa_id'],warehouse_id=x['stok']['warehouse_id'])
                 elif source['item_type']=='pk_langsung':
+                    key=('pk-g1',source['milling_process_id'],source['jasa_id'])
                     from app.services.transfer import saldo_pk
                     free=await saldo_pk(db,source['milling_process_id'])
                 else:
+                    key=('gabah',source['gabah_kering_lot_id'],source['jasa_id'])
                     from app.penggilingan.gudang1.services.gabah_kering import saldo_gabah_kering
                     free=await saldo_gabah_kering(db,source['gabah_kering_lot_id'])
                 # No epsilon, owner aggregation or clamping can create stock.
-                if D(str(free))<removed:
+                reductions[key]=reductions.get(key,D(0))+removed
+                if D(str(free))<reductions[key]:
                     raise ValueError('Saldo bebas sumber tidak mencukupi untuk mengurangi penerimaan; periksa pemakaian hilir.')
             if x['stock_type']=='barang':x['stok'].update(jumlah_karung=count,berat_total_kg=format(kg.normalize(),'f'))
             elif x['stock_type']=='curah':x['stok']['berat_kg']=format(kg.normalize(),'f')
             elif x['stock_type']=='pk':
-                if kg>D(x['stok']['berat_kg']):
-                    from app.penggilingan.gudang2.service import _guard_kapasitas_tumpukan
-                    await _guard_kapasitas_tumpukan(db,float(kg-D(x['stok']['berat_kg'])),warehouse_id=x['stok']['warehouse_id'])
-                x['stok']['berat_kg']=format(kg.normalize(),'f')
-                x['proyeksi']['berat_kg']=format(kg.normalize(),'f')
-                if clean['aksi']=='batal':x['stok']['dibatalkan_pada']='pada_simpan';x['proyeksi']['status']='dibatalkan'
+                wid=x['stok']['warehouse_id']
+                capacity_delta[wid]=capacity_delta.get(wid,D(0))+kg-D(x['stok']['berat_kg'])
+                if clean['aksi']=='batal':
+                    # Native positive-weight constraints also apply to
+                    # cancelled rows. The counter-event removes availability;
+                    # the recorded weight remains evidence, as in native undo.
+                    x['stok']['dibatalkan_pada']='pada_simpan';x['proyeksi']['status']='dibatalkan'
+                else:
+                    if not kg:raise ValueError('Baris PK harus tetap positif saat Ubah. Untuk melepas penerimaan gunakan Batalkan catatan.')
+                    x['stok']['berat_kg']=format(kg.normalize(),'f')
+                    x['proyeksi']['berat_kg']=format(kg.normalize(),'f')
+        for wid,delta in capacity_delta.items():
+            if delta>0:
+                from app.penggilingan.gudang2.service import _guard_kapasitas_tumpukan
+                await _guard_kapasitas_tumpukan(db,float(delta),warehouse_id=wid)
         if clean['aksi']=='batal':
             after['penerimaan'].update(berat_rincian_kg='0',selisih_kg=after['penerimaan']['berat_tiket_kg'])
             after['pengajuan']['status_pemeriksaan']='dibatalkan'
