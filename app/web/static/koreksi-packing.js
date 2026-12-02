@@ -9,5 +9,5 @@
   submitting=true;queueMicrotask(()=>f.querySelectorAll('button[type=submit]').forEach(b=>b.disabled=true));
  }));
  window.addEventListener('beforeunload',e=>{if(dirty&&!submitting){e.preventDefault();e.returnValue='';}});
- window.addEventListener('pageshow',()=>{submitting=false;root.querySelectorAll('button[type=submit]').forEach(b=>b.disabled=false);});
+ window.addEventListener('pageshow',e=>{if(e.persisted){submitting=false;root.querySelectorAll('button[type=submit]').forEach(b=>b.disabled=false);}});
 })();
