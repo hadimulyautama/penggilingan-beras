@@ -177,7 +177,9 @@ async def test_native_pemakaian_hilir_menahan_save_setelah_preview(pg,kasus,kind
             from app.services import kemas_ulang
             opts=await kemas_ulang.pilihan(db,k['sku'],row.rice_quality_standard_id,None,u.id)
             o=next(x for x in opts if x['id']==row.id)
-            await kemas_ulang.simpan(db,user=u,sumber_id=row.id,kunci=o['kunci'],jumlah_asal=1,material='biasa',ukuran=25,merk='polos',jumlah_baru=1)
+            from app.models import Brand
+            sku=await db.get(ProductSku,row.product_sku_id);brand=await db.get(Brand,sku.brand_id)
+            await kemas_ulang.simpan(db,user=u,sumber_id=row.id,kunci=o['kunci'],jumlah_asal=1,material='biasa',ukuran=25,merk=brand.nama,jumlah_baru=1)
         elif kind=='kepemilikan':
             from app.services import kepemilikan
             from app.models import Jasa
