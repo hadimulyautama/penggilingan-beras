@@ -273,7 +273,7 @@ async def ownership(request):
     async with SessionLocal() as db:
         rows,total=await audit.daftar(db,rentang=q.get('rentang','semua'),kelompok=q.get('kelompok','semua'),cari=q.get('cari','')[:200],customer_predicate=predicate)
     for row in rows:row.bisa_batal=False
-    return await render_laci(request,'audit.html',catatan=rows,semua=total,pratinjau=None,
+    return await render_laci(request,'persediaan/audit.html',catatan=rows,semua=total,pratinjau=None,
         rentang=q.get('rentang','semua'),kelompok=q.get('kelompok','semua'),cari=q.get('cari',''),RENTANG=audit.RENTANG,KELOMPOK=audit.KELOMPOK,JAM_BATAS=48,pesan='',err='',LAPORAN_NAV=True,
         portal_scope_note='Riwayat perubahan barang Anda. Sebagian catatan lama mungkin belum tersedia.')
 

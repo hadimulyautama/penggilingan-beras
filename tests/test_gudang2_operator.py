@@ -131,8 +131,9 @@ async def test_katalog_operator_gudang2_dan_entry_admin(monkeypatch):
     selesai, packing, bekatul, undo. BUKAN masukkan PK — itu entry Admin."""
     menu = await _menu_g2(monkeypatch)
     ids = [a["id"] for a in menu]
-    assert ids[:11] == ["pindah_tumpukan_silo", "masukkan_broken_silo",
+    assert ids[:12] == ["pindah_tumpukan_silo", "masukkan_broken_silo",
                        "masukkan_menir_silo", "masukkan_reject_silo", "masukkan_beras_silo",
+                       "masukkan_kemasan_silo",
                        "mulai_penyosohan", "hasil_penyosohan",
                        "tambah_silo_penyosohan",
                        "hentikan_penyosohan", "lanjutkan_penyosohan", "selesai_penyosohan"]

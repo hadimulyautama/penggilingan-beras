@@ -32,6 +32,12 @@ AKAR = pathlib.Path(__file__).resolve().parents[1] / "app"
 #: `pelanggan_id` secara langsung — masing-masing dengan alasannya sendiri,
 #: BUKAN sebagai penentu "ini jasa atau bukan":
 _KECUALI = {
+    # Identitas rekening karung pada peristiwa yang sudah terikat, bukan tiket.
+    ("services/kemasan_silo.py", "karung_terpakai",
+     'customers = set(pelanggan_id) if isinstance(pelanggan_id, list) else {pelanggan_id}'),
+    # Pembelian karung asli dibedakan dari alokasi rekening pelanggan;
+    # tidak mengklasifikasikan tiket timbang atau kepemilikan gabah.
+    ("services/koreksi_pembelian_karung.py", "penghalang", 'if row.pelanggan_id is not None:'),
     # Saldo rekening karung dan metadata kontak; bukan penentu jasa tiket.
     ("penggilingan/inventory/packaging.py","hitung_stok_kemasan",
      "rekening=set(pelanggan_id) if isinstance(pelanggan_id,list) else {pelanggan_id}"),
@@ -208,3 +214,20 @@ def test_pengecualian_armada_tidak_menyembunyikan_penentu_jasa_baru(monkeypatch,
     monkeypatch.setattr(__import__(__name__,fromlist=['AKAR']),'AKAR',tmp_path)
     temuan=_temuan()
     assert len(temuan)==1 and 'if tiket.get("pelanggan_id") else None' in temuan[0][2]
+
+
+def test_pengecualian_rekening_karung_tetap_menangkap_klasifikasi_tiket(monkeypatch, tmp_path):
+    cases = [
+        ('services/kemasan_silo.py', 'karung_terpakai',
+         '    customers = set(pelanggan_id) if isinstance(pelanggan_id, list) else {pelanggan_id}\n'),
+        ('services/koreksi_pembelian_karung.py', 'penghalang',
+         '    if row.pelanggan_id is not None:\n        pass\n'),
+    ]
+    for name, function, allowed in cases:
+        path=tmp_path/name;path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(f'def {function}(row, pelanggan_id, tiket):\n'+allowed+
+            '    jasa = tiket.get("jasa_id") if tiket.get("pelanggan_id") else None\n')
+    monkeypatch.setattr(__import__(__name__,fromlist=['AKAR']),'AKAR',tmp_path)
+    found=_temuan()
+    assert len(found)==2
+    assert all('if tiket.get("pelanggan_id") else None' in row[2] for row in found)

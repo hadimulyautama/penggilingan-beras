@@ -145,3 +145,28 @@ def test_skrip_laci_ikut_berpindah_halaman():
     js = (pathlib.Path(__file__).resolve().parents[1]
           / "hmu_tampilan/static/pindah.js").read_text()
     assert "replaceChild" in js and "script" in js
+
+
+def test_audit_aplikasi_mempertahankan_tautan_koreksi_dalam_namespace_sendiri():
+    from pathlib import Path
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from jinja2 import Environment, ChoiceLoader, DictLoader, FileSystemLoader
+    from bs4 import BeautifulSoup
+    root=Path(__file__).resolve().parents[1]
+    env=Environment(loader=ChoiceLoader([
+        DictLoader({'base.html':'{% block isi %}{% endblock %}'}),
+        FileSystemLoader(str(root/'app/web/templates')),
+        FileSystemLoader(str(root/'hmu_tampilan/templates'))]),autoescape=True)
+    env.filters['jam']=lambda value,fmt='': '03 Des 00.00'
+    rows=[SimpleNamespace(id=i,waktu=datetime.now(timezone.utc),label='Pembelian karung',
+        ringkas='100 lembar',oleh='Admin fixture',dibatalkan=False,muda=True,
+        koreksi_url='/koreksi-persediaan/pembelian-karung/7' if i==7 else None) for i in (7,8)]
+    doc=BeautifulSoup(env.get_template('persediaan/audit.html').render(catatan=rows,
+        semua=2,pratinjau=None,rentang='48j',kelompok='semua',cari='',
+        RENTANG=audit.RENTANG,KELOMPOK=audit.KELOMPOK,JAM_BATAS=48,LAPORAN_NAV=True),'html.parser')
+    links=doc.find_all('a',href='/koreksi-persediaan/pembelian-karung/7')
+    assert len(links)==2  # tabel desktop dan kartu HP
+    assert all(link.get_text(strip=True)=='Rincian & koreksi' and link.has_attr('data-utuh') for link in links)
+    assert not doc.find_all('a',href='/koreksi-persediaan/pembelian-karung/8')
+    assert not doc.find_all('form',method='post')  # tidak ada pratinjau Undo

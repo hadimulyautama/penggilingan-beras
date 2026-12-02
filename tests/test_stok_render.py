@@ -13,7 +13,9 @@ TEMPLAT = Path(__file__).resolve().parents[1] / "hmu_tampilan/templates"
 
 
 def gambar(*, detail=False, mutu_aktif=True, berjalan=False,
-           boleh_ubah=False, boleh_minta=False):
+           boleh_ubah=False, boleh_minta=False, transfer_href="",
+           transfer_admin=False, transfer_request=False, diminta_id=None,
+           diminta_siap=False):
     from app.services.stok import LotPk
 
     lot = LotPk("LOT-UJI-01", 400, 600, 200, bahan_kg=1000, rendemen=60,
@@ -22,6 +24,9 @@ def gambar(*, detail=False, mutu_aktif=True, berjalan=False,
                        ("GB-UJI-02 · Pak Budi", "300", "17/10/2026")],
                 mutu=[("Kadar air", "13,5%"), ("Butir patah", "22%")],
                 nilai_kualitas=87.2, kelas_kualitas="Baik", komponen_kualitas=6)
+    lot.diminta_id=diminta_id
+    lot.diminta_siap=diminta_siap
+    lot.diminta_keadaan='menunggu'
     env = Environment(loader=ChoiceLoader([
         DictLoader({"base.html": "{% block isi %}{% endblock %}{% block kaki %}{% endblock %}"}),
         FileSystemLoader(str(TEMPLAT)),
@@ -35,6 +40,7 @@ def gambar(*, detail=False, mutu_aktif=True, berjalan=False,
         detail_href="/stok/pk/detail?gudang=g1&kode=LOT-UJI-01",
         kembali="/stok", mutu_aktif=mutu_aktif, boleh_ubah=boleh_ubah,
         boleh_minta=boleh_minta, boleh_pindah_tumpukan=False,
+        transfer_href=transfer_href, transfer_admin=transfer_admin, transfer_request=transfer_request,
         JASA_SAJA=False, VIEW="admin", V_POLESAN="polesan", SARING_GUDANG=(),
         JUMLAH_KOMPONEN_QC_PK=6, VERSI="uji", buka="", nilai="",
         riwayat_qc=SimpleNamespace(penilaian=penilaian, rows=[], ada_data_lama=False))
@@ -73,9 +79,12 @@ def test_saklar_mutu_memadamkan_angka_kolom_dan_aksi(detail, aktif):
     (True, True, True),
 ])
 def test_detail_menjaga_izin_dan_status_mesin(ubah, minta, berjalan):
-    html = gambar(detail=True, boleh_ubah=ubah, boleh_minta=minta, berjalan=berjalan)
+    html = gambar(detail=True, boleh_ubah=ubah, boleh_minta=minta, berjalan=berjalan,
+        transfer_href="/transfer-bertahap?transfer_jenis=pk_giling&transfer_sumber=1~0" if minta else "",
+        transfer_request=minta)
     assert ("buka=verify_output" in html) == (ubah and not berjalan)
-    assert ("buka=minta_pk_g1" in html) == minta
+    assert ("Minta lot" in html) == minta
+    assert "buka=minta_pk_g1" not in html
     assert ("Mesin masih giling. Hasil dan rendemen belum final." in html) == berjalan
     # Bahan tetap terbaca meskipun aksi ditutup atau mesin sedang berjalan.
     for teks in ("Batch gabah <span>2</span>", "GB-UJI-01 · Bu Sri", "700 kg",

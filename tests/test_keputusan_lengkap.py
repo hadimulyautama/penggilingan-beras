@@ -338,30 +338,23 @@ def test_gerbang_permintaan_pk_dua_arah():
     assert not can_transfer_pk(_Op()), "operator mendadak boleh memindahkan PK"
 
 
-def test_tombol_minta_aktif_untuk_polesan_dan_super_lainnya_terkunci():
-    """Katalog induk v476 terlihat oleh semua; izin minta tetap khusus."""
-    import pathlib
-
-    from app.web import layar_stok
-
-    assert "boleh_minta=view in (POLESAN, SUPER)" in inspect.getsource(layar_stok.halaman_stok)
-    tpl = (pathlib.Path(__file__).resolve().parents[1]
-           / "hmu_tampilan/templates/_stok_pk_detail.html").read_text()
-    assert "{% if g1 and (boleh_minta or TAMPILAN_INDUK) and (not t.berjalan or t.tersedia>0) %}" in tpl
-    assert '{% elif not boleh_minta %}<button class="btn" disabled' in tpl
-    # Yang sudah diminta menyebut KEADAANNYA, bukan menawarkan tombol kedua.
-    # Urutannya penting, jadi diuji sebagai rantai: yang sudah disetujui punya
-    # kalimatnya sendiri, sisanya yang sudah diminta, baru yang belum.
-    assert "{% if t.diminta_siap %}" in tpl
-    assert "{% elif t.diminta_oleh %}" in tpl
-    assert tpl.index("{% if t.diminta_siap %}") < tpl.index("{% elif t.diminta_oleh %}")
-    assert "buka=minta_pk_g1" in tpl
-    # Dan TIDAK menawarkan pengiriman. Pagar ini dulu menuntut yang sebaliknya
-    # ("buka=kirim_permintaan_pk" in tpl), benar selama satu hari — 26
-    # September 2026, ketika tangan yang memuat disangka Gudang 2. Pemilik
-    # menjawabnya 27 September: "gudang 1 yang mengirim", "jika sudah
-    # disetujui". Blok ini milik view POLESAN, jadi tombol kirim di sini
-    # berdiri di layar orang yang pintunya menolak dia dengan 403 — dan tombol
-    # yang ditekan lalu ditolak mengajari orang bahwa layarnya tak bisa
-    # dipercaya.
-    assert "kirim_permintaan_pk" not in tpl
+def test_detail_transfer_menjaga_peran_dan_permintaaan_yang_sudah_ada():
+    """v604 memakai Transfer kanonis, bukan aksi lama minta_pk_g1."""
+    from bs4 import BeautifulSoup
+    from tests.test_stok_render import gambar
+    href='/transfer-bertahap?transfer_jenis=pk_giling&transfer_sumber=1~0'
+    for admin, request, label in [(False,False,None),(True,False,'Perintah transfer'),
+            (False,True,'Minta lot'),(True,True,'Perintah transfer')]:
+        doc=BeautifulSoup(gambar(detail=True,transfer_href=href,transfer_admin=admin,
+            transfer_request=request),'html.parser')
+        links=doc.find_all('a',href=href)
+        assert len(links)==(1 if label else 0)
+        if label:assert links[0].get_text(strip=True)==label
+        assert not doc.select('a[href*="buka=minta_pk_g1"]')
+        assert not doc.select('a[href*="buka=kirim_permintaan_pk"]')
+    for ready in (False,True):
+        doc=BeautifulSoup(gambar(detail=True,transfer_href=href,transfer_request=True,
+            diminta_id=17,diminta_siap=ready),'html.parser')
+        assert not doc.find_all('a',href=href)
+        assert doc.find('a',href='/transfer-bertahap?permintaan=17').get_text(strip=True)=='Lihat permintaan'
+        assert ('Disetujui Admin' if ready else 'Sudah diminta') in doc.get_text()

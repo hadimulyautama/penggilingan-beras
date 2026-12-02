@@ -85,11 +85,15 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,pabrik,monkeypat
      page.on('response',lambda r:network.append(dict(url=r.url,status=r.status)) if '/kiriman/sesi' in r.url else None)
      await page.route('https://**/*',lambda r:r.abort());pages.append(page)
     dest,source,admin=pages
-    # Permintaan dibuat lewat dialog detail lot, bukan daftar lot yang ditebak.
+    # v604 membawa lot terpilih ke formulir Transfer kanonis, bukan dialog aksi lama.
     await dest.goto(pf+'/stok/pk/detail?gudang=g1&kode='+pabrik['lot']+'&pemilik_id=pabrik')
-    await tekan(dest.get_by_role('link',name='Minta lot ini',exact=True));dialog=dest.locator('#lembar[open]');await expect(dialog).to_be_visible()
-    await dialog.locator('[data-name=cara]').select_option('kg');await dialog.locator('[data-name=berat]').fill('6000')
-    await tekan(dialog.get_by_role('button',name='Minta PK',exact=True));await expect(dialog).not_to_be_visible()
+    await tekan(dest.get_by_role('link',name='Minta lot',exact=True));dialog=dest.locator('#tb-form');await expect(dialog).to_be_visible()
+    await expect(dest.locator('#tb-barang')).to_contain_text(pabrik['lot'])
+    await dialog.locator('[name=cara_pk]').select_option('kg');await dialog.locator('[name=jumlah]').fill('6000')
+    async with dest.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/api/transfer-barang/permintaan')) as call:
+     await tekan(dest.locator('#tb-simpan'))
+    saved=await call.value;assert saved.status==200,await saved.text()
+    await expect(dest.locator('#tb-panel')).not_to_be_visible()
     async with pg() as db:r=await db.scalar(select(PermintaanPk));rid=r.id;assert r.bertahap and r.status=='diminta'
     await buka(dest,pf+'/transfer-bertahap');await expect(dest.locator('#pk-daftar')).to_contain_text('Menunggu Admin');assert await dest.locator('[name=pilih]').count()==0
     # Admin memeriksa jumlah & tujuan inline, lalu langsung menyetujui.

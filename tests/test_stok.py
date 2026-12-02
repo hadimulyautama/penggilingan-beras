@@ -54,33 +54,14 @@ def test_stok_tak_pernah_menerima_angka_stok_langsung():
     teks = _sumber_stok()
     for larangan in ("<form", "data-post", "<input"):
         assert larangan not in teks, f"{larangan} muncul di layar Stok"
-    # Jalan tulisnya hanya MEMBUKA aksi yang sudah ada — dan hanya tiga:
-    # hasil giling, mutunya, dan pemindahan tumpukan ke silo. Ketiganya
-    # menulis lewat layanan yang sudah tercatat di audit, bukan lewat borang
-    # milik layar ini. (`data-buka` pada tag skrip bukan jalan tulis — ia
-    # yang membuka lembarnya kembali setelah halaman dimuat ulang.)
-    # Didaftar SATU PER SATU, bukan dihitung: angka 2 dulu berubah jadi 3 saat
-    # "Minta lot ini" lahir (24 September 2026), lalu jadi 4 saat "Masukkan ke
-    # silo" lahir (5 Oktober 2026) — dan uji yang cuma menghitung akan
-    # "diperbaiki" dengan menaikkan angkanya — tanpa seorang pun membaca apa
-    # yang ditambahkan.
-    #
-    # Keempatnya membuka aksi yang SUDAH ada dan sudah tercatat. Yang ketiga
-    # (`minta_pk_g1`) tak menyentuh angka stok sama sekali: ia mencatat
-    # PERMINTAAN operator Gudang 2 agar lot ini dipindah, lewat
-    # `permintaan_pk` yang mengunci barisnya sendiri. Yang keempat
-    # (`pindah_tumpukan_silo`) jauh lebih tua dari tombolnya di sini
-    # (12 September 2026) — yang baru cuma pintunya dari kartu Stok.
-    #
-    # `kirim_permintaan_pk` sempat ikut di sini selama satu hari (26 September
-    # 2026), ketika tangan yang memuat disangka Gudang 2 dan kartu Stok-nya
-    # diberi tombol "Muat & kirim". Pemilik menjawabnya 27 September: "gudang 1
-    # yang mengirim", "jika sudah disetujui". Blok ini hanya tergambar untuk
-    # view POLESAN, jadi tombolnya akan berdiri di layar orang yang pintunya
-    # menolak dia — dan itu dicabut, bukan disembunyikan dengan syarat baru.
+    # v604 membuka perintah/permintaan melalui formulir Transfer kanonis.
+    # Tautan ini membawa sumber; bukan isian stok atau POST di layar Stok.
+    # Aksi lokal tetap didaftar satu per satu, dengan izin dan audit native.
     dibuka = set(re.findall(r"[?&](?:amp;)?buka=([a-z_0-9]+)", teks))
-    assert dibuka == {"verify_output", "qc_giling", "minta_pk_g1",
+    assert dibuka == {"verify_output", "qc_giling",
                       "pindah_tumpukan_silo", "qc_pk_luar"}, dibuka
+    assert 'href="{{ transfer_href }}"' in teks
+    assert 'transfer_admin or transfer_request' in teks
     assert "kirim_permintaan_pk" not in teks, \
         "layar Stok menawarkan pengiriman kepada gudang yang tak mengirim"
 
