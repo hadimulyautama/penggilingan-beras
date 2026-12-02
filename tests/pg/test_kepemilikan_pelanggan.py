@@ -143,3 +143,33 @@ async def test_nama_sama_dibedakan_juga_di_pratinjau(pg,world):
         body=await req(db,world,'barang',world['source'],'pelanggan:'+str(b.id),1)
         plan=await s.periksa(db,user=u,kind='barang',id=world['source'],req=body)
         assert plan['plan']['to_label']==f'Nama pelanggan sama · pelanggan #{b.id}'
+
+@pytest.mark.parametrize('kind',['barang','curah','curah_barang'])
+async def test_administrasi_baru_tidak_bisa_dibatalkan_dan_selesai_setelah_stok_habis(pg,world,kind):
+    from app.services import jasa
+    async with pg() as db:
+        p=await customer(db,'Pelanggan lifecycle');await db.commit();pid=p.id
+        rid=world['source'] if kind=='barang' else world['broken']
+        if kind=='curah_barang':
+            row=await db.get(FinishedGoodsStock,world['source'])
+            row.curah_kemas_ulang=True;row.jumlah_karung=0;await db.commit();rid=row.id
+        body=await req(db,world,kind,rid,'pelanggan:'+str(pid),10)
+        checked=await s.periksa(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body)
+        body.update(review=checked['review'],confirm=True)
+        await s.simpan(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body);await db.commit()
+        order=await db.scalar(select(Jasa).where(Jasa.pelanggan_id==pid));jid=order.id
+        assert await jasa.pernah_ada_barang(db,jid)
+        with pytest.raises(jasa.JasaError,match='sudah pernah menerima barang'):
+            await jasa.batalkan_pesanan(db,user=await db.get(User,world['user']),jasa_id=jid,sebab='Fixture tidak boleh meninggalkan stok')
+        await db.rollback()
+        assert (await db.get(Jasa,jid)).status=='berjalan'
+        assert not (await jasa.boleh_ditutup(db,jid))[0]
+        target=await db.scalar(select(native.MODELS[kind]).where(native.MODELS[kind].jasa_id==jid))
+        assert target is not None
+        back=await req(db,world,kind,target.id,'pabrik',10)
+        reviewed=await s.periksa(db,user=await db.get(User,world['user']),kind=kind,id=target.id,req=back)
+        back.update(review=reviewed['review'],confirm=True)
+        await s.simpan(db,user=await db.get(User,world['user']),kind=kind,id=target.id,req=back);await db.commit()
+        assert (await jasa.boleh_ditutup(db,jid))[0]
+        await jasa.tutup_pesanan(db,user=await db.get(User,world['user']),jasa_id=jid)
+        assert (await db.get(Jasa,jid)).status=='selesai'
