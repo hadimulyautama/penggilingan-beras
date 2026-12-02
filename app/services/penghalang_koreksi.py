@@ -16,6 +16,7 @@ def rincian(row, tipe):
     if berat is None: berat = getattr(row, 'berat_kg', 0)
     return dict(kode=kode, jumlah=float(berat or 0),
         status=getattr(row, 'status', None) or 'tercatat',
+        hanya_baca=tipe == 'packing',
         url=f'/koreksi-catatan/{tipe}/{row.id}')
 
 

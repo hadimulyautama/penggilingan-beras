@@ -262,9 +262,9 @@ async def test_tautan_packing_memuat_rincian_dan_tidak_mengubah_stok(pg,pemakai,
     c,_=await klien(pg)
     async with c:
         halaman=await c.get(f'/riwayat-sosoh/{s["proses_id"]}')
-        assert f'/koreksi-catatan/packing/{stok.id}' in halaman.text and '250.0 kg' in halaman.text
+        assert f'/koreksi-catatan/packing/{stok.id}' in halaman.text and '250,00 kg' in halaman.text
         detail=await c.get(f'/koreksi-catatan/packing/{stok.id}')
-        assert detail.status_code==200 and '250.0 kg' in detail.text and 'dicatat oleh' in detail.text
+        assert detail.status_code==200 and '250,00 kg' in detail.text and 'dicatat oleh' in detail.text
     async with pg() as db:
         assert float((await db.get(FinishedGoodsStock,stok.id)).berat_total_kg)==jumlah
 

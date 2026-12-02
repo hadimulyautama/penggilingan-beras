@@ -1,10 +1,18 @@
 {% extends 'base.html' %}
-{% block judul %}Catatan terkait koreksi{% endblock %}
+{% block judul %}{{ 'Rincian packing / curah' if catatan.hanya_baca else 'Catatan terkait koreksi' }}{% endblock %}
 {% block isi %}
 <h1>{{ catatan.kode }}</h1>
-<p>{{ catatan.jumlah }} kg · {{ catatan.status }}</p>
+<p>{{ kg(catatan.jumlah) }} kg · {{ catatan.status }}</p>
 <p>Asal: {{ sumber }} · {{ waktu }} · dicatat oleh {{ pencatat }}</p>
+{% if catatan.hanya_baca %}
+<section aria-labelledby="packing-hanya-baca">
+  <h2 id="packing-hanya-baca">Rincian catatan — hanya baca</h2>
+  <p>Koreksi atau pembatalan packing manual dan pencatatan curah belum tersedia di aplikasi.</p>
+  <p>Catatan ini dapat menjadi penghalang koreksi hasil proses asal. Stok dan karung yang sudah dipakai tidak dibatalkan otomatis. Jejak audit dapat diperiksa, tetapi belum menyediakan tindakan pembatalan untuk catatan ini.</p>
+</section>
+{% else %}
 <p>Periksa riwayat pemakaian dan barang keluar sebelum mengoreksi asalnya. Jangan menghapus catatan hilir yang barangnya sudah dipakai; mintakan koreksi berjejak kepada Admin.</p>
+{% endif %}
 {% if keluar %}<ul>{% for x in keluar %}<li><a href="/barang-keluar/{{ x.id }}">{{ x.kode }}</a> · {{ x.status }}</li>{% endfor %}</ul>{% endif %}
 {% if koreksi_url %}<p><a class="btn" href="{{ koreksi_url }}">Ubah bahan masuk silo</a></p>{% endif %}
 <a href="/audit">Periksa jejak audit</a>

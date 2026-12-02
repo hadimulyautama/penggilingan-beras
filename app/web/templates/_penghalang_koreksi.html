@@ -1,7 +1,7 @@
 {% if catatan_penghalang %}
 <section aria-label="Catatan penghalang koreksi">
   <h3>Periksa catatan hilir terlebih dahulu</h3>
-  <ul>{% for c in catatan_penghalang %}<li><a href="{{ c.url }}">{{ c.kode }}</a> · {{ c.jumlah }} kg · {{ c.status }}</li>{% endfor %}</ul>
-  <p>Periksa pemakaian paling akhir pada setiap catatan di atas. Sesuaikan atau batalkan melalui tindakan yang tersedia dan berwenang, dari hilir menuju asal, lalu buka kembali koreksi ini. Jika terkunci, mintakan koreksi berjejak kepada Admin. Tidak ada pekerjaan hilir yang dibatalkan otomatis.</p>
+  <ul>{% for c in catatan_penghalang %}<li><a href="{{ c.url }}">{{ c.kode }}</a>{% if c.hanya_baca %} · hanya baca; koreksi/batal belum tersedia{% endif %} · {{ kg(c.jumlah) }} kg · {{ c.status }}</li>{% endfor %}</ul>
+  <p>Periksa pemakaian paling akhir pada setiap catatan di atas. Gunakan hanya tindakan koreksi atau pembatalan yang tersedia dan berwenang, dari hilir menuju asal. Catatan berlabel hanya baca belum dapat dikoreksi atau dibatalkan di aplikasi; koreksi asalnya tetap tertahan. Tidak ada pekerjaan hilir yang dibatalkan otomatis.</p>
 </section>
 {% endif %}
