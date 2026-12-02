@@ -29,9 +29,12 @@ async def test_bagian_asal_jasa_yang_sudah_pabrik_terlihat_dan_bisa_diminta(pg,w
   assert parse_qs(urlsplit(href).query)['jasa']==['0']
   assert 'Pemilik jasa PK' in r.text  # titipan di gudang G2 sendiri tetap terbaca
   d=await c.get(href);assert d.status_code==200
-  ds=BeautifulSoup(d.text,'html.parser');button=ds.find('a',string='Minta lot ini')
+  ds=BeautifulSoup(d.text,'html.parser');button=ds.find('a',string='Minta lot')
   assert button and '400' in ds.select_one('.pk-detail__weight').get_text()
-  assert 'pemilik%3Dpabrik' in button['href']
+  query=parse_qs(urlsplit(button['href']).query)
+  assert query['transfer_jenis']==['pk_giling']
+  assert query['transfer_sumber']==[w['sources'][0].split(':')[1]+'~0']
+  assert 'pemilik_id=pabrik' in query['kembali_stok'][0]
   assert 'LOT-PK-001' not in (await c.get('/stok?pemilik=jasa')).text
   forbidden=await c.get('/stok/pk/detail',params={'gudang':'g1','kode':'LOT-PK-001','jasa':'1','pemilik_id':w['jasa']})
   assert forbidden.status_code==404

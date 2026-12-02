@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 from decimal import Decimal as D
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -64,7 +65,7 @@ def settings(tmp_path):
 
 @pytest.mark.parametrize('width',[390,1440])
 @pytest.mark.parametrize('mode',['normal','lost_reply'])
-async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,with_pending=False):
+async def test_tautan_sumber_historis_native_dan_pemulihan(pg,world,width,mode,tmp_path,with_pending=False):
     w=world;p=await seed(pg,w)
     if with_pending:
         from tests.pg.test_kepemilikan_broken_review import order
@@ -72,7 +73,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
     client=await _klien(pg,peran='admin')
     out,engine=settings(tmp_path);out.mkdir(parents=True,exist_ok=True)
     suffix='-pending' if with_pending else ''
-    report={'status':'FAIL','engine':engine,'width':width,'mode':mode,'pending':with_pending,'fixture':True}
+    report={'entry':'historical direct source URL; current FIFO link verified separately','status':'FAIL','engine':engine,'width':width,'mode':mode,'pending':with_pending,'fixture':True}
     async with server() as (origin,state):
         async with async_playwright() as pw:
             browser=await mesin(pw,engine).launch()
@@ -81,9 +82,14 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
             page=await context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             try:
                 await page.goto(origin+'/stok-produk/detail?jenis=broken',wait_until='load')
-                action=page.locator(f'a[href^="/stok/sumber/{auto.KIND}/{p}"]').first
-                await expect(action).to_be_visible();assert await action.inner_text()=='Pindah kepemilikan'
-                await action.press('Enter')
+                # Kartu stok kini memilih FIFO; alur itu diuji test_stok_pindah_fifo_browser.
+                # Tautan sumber proses lama tetap kontrak kompatibilitas: jangan
+                # mengganti hitungan/retry-nya dengan asumsi FIFO pada fixture campuran.
+                row=page.locator('tr[data-bentuk-stok="Kemasan otomatis"]').first
+                await row.locator('details.produk-aksi > summary').click()
+                await expect(row.locator('[data-pindah-kepemilikan]')).to_have_attribute('href',re.compile(r'^/stok/pindah/'))
+                response=await page.goto(origin+f'/stok/sumber/{auto.KIND}/{p}?tindakan=pindah')
+                assert response.status==200
                 await expect(page.locator('[data-kepemilikan-sumber]')).to_be_visible()
                 await page.get_by_role('combobox',name='Pemilik tujuan').fill('Pelanggan A')
                 await page.get_by_role('option',name='Pelanggan A',exact=True).click()
@@ -134,7 +140,7 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
 
 @pytest.mark.parametrize('width',[390,1440])
 async def test_native_pending_order_and_lost_save_reply(pg,world,width,tmp_path):
-    await test_stok_ke_form_native_dan_pemulihan(pg,world,width,'lost_reply',tmp_path,with_pending=True)
+    await test_tautan_sumber_historis_native_dan_pemulihan(pg,world,width,'lost_reply',tmp_path,with_pending=True)
 
 
 async def test_normal_environment_defaults(tmp_path,monkeypatch):
@@ -144,5 +150,5 @@ async def test_normal_environment_defaults(tmp_path,monkeypatch):
 
 async def test_browser_without_private_fixture_environment(pg,world,tmp_path,monkeypatch):
     monkeypatch.delenv('DETAIL_OUT',raising=False);monkeypatch.delenv('OWNER_BROWSER',raising=False)
-    await test_stok_ke_form_native_dan_pemulihan(pg,world,390,'normal',tmp_path)
+    await test_tautan_sumber_historis_native_dan_pemulihan(pg,world,390,'normal',tmp_path)
     assert (tmp_path/'browser-390-normal.json').is_file()

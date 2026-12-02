@@ -34,13 +34,17 @@ async def test_katalog_g2_tanpa_gudang1_aktif_tetap_tersedia_dan_tulis_dijaga(pg
         assert (await c.get('/api/actions/silo-g1')).status_code==403
 
 
-async def test_superadmin_minta_lot_dari_http(pg, pabrik):
+async def test_superadmin_transfer_kanonis_dan_kompatibilitas_minta_http(pg, pabrik):
     async with await _klien(pg, role=P.SUPERADMIN) as c:
         menu = (await c.get('/api/actions/menu')).json()
         assert next(a['boleh'] for a in menu if a['id']=='minta_pk_g1')
         r = await c.get('/stok/pk/detail', params={'gudang':'g1','kode':pabrik['lot']})
         assert r.status_code == 200
-        assert 'buka=minta_pk_g1' in r.text
+        from bs4 import BeautifulSoup
+        link=BeautifulSoup(r.text,'html.parser').find('a',string='Perintah transfer')
+        assert link and link['href'].startswith('/transfer-bertahap?')
+        assert 'transfer_jenis=pk_giling' in link['href']
+        # Endpoint minta lama tetap diuji di bawah untuk klien yang masih memakainya.
         r = await c.post('/api/actions/minta-pk-g1',
             json={'kode_proses':pabrik['lot'],'berat':1000},
             headers={'X-CSRF-Token':cap_formulir(c)})

@@ -11,6 +11,12 @@ from tests.pg.test_transfer_barang import lokasi,world
 from tests.pg.test_transfer_pk_halaman import browser_app,BASE
 pytestmark=pytest.mark.asyncio
 
+@pytest.fixture(autouse=True)
+def bukti_transfer(tmp_path,monkeypatch):
+ out=Path(os.environ.get('KARUNG_OUT',str(tmp_path/'transfer-peran')))
+ out.mkdir(parents=True,exist_ok=True)
+ monkeypatch.setenv('KARUNG_OUT',str(out))
+
 @pytest.mark.parametrize('role,warehouse',[
  ('admin',None),('superadmin',None),('operator','Gudang 1'),('operator','Gudang 2')])
 @pytest.mark.parametrize('width',[390,1280])

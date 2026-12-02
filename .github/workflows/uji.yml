@@ -56,9 +56,12 @@ jobs:
       # tests/pg/conftest.py.
       UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
       DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
+      KARUNG_OUT: ${{ github.workspace }}/bukti/transfer-peran
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -141,6 +144,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           path: padiflow
       # Pin kode rilis master dinamis; SHA diperiksa sebelum migrasi.
       - uses: actions/checkout@v4
@@ -214,6 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           path: padiflow
       # Retur dan pengiriman memakai revisi TeraFlow yang sama.
       - uses: actions/checkout@v4
@@ -273,6 +278,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           path: padiflow
       # Retur dan pengiriman memakai revisi TeraFlow yang sama.
       - uses: actions/checkout@v4
@@ -356,6 +362,8 @@ jobs:
       UJI_VERIFIKASI_BROWSER: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -406,6 +414,8 @@ jobs:
       HMU_AUDIT_UI_BASE: http://127.0.0.1:8882
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -466,6 +476,8 @@ jobs:
       SECRET_KEY: kunci-uji-ci-koreksi-bukan-produksi
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -519,6 +531,7 @@ jobs:
     env:
       UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
       DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
+      KARUNG_OUT: ${{ github.workspace }}/bukti/transfer-peran
       UJI_BROWSER: ${{ matrix.browser }}
       UJI_IPHONE: "1"
       UJI_BROWSER_PILIHAN_SILO: "1"
@@ -532,6 +545,8 @@ jobs:
       BUKTI_SOSOH_DESAIN: bukti/sosoh
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"

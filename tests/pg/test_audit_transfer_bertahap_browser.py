@@ -11,6 +11,7 @@ from hmu_identitas.model import Akun
 from app.config import settings
 from app.services import transfer
 from tests.pg.test_permintaan_empat_langkah import pabrik
+from tests.pg.test_transfer_pk_multilokasi import antar_pabrik
 from tests.pg.test_riwayat_giling import _klien
 pytestmark=[pytest.mark.asyncio,pytest.mark.skipif(os.getenv('UJI_AUDIT_TRANSFER')!='1',reason='Audit dua aplikasi lokal memerlukan profil uji khusus.')]
 OUT=Path(os.environ.get('UJI_AUDIT_OUT','../audit-transfer'))
@@ -64,7 +65,8 @@ async def angka(page,name,value):
 
 @pytest.mark.parametrize('width',[int(v) for v in os.getenv('UJI_LAYAR','320,390,768,1440').split(',')])
 @pytest.mark.parametrize('tujuan',['ditumpuk','Silo A'])
-async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,pabrik,monkeypatch,width,tujuan):
+async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,antar_pabrik,monkeypatch,width,tujuan):
+ pabrik=antar_pabrik  # master perusahaan/pabrik/gudang sah, tanpa melemahkan guard lokasi
  OUT.mkdir(parents=True,exist_ok=True)
  async with pg() as db:
   silo=await db.scalar(select(Silo).where(Silo.nama_silo=='Silo A'));silo.kapasitas_ton=10;await db.commit()
