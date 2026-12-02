@@ -94,6 +94,24 @@ async def test_pelanggan_tanpa_pesanan_di_kedua_jalur_stok(pg,world,route):
         result=await (fifo.simpan(db,user=await db.get(User,world['user']),selection=selection,req=body) if route=='fifo' else auto.simpan(db,user=await db.get(User,world['user']),kind=auto.KIND,id=source,req=body));await db.commit()
         order=await db.scalar(select(Jasa).where(Jasa.pelanggan_id==pid));assert order.peristiwa_id==result['events'][0]
         assert (await db.get(Peristiwa,result['events'][0])).muatan['customer']==order.id
+        old=baseline_service('stok_pindah_fifo' if route=='fifo' else 'kepemilikan_otomatis')
+        again=await (old.simpan(db,user=u,selection=selection,req=body) if route=='fifo' else old.simpan(db,user=u,kind=auto.KIND,id=source,req=body))
+        assert again['retry'] and again['events']==result['events'];await db.commit()
+        other=await customer(db,'Tujuan rollback belum disimpan');await db.commit();other_id=other.id
+        if route=='fifo':pending=await fifo_request(db,u,selection,'pelanggan:'+str(other_id),1)
+        else:
+            pending=await auto_body(db,world,source,None,n='1.00');pending['destination']='pelanggan:'+str(other_id)
+        snapshot=(list((await db.execute(select(FinishedGoodsStock.id,FinishedGoodsStock.jumlah_karung,FinishedGoodsStock.berat_total_kg).order_by(FinishedGoodsStock.id))).all()),
+                  list((await db.execute(select(native.MODELS['curah'].id,native.MODELS['curah'].berat_kg).order_by(native.MODELS['curah'].id))).all()),
+                  await db.scalar(select(func.count()).select_from(Peristiwa)))
+        with pytest.raises(native.InventoryError):
+            pending.update(confirm=True,review='not-a-valid-review')
+            await (old.simpan(db,user=u,selection=selection,req=pending) if route=='fifo' else old.simpan(db,user=u,kind=auto.KIND,id=source,req=pending))
+        await db.rollback()
+        assert not await db.scalar(select(Jasa.id).where(Jasa.pelanggan_id==other_id))
+        assert snapshot==(list((await db.execute(select(FinishedGoodsStock.id,FinishedGoodsStock.jumlah_karung,FinishedGoodsStock.berat_total_kg).order_by(FinishedGoodsStock.id))).all()),
+                          list((await db.execute(select(native.MODELS['curah'].id,native.MODELS['curah'].berat_kg).order_by(native.MODELS['curah'].id))).all()),
+                          await db.scalar(select(func.count()).select_from(Peristiwa)))
 
 @pytest.mark.parametrize('change',['customer','order'])
 async def test_tujuan_diperiksa_ulang_sebelum_dipakai(pg,world,change):
@@ -200,10 +218,15 @@ async def test_cookie_perusahaan_lain_dan_peran_tidak_membuka_daftar_pelanggan(p
 
 def baseline_detail():
     """Pinned old service for writer-off rollback; lifecycle guards stay on."""
+    return baseline_service('kepemilikan_detail')
+
+
+def baseline_service(name):
     import subprocess,types
-    code=subprocess.check_output(['git','show','03055fefe0fe14753ac7ffdd3780c26395ecb2bf:app/services/kepemilikan_detail.py'])
-    module=types.ModuleType('fixture_baseline_ownership_detail')
-    exec(compile(code,'baseline134/kepemilikan_detail.py','exec'),module.__dict__)
+    code=subprocess.check_output(['git','show',f'03055fefe0fe14753ac7ffdd3780c26395ecb2bf:app/services/{name}.py'])
+    module=types.ModuleType('fixture_baseline_'+name)
+    exec(compile(code,'baseline134/'+name+'.py','exec'),module.__dict__)
+    if name!='kepemilikan_detail':module.detail=baseline_detail()
     return module
 
 
