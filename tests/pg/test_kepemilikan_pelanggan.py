@@ -237,4 +237,9 @@ async def test_rollback_writer_lama_retry_koreksi_dan_batal_tetap_aman(pg,world)
     await change(pg,world,event,mode='batal',quantity=None)
     async with pg() as db:
         assert (await jasa.boleh_ditutup(db,jid))[0]
-        assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==100
+        # Native correction restores through traced rows, not by rewriting
+        # the historical source row. Check the owner's complete stock pool.
+        assert await db.scalar(select(func.sum(FinishedGoodsStock.jumlah_karung)).where(
+            FinishedGoodsStock.jasa_id==world['owners'][0],FinishedGoodsStock.product_sku_id==world['sku']))==100
+        assert await db.scalar(select(func.sum(FinishedGoodsStock.berat_total_kg)).where(
+            FinishedGoodsStock.jasa_id==world['owners'][0],FinishedGoodsStock.product_sku_id==world['sku']))==5000
