@@ -151,8 +151,13 @@ async def test_other_processes_and_PWA_css_upgrade_rollback(pg, portal, alur, tm
                 assert all(abs(c['w']-closed['grid']['w']) < 2 for c in closed['children'])
                 await page.screenshot(path=str(tmp_path / 'portal-sosoh-full-390.png'), full_page=True)
                 note = ratio.locator('p')
-                await note.scroll_into_view_if_needed()
+                # WebKit's "if needed" regards content behind a fixed bar as
+                # visible. Explicitly scroll, as a reader can, then measure
+                # the usable viewport rather than Playwright visibility.
+                await note.evaluate('n=>n.scrollIntoView({block:"center",behavior:"instant"})')
+                await settled(page)
                 assert await note.evaluate('n=>{const r=n.getBoundingClientRect(),b=document.querySelector(".portal-bawah").getBoundingClientRect();return r.bottom<=b.top+1}')
+                await page.screenshot(path=str(tmp_path / 'portal-note-visible-390.png'))
                 # Without the customer scope the original operator layout is
                 # still three columns, in the same CSS-loaded document.
                 await page.locator('body').evaluate('n=>n.classList.remove("portal-customer")')
@@ -172,6 +177,13 @@ async def test_other_processes_and_PWA_css_upgrade_rollback(pg, portal, alur, tm
             for tab in await page.locator('.portal-proses-tabs [role=tab]').all():
                 await tab.click()
                 await expect(page.locator('#' + await tab.get_attribute('aria-controls'))).to_be_visible()
+          for kind in ('giling', 'sosoh', 'transfer'):
+            path = f'/pelanggan/riwayat-{kind}/{portal.process[0][kind]}'
+            assert (await page.goto(origin + path, wait_until='load')).status == 200
+            await settled(page)
+            assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
+            for card in await page.locator('.proses-detail__statistik > *').all():
+                assert await card.evaluate('n=>n.getBoundingClientRect().height') < 260
           assert not [c for c in calls if c[0] == 'POST' and c[1] != '/pelanggan/monitoring/aktivitas']
         finally:
           (tmp_path / 'pwa-layout.json').write_text(json.dumps(records, indent=2))
