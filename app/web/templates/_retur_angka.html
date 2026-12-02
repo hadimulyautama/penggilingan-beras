@@ -1,0 +1,7 @@
+{# Display only: stock, ticket and audit quantities stay Decimal in services. #}
+{% macro kg(value) -%}
+{% set number=value|float(none) %}{% if number is none %}Belum tersedia{% else %}{{ '{:,.2f}'.format(number).replace(',', '_').replace('.', ',').replace('_', '.') }}{% endif %}
+{%- endmacro %}
+{% macro berat(value) -%}
+{% if value|float(none) is none %}Belum tersedia{% else %}{{ kg(value) }} kg{% endif %}
+{%- endmacro %}

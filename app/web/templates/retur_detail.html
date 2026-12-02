@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import '_detail_kirim_tabs.html' as dt with context %}
-{% import '_stok.html' as st with context %}{% set kg=st.kg_rinci %}
+{% from '_retur_angka.html' import kg, berat %}
 {% block judul %}Detail retur {{ retur.kode }}{% endblock %}
 {% block isi %}<link rel="stylesheet" href="/static/pengiriman-retur.css?v={{ VERSI }}"><style>@import url('/static/riwayat.css?v={{ VERSI }}');@import url('/static/detail_kirim_retur.css?v=2');</style>
 <div class="riwayat-detail" data-detail-tab>
@@ -50,7 +50,7 @@
     <dl class="detail-kirim-fakta">
       <div><dt>Berat truk bermuatan saat diterima</dt><dd>{{ kg(retur.timbang1_kg) ~ ' kg' if retur.timbang1_kg is not none else '—' }}</dd></div>
       <div><dt>Berat truk kosong saat diterima</dt><dd>{{ kg(retur.timbang2_kg) ~ ' kg' if retur.timbang2_kg is not none else '—' }}</dd></div>
-      <div><dt>Bobot barang saat diterima</dt><dd>{{ dt.angka(retur.berat_tiket_kg) }}</dd></div>
+      <div><dt>Bobot barang saat diterima</dt><dd>{{ berat(retur.berat_tiket_kg) }}</dd></div>
     </dl>
   </section>
   <section class="riwayat-detail__card">
