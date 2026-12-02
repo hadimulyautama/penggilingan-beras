@@ -50,6 +50,11 @@ async def test_dropdown_langsung_keyboard_dan_pelanggan_tanpa_pesanan(pg,world,w
         await expect(combo).to_have_value('Pelanggan pilihan 41')
         await combo.fill('Nama bebas bukan pilihan');await expect(page.get_by_role('option')).to_have_count(0)
         assert not await combo.evaluate('(e)=>e.checkValidity()')
+        await combo.fill('');assert not await combo.evaluate('(e)=>e.checkValidity()')
+        await expect(page.get_by_role('option').first).to_be_visible()
+        await combo.press('Escape');await expect(combo).to_have_attribute('aria-expanded','false')
+        await page.get_by_role('button',name='Buka daftar pemilik tujuan').click()
+        await expect(combo).to_have_attribute('aria-expanded','true')
         await expect(page.locator('input[name=quantity]')).to_have_value('10')
         await combo.fill('Pelanggan pilihan 41');await page.get_by_role('option',name='Pelanggan pilihan 41',exact=True).click()
         assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
@@ -91,6 +96,20 @@ async def test_dropdown_respons_lama_gagal_coba_lagi_tanpa_simpan(pg,world,monke
        finally:release.set()
     async with pg() as db:
         assert not await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis==s.OP))
+
+async def test_mengetik_membuang_pagination_lama_sebelum_debounce(pg,world):
+    async with pg() as db:
+        db.add_all([Pelanggan(nama_pelanggan=f'Pagination lama {i:02}') for i in range(25)])
+        db.add(Pelanggan(nama_pelanggan='Tujuan baru'));await db.commit()
+    async with await _klien(pg,peran='admin') as c:
+      async with browser(c,390) as page:
+        await page.goto(f'https://uji/stok/sumber/barang/{world["source"]}?tindakan=pindah')
+        combo=page.get_by_role('combobox',name='Pemilik tujuan');await combo.fill('Pagination lama')
+        await expect(page.get_by_role('button',name='Tampilkan pelanggan berikutnya')).to_be_visible()
+        # Dispatch and inspect in one JS turn, before any debounce timer.
+        assert await combo.evaluate("""n=>{n.value='Tujuan baru';n.dispatchEvent(new Event('input',{bubbles:true}));return !n.closest('.kod-picker').querySelector('.kod-picker-footer button')}""")
+        await expect(page.get_by_role('option',name='Tujuan baru',exact=True)).to_be_visible()
+        await expect(page.get_by_role('option').filter(has_text='Pagination lama')).to_have_count(0)
 
 async def test_respons_simpan_putus_tidak_menggandakan_pelanggan_atau_stok(pg,world):
     from playwright.async_api import async_playwright

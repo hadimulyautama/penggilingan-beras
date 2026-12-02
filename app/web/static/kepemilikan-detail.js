@@ -48,7 +48,7 @@ function ownerPicker(){
  }
  function open(){popup.hidden=false;input.setAttribute('aria-expanded','true');if(!loaded&&!loading)load(draft.target_query||'');}
  input.onfocus=()=>{if(popup.hidden)open();};
- input.oninput=()=>{draft.destination='';draft.target_label='';draft.target_query=input.value;edited();valid();loaded=false;++generation;loading=false;clearTimeout(timer);popup.hidden=false;input.setAttribute('aria-expanded','true');rows=[];draw();live.textContent='Menyiapkan pencarian pelanggan…';timer=setTimeout(()=>{if(field.isConnected)load(input.value.trim());},180);};
+ input.oninput=()=>{draft.destination='';draft.target_label='';draft.target_query=input.value;edited();valid();loaded=false;++generation;loading=false;clearTimeout(timer);popup.hidden=false;input.setAttribute('aria-expanded','true');rows=[];page=0;pages=0;query=input.value.trim();draw();live.textContent='Menyiapkan pencarian pelanggan…';timer=setTimeout(()=>{if(field.isConnected)load(input.value.trim());},180);};
  input.onkeydown=async e=>{
   if(e.key==='Escape'){e.preventDefault();close();return;}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open();if(rows.length){if(e.key==='ArrowDown'&&active===rows.length-1&&page<pages&&!loading){const next=rows.length;await load(query,page+1,true);highlight(Math.min(next,rows.length-1));}else{const next=e.key==='ArrowDown'?Math.min(active+1,rows.length-1):Math.max(active-1,0);highlight(next);}}return;}

@@ -1083,8 +1083,11 @@ async def pernah_ada_barang(db: AsyncSession, jasa_id: int) -> bool:
     tak pernah datang.
     """
     from app.models import Peristiwa
+    # Alih kepemilikan stok juga menerima barang yang sudah ada, tanpa
+    # membuat penerimaan fisik baru. Karung kosong memakai ID pelanggan,
+    # bukan ID pesanan, sehingga tidak termasuk dalam penjaga ini.
     if await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis=='pindah_kepemilikan_rinci',
-            Peristiwa.muatan['kind'].as_string()=='pk',or_(Peristiwa.muatan['owners'][0].as_integer()==jasa_id,Peristiwa.muatan['customer'].as_integer()==jasa_id)).limit(1)):
+            Peristiwa.muatan['kind'].as_string().in_(('pk','barang','curah','curah_barang')),or_(Peristiwa.muatan['owners'][0].as_integer()==jasa_id,Peristiwa.muatan['customer'].as_integer()==jasa_id)).limit(1)):
         return True
     from app.models import PkGudang2Intake, PkPurchaseBatch, PurchaseBatch
 
