@@ -134,7 +134,7 @@ async def test_semua_jenis_dua_koreksi_batal_replay_dan_rebuild(pg,received):
             from app.models import ProyeksiPkMasukG2
             projection=await db.scalar(select(ProyeksiPkMasukG2));before=dict(peristiwa=projection.peristiwa_id,status=projection.status,berat=projection.berat_kg)
             await peristiwa.bangun_ulang(db)
-            await db.refresh(projection)
+            projection=await db.scalar(select(ProyeksiPkMasukG2).where(ProyeksiPkMasukG2.peristiwa_id==before['peristiwa']))
             assert dict(peristiwa=projection.peristiwa_id,status=projection.status,berat=projection.berat_kg)==before
 
 
