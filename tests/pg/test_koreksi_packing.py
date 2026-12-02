@@ -327,3 +327,55 @@ async def test_pengiriman_batal_tetap_menjaga_actual_terpakai(pg,kasus,kg,bags,b
         with pytest.raises(ValueError,match='pengiriman'):await plan(pg,kasus,'8')
     else:await plan(pg,kasus,'8')
     assert await _sidik(pg)==before
+
+@pytest.mark.parametrize('stage',['perintah','dimuat','batal-kosong'])
+@pytest.mark.parametrize('bulk',[False,True])
+async def test_pengeluaran_beras_curah_tanpa_sku_menjaga_pool(pg,kasus,stage,bulk):
+    from app.services import barang_keluar as bk
+    from app.models import OutgoingItem
+    from tests.pg.kontak import pelanggan_kledo
+    k=dict(kasus)
+    if bulk:
+        async with pg() as db:
+            pr=await db.get(PolishingProcess,k['pid'])
+            await fg.catat_curah(db,user=await db.get(User,k['uid']),kode_pol=pr.kode_proses,jenis='medium')
+            k['id']=await db.scalar(select(FG.id).where(FG.curah_kemas_ulang.is_(True)))
+    async with pg() as db:
+        u=await db.get(User,k['uid']);pel=pelanggan_kledo(nama_pelanggan='Pembeli curah fixture');db.add(pel);await db.flush()
+        made=await bk.buat_perintah(db,user=u,pelanggan_id=pel.id,
+            baris=[bk.BarisPerintah(tipe='byproduct_curah',jenis='medium',berat_kg=100)])
+        item=await db.scalar(select(OutgoingItem).where(OutgoingItem.outgoing_record_id==made.rec.id))
+        assert item.product_sku_id is None and item.rice_quality_standard_id is None and item.jenis_byproduct=='medium'
+        if stage=='dimuat':
+            pr=await db.get(PolishingProcess,k['pid'])
+            await bk.muat_semua(db,user=await db.get(User,pr.created_by),rec_id=made.rec.id)
+        elif stage=='batal-kosong':await bk.batalkan(db,user=u,rec_id=made.rec.id,sebab='Batal pengajuan kosong fixture')
+    before=await _sidik(pg)
+    if stage=='batal-kosong':await plan(pg,k,'8000' if bulk else '11')
+    else:
+        for aksi,qty in [('ubah','8000' if bulk else '11'),('batal','0')]:
+            with pytest.raises(ValueError,match='pengiriman'):await plan(pg,k,qty,aksi)
+    assert await _sidik(pg)==before
+
+async def test_audit_stok_lain_id_sama_dengan_proses_tidak_mengunci(pg,kasus):
+    from app.models import PolishingOutputLog
+    from app.database import now_local
+    from app.services.activity_log import log_activity
+    async with pg() as db:
+        src=await db.get(FG,kasus['id']);u=await db.get(User,kasus['uid'])
+        unrelated=FG(product_sku_id=src.product_sku_id,rice_quality_standard_id=src.rice_quality_standard_id,
+            source_type='timbangan',source_id=99101,jumlah_karung=1,berat_total_kg=25,warehouse_id=src.warehouse_id,
+            waktu=now_local(),input_by=u.id,kemasan_mengurangi_stok=False)
+        db.add(unrelated);await db.flush()
+        pr=PolishingProcess(kode_proses='POL-ID-COLLISION',status='selesai',waktu_mulai=now_local(),waktu_selesai=now_local(),created_by=u.id)
+        db.add(pr);await db.flush();assert pr.id==unrelated.id
+        db.add(PolishingOutputLog(polishing_process_id=pr.id,jenis='medium',berat_kg=1000,waktu_update=now_local(),input_by=u.id));await db.commit()
+        await fg.catat_packing(db,user=u,kode_pol=pr.kode_proses,kategori='beras_putih',grade='medium',brand_nama='polos',material_kode='biasa',ukuran=25,jumlah_karung=4)
+        target=await db.scalar(select(FG).where(FG.source_id==pr.id,FG.source_type=='polishing'))
+        assert target.id!=unrelated.id
+        await log_activity(db,table_name=FG.__tablename__,record_id=unrelated.id,action='UPDATE',changed_by=u.id,new_value='Perubahan stok lain yang sah')
+        await db.commit();k=dict(kasus,id=target.id,pid=pr.id)
+    before=await _sidik(pg)
+    req,p=await plan(pg,k,'3')
+    assert p['stok_id']==target.id
+    assert await _sidik(pg)==before

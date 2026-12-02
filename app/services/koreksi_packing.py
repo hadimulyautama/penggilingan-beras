@@ -63,10 +63,16 @@ async def penghalang(db, row, origin, last):
         return 'Sumber ini bukan packing manual hasil penyosohan yang didukung.'
     # Pool withdrawals have no FG foreign key; a positive pool balance is not
     # proof that this particular batch has never been used.
+    from app.models import RiceQualityStandard
+    from app.services.stok import jenis_produk
+    sku = await db.get(ProductSku, row.product_sku_id)
+    std = await db.get(RiceQualityStandard, row.rice_quality_standard_id) if row.rice_quality_standard_id else None
+    kind = jenis_produk(sku.kategori, std.kode if std else None)
+    pool = or_((OutgoingItem.product_sku_id == row.product_sku_id) &
+        (OutgoingItem.rice_quality_standard_id == row.rice_quality_standard_id),
+        (OutgoingItem.item_type == 'byproduct_curah') & (OutgoingItem.jenis_byproduct == kind))
     if await db.scalar(select(OutgoingItem.id).join(OutgoingRecord).where(
-        OutgoingItem.product_sku_id == row.product_sku_id,
-        OutgoingItem.rice_quality_standard_id == row.rice_quality_standard_id,
-        OutgoingItem.jasa_id == row.jasa_id, or_(OutgoingRecord.status != 'batal',
+        pool, OutgoingItem.jasa_id == row.jasa_id, or_(OutgoingRecord.status != 'batal',
             func.coalesce(OutgoingItem.berat_kg,0) != 0,
             func.coalesce(OutgoingItem.jumlah_karung,0) != 0)).limit(1)):
         return 'Pool produk/pemilik mempunyai pengiriman atau pengambilan. Koreksi sumber ditahan.'
@@ -94,7 +100,7 @@ async def penghalang(db, row, origin, last):
     # Includes corrections/undo that restore identical values (ABA). New
     # correction events themselves are checked separately through the chain.
     if await db.scalar(select(ActivityLog.id).where(ActivityLog.table_name == FG.__tablename__,
-        ActivityLog.record_id.in_((row.id, row.source_id)),
+        ActivityLog.record_id == row.id,
         ActivityLog.action.in_(('UPDATE', 'DELETE')),
         or_(ActivityLog.aksi.is_(None), ActivityLog.aksi != KOREKSI), ActivityLog.waktu_perubahan >= origin.waktu).limit(1)):
         return 'Sumber memiliki perubahan lain yang harus direkonsiliasi sebelum koreksi packing.'
