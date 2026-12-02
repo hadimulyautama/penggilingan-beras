@@ -161,7 +161,11 @@ async def test_penghalang_transfer_memuat_kode_jumlah_status_dan_tautan(pg,pabri
     async with c:
         r = await c.get(f'/riwayat-giling/{p.id}')
     assert r.status_code == 200
-    assert '/riwayat-transfer/' in r.text and '100.0 kg' in r.text and 'terkirim' in r.text
+    from bs4 import BeautifulSoup
+    doc=BeautifulSoup(r.text,'html.parser')
+    item=doc.select_one('section[aria-label="Catatan penghalang koreksi"] li')
+    assert item and item.select_one('a[href^="/riwayat-transfer/"]')
+    assert '100,00 kg' in item.get_text(' ',strip=True) and 'terkirim' in item.get_text()
     assert 'Tidak ada pekerjaan hilir yang dibatalkan otomatis' in r.text
 
 
