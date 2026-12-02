@@ -1,5 +1,10 @@
 """Layout ringkasan pelanggan setelah seluruh CSS native selesai dimuat."""
 import json
+import asyncio
+import hashlib
+import subprocess
+from contextlib import asynccontextmanager
+from pathlib import Path
 import pytest
 from playwright.async_api import expect
 from tests.pg.test_portal_alur_hp import alur, portal, catatan, transaksi, qc  # noqa:F401
@@ -65,4 +70,111 @@ async def test_ringkasan_tidak_terjepit_atau_meregang(pg, portal, alur, width, k
           assert 'Rahasia Pelanggan B' not in await page.content()
         finally:
           (tmp_path / 'layout.json').write_text(json.dumps(readings, indent=2))
+    assert await _sidik(pg) == before
+
+
+@asynccontextmanager
+async def pwa_server(baseline_css):
+    """Real localhost HTTP and native worker; only old CSS bytes are replayed.
+
+    This is a browser asset upgrade/rollback test, not an image startup test.
+    No browser routing, cache clearing, or production environment is used.
+    """
+    import uvicorn
+    from starlette.responses import Response
+    from app.main import app
+    calls = []
+    async def guarded(scope, receive, send):
+        if scope['type'] == 'http':
+            method, path = scope['method'], scope['path']
+            calls.append((method, path))
+            if method == 'POST':
+                assert path == '/pelanggan/monitoring/aktivitas', (method, path)
+                await Response(status_code=204)(scope, receive, send)
+                return
+            if path == '/static/portal-pelanggan.css' and b'fixture-before' in scope['query_string']:
+                await Response(baseline_css, media_type='text/css', headers={
+                    'Cache-Control': 'public, max-age=31536000, immutable'})(scope, receive, send)
+                return
+        await app(scope, receive, send)
+    runner = uvicorn.Server(uvicorn.Config(guarded, host='127.0.0.1', port=59365,
+        lifespan='off', access_log=False, log_level='warning', timeout_graceful_shutdown=3))
+    task = asyncio.create_task(runner.serve())
+    try:
+        for _ in range(200):
+            if runner.started: break
+            if task.done(): await task
+            await asyncio.sleep(.02)
+        assert runner.started
+        yield 'http://127.0.0.1:59365', calls
+    finally:
+        runner.should_exit = True
+        await asyncio.wait_for(task, 10)
+
+
+async def test_other_processes_and_PWA_css_upgrade_rollback(pg, portal, alur, tmp_path, monkeypatch):
+    import hmu_tampilan
+    from playwright.async_api import async_playwright
+    from tests.profil_browser import mesin, konteks
+    monkeypatch.setenv('UJI_IPHONE', '1')
+    baseline = '55376d4455f573d56fb2512e8d9090fc5a51853a'
+    old_css = subprocess.check_output(['git', 'show', baseline + ':app/web/static/portal-pelanggan.css'])
+    current_css = Path('app/web/static/portal-pelanggan.css').read_bytes()
+    before = await _sidik(pg)
+    records = []
+    async with client(portal.accounts[0]) as own:
+      async with pwa_server(old_css) as (origin, calls):
+       async with async_playwright() as pw:
+        engine = await mesin(pw).launch()
+        context = await engine.new_context(**konteks(pw, 390, 900), service_workers='allow')
+        await context.add_cookies([dict(name=c.name, value=c.value, url=origin) for c in own.cookies.jar])
+        page = await context.new_page()
+        try:
+          for stage in ('before', 'after', 'before', 'after'):
+            monkeypatch.setattr(hmu_tampilan, 'CAP_ASET', '604-fixture-' + stage)
+            response = await page.goto(origin + alur['sosoh'], wait_until='load')
+            assert response.status == 200
+            await settled(page)
+            await page.evaluate('()=>navigator.serviceWorker.ready.then(()=>true)')
+            await page.wait_for_function('()=>!!navigator.serviceWorker.controller')
+            css_url = await page.locator('link[href*="portal-pelanggan.css"]').first.get_attribute('href')
+            asset = await context.request.get(origin + css_url)
+            expected_css = old_css if stage == 'before' else current_css
+            assert await asset.body() == expected_css
+            ratio = page.locator('#panel-ringkasan .pelanggan-rasio-hasil')
+            assert not await ratio.evaluate('n=>n.open')
+            closed = await measure(page)
+            await ratio.locator('summary').click()
+            opened = await measure(page)
+            assert len(opened['columns'].split()) == (3 if stage == 'before' else 1)
+            if stage == 'after':
+                assert all(abs(c['w']-closed['grid']['w']) < 2 for c in closed['children'])
+                await page.screenshot(path=str(tmp_path / 'portal-sosoh-full-390.png'), full_page=True)
+                note = ratio.locator('p')
+                await note.scroll_into_view_if_needed()
+                assert await note.evaluate('n=>{const r=n.getBoundingClientRect(),b=document.querySelector(".portal-bawah").getBoundingClientRect();return r.bottom<=b.top+1}')
+                # Without the customer scope the original operator layout is
+                # still three columns, in the same CSS-loaded document.
+                await page.locator('body').evaluate('n=>n.classList.remove("portal-customer")')
+                assert len((await measure(page))['columns'].split()) == 3
+                await page.locator('body').evaluate('n=>n.classList.add("portal-customer")')
+            records.append(dict(stage=stage, css_url=css_url,
+                sha256=hashlib.sha256(expected_css).hexdigest(), closed=closed, opened=opened))
+            await page.reload(wait_until='load')
+            await settled(page)
+            assert len((await measure(page))['columns'].split()) == (3 if stage == 'before' else 1)
+          for kind in ('pengeringan', 'pendinginan', 'giling', 'sosoh'):
+            assert (await page.goto(origin + alur[kind], wait_until='load')).status == 200
+            await settled(page)
+            assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
+            for card in await page.locator('.proses-detail__statistik > *').all():
+                assert await card.evaluate('n=>n.getBoundingClientRect().height') < 260
+            for tab in await page.locator('.portal-proses-tabs [role=tab]').all():
+                await tab.click()
+                await expect(page.locator('#' + await tab.get_attribute('aria-controls'))).to_be_visible()
+          assert not [c for c in calls if c[0] == 'POST' and c[1] != '/pelanggan/monitoring/aktivitas']
+        finally:
+          (tmp_path / 'pwa-layout.json').write_text(json.dumps(records, indent=2))
+          await context.close()
+          await engine.close()
     assert await _sidik(pg) == before
