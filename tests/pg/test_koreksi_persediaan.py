@@ -115,7 +115,7 @@ async def test_stale_replay_payload_fault_concurrent(pg,monkeypatch,correction_c
     svc,obj,n=correction_case
     req,r=await plan(pg,svc,obj,n)
     next_n='90' if svc is p else '2'
-    stale,old_plan=await plan(pg,svc,obj,next_n)
+    stale,old_plan=await plan(pg,svc,obj,'90' if svc is p else '0','ubah' if svc is p else 'batal')
     result=await asyncio.gather(*(save(pg,svc,obj,req,r,'correction-concurrent-0000000') for _ in range(2)))
     assert result[0]==result[1]
     with pytest.raises(ValueError,match='isian berbeda'):

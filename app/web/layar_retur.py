@@ -65,6 +65,12 @@ async def _siapkan(db, sebelum: int | None = None, *, scope=None):
           AND (CAST(:sebelum AS INTEGER) IS NULL OR r.id < :sebelum)
         GROUP BY r.id ORDER BY r.id DESC LIMIT 51
     """), {"sebelum": sebelum,"retids":list(scope.ids(CustomerReturn)) if scope else None})).mappings().all()
+    from app.services.koreksi_retur_pelanggan import JENIS
+    from app.models import Peristiwa
+    changes=(await db.scalars(select(Peristiwa).where(Peristiwa.jenis==JENIS,
+        Peristiwa.muatan['ident'].as_integer().in_([r['id'] for r in recent])).order_by(Peristiwa.id))).all() if recent else []
+    latest={e.muatan['ident']:e.muatan['aksi'] for e in changes}
+    recent=[dict(r,dibatalkan=latest.get(r['id'])=='batal') for r in recent]
     return tickets, katalog, mutu, recent
 
 
@@ -149,8 +155,12 @@ async def detail_retur(retur_id: int, request: Request, akun=Depends(butuh_akun)
         lokasi=dict((await db.execute(select(Warehouse.kode_fungsi,Warehouse.nama_gudang))).all())
         items = [dict(i, pemilik=pemilik.get(i['jasa_id'], 'Milik pabrik'),
             gudang_item=i['gudang_item'] or lokasi.get(GUDANG_ITEM.get(i['tipe_asal']),gudang.nama_gudang if gudang else 'Gudang tidak tercatat')) for i in items]
+        from app.services import koreksi_persediaan_dasar as dasar, koreksi_retur_pelanggan as koreksi
+        perubahan=await dasar.terakhir(db,koreksi.JENIS,retur.id)
     return await render_laci(request, "retur_detail.html", layar="barang_keluar",
                              retur=retur, items=items, tiket=tiket,
+                             retur_dibatalkan=bool(perubahan and perubahan.muatan['aksi']=='batal'),
+                             boleh_koreksi=bool(not is_customer_read(request) and _boleh(akun) and rincian and rincian.outgoing_record_id),
                              pengajuan_id=rincian.id if rincian else None,
                              penerima=penerima.nama if penerima else "—",
                              pengiriman_asal=rincian.outgoing_record_id if rincian else None,

@@ -9,7 +9,7 @@
   <header class="kirim-detail__kepala">
     <h1>{{ retur.kode }}</h1>
     {% if pengiriman_asal %}<p><a href="/barang-keluar/{{ pengiriman_asal }}">Pengiriman asal</a></p>{% endif %}
-    <span class="tabel-standar__status tabel-standar__status--selesai">Sudah diterima ke stok</span>
+    <span class="tabel-standar__status tabel-standar__status--selesai">{{ 'Penerimaan dibatalkan · jejak tetap disimpan' if retur_dibatalkan else 'Sudah diterima ke stok' }}</span>
     <dl class="detail-kirim-identitas">
       <div><dt>Pelanggan</dt><dd>{{ retur.nama_pelanggan or 'Pelanggan tidak tercatat' }}</dd></div>
       <div><dt>Nomor polisi</dt><dd>{{ retur.nomor_polisi or '—' }}</dd></div>
@@ -18,8 +18,8 @@
       <div><dt>Gudang tujuan</dt><dd>{{ gudang }}</dd></div>
     </dl>
   </header>
-{{ dt.tabs() }}{{ dt.buka('ringkasan') }}<section class="riwayat-detail__card"><h2>Tindakan saat ini</h2><p>Sudah diterima ke stok. Catatan terkunci; penerimaan tidak dicatat ulang saat halaman dibuka.</p>{% if pengajuan_id %}<a class="btn btn--kecil" href="/retur/pengajuan/{{ pengajuan_id }}">Lihat pengajuan dan pemeriksaan</a>{% endif %}</section>
-<div class="detail-kirim-stat"><div><span>Berat rincian masuk stok</span><strong>{{ kg(retur.berat_rincian_kg) }} kg</strong></div><div><span>Bobot tiket saat diterima</span><strong>{{ kg(retur.berat_tiket_kg) }} kg</strong></div><div><span>Status stok</span><strong>Sudah diterima</strong></div></div>
+{{ dt.tabs() }}{{ dt.buka('ringkasan') }}<section class="riwayat-detail__card"><h2>Tindakan saat ini</h2><p>{{ 'Penerimaan dibatalkan; seluruh stok hasilnya telah dilepas. Tiket dan audit tetap disimpan.' if retur_dibatalkan else 'Penerimaan tidak dicatat ulang saat halaman dibuka. Koreksi jumlah atau pembatalan hanya sebelum stok dipakai dan hubungan sumber terbukti.' }}</p>{% if boleh_koreksi %}<a class="btn" data-utuh href="/koreksi-persediaan/retur-pelanggan/{{ retur.id }}">{{ 'Lihat riwayat pembatalan' if retur_dibatalkan else 'Ubah / Batalkan penerimaan' }}</a>{% endif %}{% if pengajuan_id %}<a class="btn btn--kecil" href="/retur/pengajuan/{{ pengajuan_id }}">Lihat pengajuan dan pemeriksaan</a>{% endif %}</section>
+<div class="detail-kirim-stat"><div><span>Berat rincian efektif</span><strong>{{ kg(retur.berat_rincian_kg) }} kg</strong></div><div><span>Bobot tiket acuan penerimaan</span><strong>{{ kg(retur.berat_tiket_kg) }} kg</strong></div><div><span>Status stok</span><strong>{{ 'Penerimaan dibatalkan' if retur_dibatalkan else 'Sudah diterima' }}</strong></div></div>
 <div class="detail-kirim-grid"><section class="riwayat-detail__card"><h2>Pengiriman asal</h2>{% if pengiriman_asal %}<a class="btn" href="/barang-keluar/{{ pengiriman_asal }}">Buka pengiriman asal</a>{% else %}<p>Hubungan pengiriman asal belum tercatat pada data lama ini.</p>{% endif %}<p>{{ retur.nama_pelanggan or 'Pelanggan tidak tercatat' }}</p></section><section class="riwayat-detail__card"><h2>Pencocokan bobot</h2><p>Selisih tiket − rincian: {{ '+' if retur.selisih_kg>0 else '' }}{{ kg(retur.selisih_kg) }} kg</p><p>Tara hanya toleransi pencocokan; berat rincian masuk stok tidak dipotong tara.</p>{{ dt.taut('tiket','Lihat tiket & bobot') }}</section></div></div>
 {{ dt.buka('barang') }}  <section class="riwayat-detail__card">
     <h2>Rincian barang yang diterima</h2>

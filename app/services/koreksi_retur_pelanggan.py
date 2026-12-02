@@ -107,6 +107,8 @@ async def penghalang(db, receipt, rincian, origin, last, current):
                 return 'Curah retur mempunyai pengiriman/pengambilan lain.'
             if await db.scalar(select(BrokenKeSilo.id).where(BrokenKeSilo.byproduct_stock_id==stock.id).limit(1)):
                 return 'Curah retur mempunyai riwayat masuk silo.'
+            if await db.scalar(select(HasilSampingKeSilo.id).where(HasilSampingKeSilo.byproduct_stock_id==stock.id).limit(1)):
+                return 'Curah retur mempunyai riwayat masuk silo.'
             if await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis=='pindah_kepemilikan_rinci',
                 Peristiwa.waktu>=origin.waktu,Peristiwa.muatan['kind'].as_string()=='curah',
                 Peristiwa.muatan['identity']['jenis'].as_string()==stock.jenis_produk).limit(1)):
@@ -231,6 +233,28 @@ async def rencana(db,ident,user,req,*,lock=False):
         for x in after['barang']:
             new=by_id.get(x['asal']['id']);kg=D(new['berat_kg']) if new else D(0);count=new['jumlah_karung'] if new else 0
             x['item'].update(jumlah_karung=count,berat_total_kg=format(kg.normalize(),'f'))
+            original=next(a for a in before['barang'] if a['item_id']==x['item_id'])
+            removed=D(original['item']['berat_total_kg'])-kg
+            if removed>0:
+                source=x['asal']
+                if x['stock_type']=='barang':
+                    from app.penggilingan.inventory.finished_goods import hitung_stok_finished_goods
+                    free=(await hitung_stok_finished_goods(db,source['product_sku_id'],source['rice_quality_standard_id'],jasa_id=source['jasa_id']))['kg']
+                elif x['stock_type']=='curah':
+                    from app.penggilingan.inventory.finished_goods import hitung_stok_byproduct_curah
+                    free=await hitung_stok_byproduct_curah(db,source['jenis_byproduct'],jasa_id=source['jasa_id'])
+                elif x['stock_type']=='pk':
+                    from app.penggilingan.gudang2.service import hitung_stok_tumpukan
+                    free=await hitung_stok_tumpukan(db,jasa_id=source['jasa_id'],warehouse_id=x['stok']['warehouse_id'])
+                elif source['item_type']=='pk_langsung':
+                    from app.services.transfer import saldo_pk
+                    free=await saldo_pk(db,source['milling_process_id'])
+                else:
+                    from app.penggilingan.gudang1.services.gabah_kering import saldo_gabah_kering
+                    free=await saldo_gabah_kering(db,source['gabah_kering_lot_id'])
+                # No epsilon, owner aggregation or clamping can create stock.
+                if D(str(free))<removed:
+                    raise ValueError('Saldo bebas sumber tidak mencukupi untuk mengurangi penerimaan; periksa pemakaian hilir.')
             if x['stock_type']=='barang':x['stok'].update(jumlah_karung=count,berat_total_kg=format(kg.normalize(),'f'))
             elif x['stock_type']=='curah':x['stok']['berat_kg']=format(kg.normalize(),'f')
             elif x['stock_type']=='pk':

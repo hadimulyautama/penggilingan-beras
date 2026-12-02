@@ -55,7 +55,7 @@
   <thead><tr><th scope="col">Waktu / nomor</th><th scope="col">Aktivitas</th><th scope="col">Rincian</th><th scope="col">Pelaksana / status</th></tr></thead>
   <tbody>{% for c in catatan %}<tr>
     <td>{{ c.waktu|jam('%d %b %H.%M') }}<small>#{{ c.id }}</small></td>
-    <td>{{ c.label }}</td><td>{{ c.ringkas }}{% if c.koreksi_url %}<br><a data-utuh href="{{ c.koreksi_url }}">Ubah / Batalkan catatan</a>{% endif %}</td>
+    <td>{{ c.label }}</td><td>{{ c.ringkas }}{% if c.koreksi_url %}<br><a data-utuh href="{{ c.koreksi_url }}">Rincian &amp; koreksi</a>{% endif %}</td>
     <td>{{ c.oleh }}{% if c.dibatalkan %}<small>Sudah dibatalkan · jejak dipertahankan</small>{% endif %}{% if not c.muda %}<small>Lewat {{ JAM_BATAS }} jam — terkunci</small>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>{% endif %}
@@ -66,7 +66,7 @@
         <span class="audit__jenis">{{ c.label }}</span>
         <span>#{{ c.id }} · {{ c.waktu | jam('%d %b %H.%M') }}</span>
       </div>
-      <div class="audit__teks">{{ c.ringkas }}{% if c.koreksi_url %}<br><a data-utuh href="{{ c.koreksi_url }}">Ubah / Batalkan catatan</a>{% endif %}</div>
+      <div class="audit__teks">{{ c.ringkas }}{% if c.koreksi_url %}<br><a data-utuh href="{{ c.koreksi_url }}">Rincian &amp; koreksi</a>{% endif %}</div>
       <div class="audit__kaki">
         <span>{{ c.oleh }}</span>
         {% if c.dibatalkan %}<span>Sudah dibatalkan · jejak dipertahankan</span>{% endif %}
