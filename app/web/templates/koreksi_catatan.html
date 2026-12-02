@@ -1,9 +1,8 @@
 {% extends 'base.html' %}
-{% from '_stok.html' import kg_rinci as kg with context %}
 {% block judul %}{{ 'Rincian packing / curah' if catatan.hanya_baca else 'Catatan terkait koreksi' }}{% endblock %}
 {% block isi %}
 <h1>{{ catatan.kode }}</h1>
-<p>{{ kg(catatan.jumlah) }} kg · {{ catatan.status }}</p>
+<p>{{ '{:,.2f}'.format(catatan.jumlah).replace(',', '_').replace('.', ',').replace('_', '.') }} kg · {{ catatan.status }}</p>
 <p>Asal: {{ sumber }} · {{ waktu }} · dicatat oleh {{ pencatat }}</p>
 {% if catatan.hanya_baca %}
 <section aria-labelledby="packing-hanya-baca">
