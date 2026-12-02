@@ -22,6 +22,8 @@ pytestmark=pytest.mark.asyncio
 async def kasus(pg,sosoh):
     async with pg() as db:
         operator=await db.get(User,sosoh['user'])
+        from app.penggilingan.inventory.packaging import beli_kemasan
+        await beli_kemasan(db,user=operator,material_kode='biasa',ukuran=25,jumlah=100,brand_nama='polos')
         await fg.catat_packing(db,user=operator,kode_pol=sosoh['kode'],kategori='beras_putih',grade='medium',material_kode='biasa',ukuran=25,jumlah_karung=10)
         row=await db.scalar(select(FG));sku=await db.get(ProductSku,row.product_sku_id)
         admin=User(nama='Admin koreksi packing',role='admin',status='aktif',default_warehouse_id=operator.default_warehouse_id)

@@ -154,7 +154,7 @@ async def rencana(db, ident, user, req, *, lock=False):
     available = await hitung_stok_kemasan(db, sku.packaging_material_id, sku.package_size_id,
         sku.brand_id, pelanggan_id=owner.pelanggan_id if owner else None, warehouse_id=wid)
     used_delta = bags - row.jumlah_karung if row.kemasan_mengurangi_stok else 0
-    if used_delta > available:
+    if used_delta > 0 and used_delta > available:
         raise ValueError('Karung kosong milik pemilik ini di lokasi asal tidak mencukupi.')
     before = raw(row)
     after = dict(before, jumlah_karung=bags, berat_total_kg=format(weight.normalize(), 'f'))
