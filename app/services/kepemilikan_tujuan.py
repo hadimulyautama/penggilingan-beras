@@ -25,8 +25,12 @@ async def rencana(db, user, src, destination):
     order = await db.scalar(select(Jasa).where(
         Jasa.pelanggan_id == customer.id, Jasa.status == 'berjalan'
     ).order_by(Jasa.id).limit(1))
+    peers = list(await db.scalars(select(Pelanggan.id).where(
+        Pelanggan.nama_pelanggan == customer.nama_pelanggan,
+        Pelanggan.status == 'aktif', Pelanggan.deleted_at.is_(None)).limit(2)))
+    label = customer.nama_pelanggan + (f' · pelanggan #{customer.id}' if len(peers)>1 else '')
     return dict(owner=order.id if order else None,
-                label=customer.nama_pelanggan + (' · ' + order.kode if order else ''),
+                label=label + (' · ' + order.kode if order else ''),
                 customer=customer.id, new_order=order is None)
 
 

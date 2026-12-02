@@ -134,3 +134,12 @@ async def test_nama_pelanggan_persen_dan_garis_bawah_literal(pg,world):
         exact=await customer(db,'Nama 100%_Uji');await customer(db,'Nama 100xxUji');await db.commit()
         rows=await s.pelanggan(db,user=await db.get(User,world['user']),kind='barang',id=world['source'],q='100%_Uji')
         assert rows['items']==[{'value':'pelanggan:'+str(exact.id),'label':'Nama 100%_Uji'}]
+
+async def test_nama_sama_dibedakan_juga_di_pratinjau(pg,world):
+    async with pg() as db:
+        a=await customer(db,'Nama pelanggan sama');b=await customer(db,'Nama pelanggan sama');await db.commit()
+        u=await db.get(User,world['user']);rows=await s.pelanggan(db,user=u,kind='barang',id=world['source'],q='Nama pelanggan sama')
+        assert rows['total']==2 and {x['label'] for x in rows['items']}=={f'Nama pelanggan sama · pelanggan #{p.id}' for p in [a,b]}
+        body=await req(db,world,'barang',world['source'],'pelanggan:'+str(b.id),1)
+        plan=await s.periksa(db,user=u,kind='barang',id=world['source'],req=body)
+        assert plan['plan']['to_label']==f'Nama pelanggan sama · pelanggan #{b.id}'

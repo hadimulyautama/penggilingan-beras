@@ -189,8 +189,9 @@ async def pelanggan_sumber(db,*,src,q='',page=1):
         pattern=q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
         query=query.where(Pelanggan.nama_pelanggan.ilike('%'+pattern+'%',escape='\\'))
     total=await db.scalar(select(func.count()).select_from(query.subquery()))
+    query=query.add_columns(func.count().over(partition_by=Pelanggan.nama_pelanggan).label('same_name'))
     rows=(await db.execute(query.order_by(Pelanggan.nama_pelanggan,Pelanggan.id).offset((page-1)*20).limit(20))).all()
-    return dict(items=[dict(value='pelanggan:'+str(r.id),label=r.nama_pelanggan) for r in rows],total=total,page=page,pages=math.ceil(total/20),factory=src['owner'] is not None)
+    return dict(items=[dict(value='pelanggan:'+str(r.id),label=r.nama_pelanggan+(f' · pelanggan #{r.id}' if r.same_name>1 else '')) for r in rows],total=total,page=page,pages=math.ceil(total/20),factory=src['owner'] is not None)
 
 def normalized(req):return dict(destination=req['destination'],quantity=str(D(req['quantity'])),bulk=str(D(req.get('bulk',0))),bulk_key=req.get('bulk_key') or '',note=(req.get('note') or '').strip())
 

@@ -24,6 +24,7 @@ async def test_dropdown_langsung_keyboard_dan_pelanggan_tanpa_pesanan(pg,world,w
         await expect(page.get_by_label('Cari pelanggan tujuan')).to_have_count(0)
         await combo.focus();await expect(page.get_by_role('option').first).to_be_visible()
         await expect(page.get_by_role('button',name='Tampilkan pelanggan berikutnya')).to_be_enabled()
+        await page.screenshot(path=str(tmp_path/f'customer-options-{width}.png'),full_page=True)
         await combo.fill('Pelanggan pilihan 41');await expect(page.get_by_role('option',name='Pelanggan pilihan 41',exact=True)).to_be_visible()
         await expect(combo).to_be_focused();await combo.press('ArrowDown');await combo.press('Enter')
         await expect(combo).to_have_value('Pelanggan pilihan 41');await expect(combo).to_have_attribute('aria-expanded','false')
