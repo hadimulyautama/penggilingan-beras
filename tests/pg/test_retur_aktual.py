@@ -436,3 +436,21 @@ async def test_recovery_keeps_legacy_intact_returns_enabled(pg,original,monkeypa
     async with pg() as db:
         stock=await db.scalar(select(FG).where(FG.source_type=='retur'))
         assert stock.berat_total_kg==D('50.00') and stock.jumlah_karung==1 and not stock.curah_kemas_ulang
+
+
+async def test_origin_balance_and_next_form_show_actual_partial_capacity(pg,original):
+    from bs4 import BeautifulSoup
+    from app.models import OutgoingRecord
+    from app.web.riwayat_kiriman import baca
+    from tests.pg.test_barang_keluar import _klien
+    obj=original;rid=await propose_actual(pg,obj);assert await accept(pg,rid)
+    async with pg() as db:
+        view=await baca(db,await db.get(OutgoingRecord,obj['oid']),boleh_retur=True)
+        balance=view['pelanggan'][0]['barang'][0]['saldo']
+        assert balance['satuan']=='kg' and balance['diterima']==D('20.00') and balance['sisa']==D('30.00')
+    async with await _klien(pg,obj['uid'],'partial-source-remaining') as client:
+        response=await client.get(f'/barang-keluar/{obj["oid"]}/retur')
+        assert response.status_code==200
+        form=BeautifulSoup(response.text,'html.parser')
+        assert D(form.select_one('[name="jumlah"]')['max'])==0
+        assert D(form.select_one(f'[name="berat_aktual_{obj["iid"]}"]')['max'])==D('30.00')

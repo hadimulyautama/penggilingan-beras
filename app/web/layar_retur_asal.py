@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 
 from app.database import SessionLocal
-from app.models import OutgoingRecord, User, PackagingMaterial, Pelanggan
+from app.models import OutgoingRecord, User, PackagingMaterial, Pelanggan,ProductSku,PackageSize
 from app.penggilingan.inventory.models import ReturPemeriksaanLog, ReturRincian
 from app.services import retur_pengajuan as layanan
 from app.services.retur_penerimaan import periksa_dan_terima, _koreksi_terbukti
@@ -65,6 +65,12 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
         nama = await _nama_barang(db, [(asal, items)])
         pemilik = await nama_pemilik_banyak(db, {i.jasa_id for i in items if i.jasa_id})
         muatan = {m['outgoing_item_id']: m for m in rincian.muatan} if rincian else {}
+        # Nominal whole bags remain a separate choice. Once some actual
+        # mass was claimed, do not offer a full50kg bag against only30kg.
+        skus={i.product_sku_id for i in items if i.item_type=='finished_goods' and terpakai[i.id]['kg']>0}
+        nominal=dict((await db.execute(select(ProductSku.id,PackageSize.ukuran_kg)
+            .join(PackageSize,PackageSize.id==ProductSku.package_size_id)
+            .where(ProductSku.id.in_(skus)))).all()) if skus else {}
         baris = []
         kemasan_gabah = (await db.scalars(select(PackagingMaterial).where(
             PackagingMaterial.aktif.is_(True)).order_by(PackagingMaterial.nama))).all()
@@ -76,6 +82,10 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
             dikirim = i.jumlah_karung or 0 if karung else Decimal(str(i.berat_kg))
             lama = terpakai[i.id]['karung' if karung else 'kg']
             diterima = terpakai[i.id]['diterima_karung' if karung else 'diterima_kg']
+            sisa=max(dikirim-lama,0)
+            if karung and i.product_sku_id in nominal:
+                ukuran=Decimal(str(nominal[i.product_sku_id]))
+                sisa=min(sisa,int(max(Decimal(str(i.berat_kg))-terpakai[i.id]['kg'],0)//ukuran)) if ukuran>0 else 0
             m = muatan.get(i.id)
             baris.append(dict(id=i.id, nama=nama.get(i.id, i.item_type),
                 pemilik=pemilik.get(i.jasa_id, 'Milik pabrik'), satuan='karung' if karung else 'kg',
@@ -84,7 +94,7 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
                 kg_dikirim=Decimal(str(i.berat_kg)),kg_sebelumnya=terpakai[i.id]['diterima_kg'],
                 kg_tertunda=terpakai[i.id]['kg']-terpakai[i.id]['diterima_kg'],
                 sisa_kg=max(Decimal(str(i.berat_kg))-terpakai[i.id]['kg'],0),
-                dikirim=dikirim, sebelumnya=diterima, tertunda=lama-diterima, sisa=max(dikirim-lama, 0),
+                dikirim=dikirim, sebelumnya=diterima, tertunda=lama-diterima, sisa=sisa,
                 catatan=m.get('catatan_item', '') if m else '',
                 pilih_kemasan=i.item_type == 'gabah_langsung',
                 hitung_karung=i.item_type in ('pk_langsung','pk_g2','gabah_langsung'),

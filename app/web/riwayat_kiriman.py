@@ -33,6 +33,8 @@ async def baca(db,rec,*,scope=None,boleh_retur=False):
     logs=list((await db.scalars(select(ActivityLog).where(ActivityLog.table_name=='outgoing_records',ActivityLog.record_id.in_(ids),ActivityLog.dibatalkan_pada.is_(None)).order_by(ActivityLog.id.desc()))).all())
     def terakhir(rid,aksi):return next((l for l in logs if l.record_id==rid and l.aksi==aksi),None)
     applications=list((await db.scalars(select(ReturRincian).where(ReturRincian.outgoing_record_id.in_(ids)).order_by(ReturRincian.id.desc()))).all()) if boleh_retur or scope else []
+    partial_items={m.get('outgoing_item_id') for row in applications for m in row.muatan
+                   if m.get('format_retur')==2 and m.get('bentuk_stok')=='curah'}
     receipts={r.id:r for r in (await db.scalars(select(CustomerReturn).where(CustomerReturn.id.in_([a.customer_return_id for a in applications if a.customer_return_id])))).all()}
     pelanggan_data=[]
     for r,baris in rows:
@@ -41,7 +43,7 @@ async def baca(db,rec,*,scope=None,boleh_retur=False):
         barang=[]
         for i in baris:
             p=Decimal(str(i.berat_perintah_kg)) if i.berat_perintah_kg is not None else None
-            a=Decimal(str(i.berat_kg));bag=i.item_type=='finished_goods'
+            a=Decimal(str(i.berat_kg));bag=i.item_type=='finished_goods' and i.id not in partial_items
             usage=pakai.get(i.id)
             sent=Decimal(i.jumlah_karung or 0) if bag else a
             key='karung' if bag else 'kg'
