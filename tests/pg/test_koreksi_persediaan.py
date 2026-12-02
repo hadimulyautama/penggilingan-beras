@@ -42,6 +42,12 @@ async def repack(pg, sosoh_jasa):
     return await make_repack(pg, sosoh_jasa)
 
 
+@pytest.fixture(params=['purchase','repack'])
+def correction_case(request):
+    name=request.param
+    return (p if name=='purchase' else k, request.getfixturevalue(name), '80' if name=='purchase' else '1')
+
+
 async def plan(pg, svc, obj, number='80', action='ubah'):
     req = dict(aksi=action, jumlah=number, alasan='Membetulkan input fixture terisolasi')
     async with pg() as db:
@@ -105,9 +111,8 @@ async def test_repack_dua_koreksi_batal_neraca(pg,sosoh_jasa,jasa):
         assert await hitung_stok_kemasan(db,source_sku.packaging_material_id,source_sku.package_size_id,pelanggan_id=None)==old_bags
 
 
-@pytest.mark.parametrize('svc,fixture,n',[(p,'purchase','80'),(k,'repack','1')])
-async def test_stale_replay_payload_fault_concurrent(pg,request,monkeypatch,svc,fixture,n):
-    obj=await request.getfixturevalue(fixture)
+async def test_stale_replay_payload_fault_concurrent(pg,monkeypatch,correction_case):
+    svc,obj,n=correction_case
     req,r=await plan(pg,svc,obj,n)
     result=await asyncio.gather(*(save(pg,svc,obj,req,r,'correction-concurrent-0000000') for _ in range(2)))
     assert result[0]==result[1]
@@ -148,9 +153,8 @@ async def test_purchase_packing_menahan_setelah_preview(pg,purchase,sosoh):
     assert await _sidik(pg)==before
 
 
-@pytest.mark.parametrize('fixture,svc,number',[('purchase',p,'80'),('repack',k,'1')])
-async def test_native_http_preview_confirm_prg_and_scope(pg,request,fixture,svc,number):
-    obj=await request.getfixturevalue(fixture)
+async def test_native_http_preview_confirm_prg_and_scope(pg,correction_case):
+    svc,obj,number=correction_case
     url=f'/koreksi-persediaan/{obj["kind"]}/{obj["id"]}'
     async with await _klien(pg,peran='admin') as c:
         before=await _sidik(pg)
