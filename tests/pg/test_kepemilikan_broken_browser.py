@@ -85,9 +85,8 @@ async def test_stok_ke_form_native_dan_pemulihan(pg,world,width,mode,tmp_path,wi
                 await expect(action).to_be_visible();assert await action.inner_text()=='Pindah kepemilikan'
                 await action.press('Enter')
                 await expect(page.locator('[data-kepemilikan-sumber]')).to_be_visible()
-                await page.get_by_label('Cari pelanggan tujuan').fill('Pelanggan A')
-                await page.get_by_role('button',name='Cari pelanggan',exact=True).click()
-                await page.locator('select[name=destination]').select_option('jasa:'+str(w['owners'][0]))
+                await page.get_by_role('combobox',name='Pemilik tujuan').fill('Pelanggan A')
+                await page.get_by_role('option',name='Pelanggan A',exact=True).click()
                 await page.locator('input[name=quantity]').fill('800.00')
                 # A failed preview preserves values and cannot create sources.
                 state['reject_preview']=True

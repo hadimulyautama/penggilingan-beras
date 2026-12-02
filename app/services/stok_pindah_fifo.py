@@ -111,20 +111,22 @@ async def periksa(db,*,user,selection,req):
     if sel['form']!='curah' and n!=n.to_integral_value():raise s.InventoryError('Jumlah kemasan harus bilangan bulat.')
     if sel['form']=='curah' and n!=n.quantize(D('.01')):raise s.InventoryError('Berat curah paling banyak dua desimal kg.')
     amount=n*D(sel['size']) if sel['form']=='otomatis' else n
-    dest,label=await detail.tujuan(db,user,dict(kind='curah',owner=sel['owner']),body['destination'])
+    from app.services import kepemilikan_tujuan as tujuan_baca
+    target_plan=await tujuan_baca.rencana(db,user,dict(kind='curah',owner=sel['owner']),body['destination'])
+    dest,label=target_plan['owner'],target_plan['label']
     plan=await allocation(db,user,sel,amount)
     warehouses=sorted({p['warehouse'] for p in plan})
     await s.izin(db,user,warehouses)
     active=(await db.scalars(select(Warehouse.id).where(Warehouse.id.in_(warehouses),Warehouse.aktif.is_(True)))).all()
     if set(active)!=set(warehouses):raise s.InventoryError('Ada lokasi sumber yang tidak aktif. Pilih gudang aktif atau minta Admin merekonsiliasi sumber.')
-    target=await read.summary(db,query(db,user,sel,dest,override=True))
+    target=dict(quantity=D(0),kg=D(0)) if target_plan['new_order'] else await read.summary(db,query(db,user,sel,dest,override=True))
     target_quantity=display_quantity(sel,target['quantity']) if sel['form']=='otomatis' else target['quantity']
     target_kg=target_quantity*D(sel['size']) if sel['form']=='otomatis' else target['kg']
     destination={'karung':str(target_quantity),'kg':str(target_kg)} if sel['form']!='curah' else {'kg':str(target_quantity)}
     part=dict(ctx['parts'][0],quantity=str(n),kg=str(sum((p['weight'] for p in plan),D(0))),
               after=str(D(ctx['parts'][0]['available'])-n),available_after=str(D(ctx['parts'][0]['available'])-n),
               destination_before=destination,destination_pool=sel['form']=='curah' and bool(sel['size']))
-    public=dict(parts=[part],from_label=part['pemilik'],to_label=label,to_owner=dest,note=body['note'],
+    public=dict(parts=[part],from_label=part['pemilik'],to_label=label,to_owner=dest,target=target_plan,note=body['note'],
         request=body,baseline=ctx['baseline'],physical_unchanged=True,source_count=len(plan),aggregate=True)
     return dict(plan=public,review=s.sign(dict(actor=user.id,key=req['key'],selection=sel,plan=public,allocation=bersih(plan))))
 
@@ -185,7 +187,8 @@ async def simpan(db,*,user,selection,req):
         checked=await periksa(db,user=user,selection=selection,req=req)
         if not req.get('confirm') or not hmac.compare_digest(req.get('review',''),checked['review']):raise s.InventoryError('Periksa dampak terbaru dan konfirmasikan sebelum menyimpan.')
         candidates=await allocation(db,user,sel,amount)
-        dest=checked['plan']['to_owner'];owners=[sel['owner'],dest]
+        from app.services import kepemilikan_tujuan as tujuan_baca
+        dest=await tujuan_baca.simpan(db,user,checked['plan']['target']);owners=[sel['owner'],dest]
         before=await stock_totals(db,user,sel,owners)
         # Binding must not change any stock card, including existing orders.
         await bind_output(db,user,sel,candidates,body['note'])
@@ -207,6 +210,7 @@ async def simpan(db,*,user,selection,req):
         if kg!=D(checked['plan']['parts'][0]['kg']):raise s.InventoryError('Berat sumber berubah. Seluruh perpindahan dibatalkan; periksa ulang.')
         after=await stock_totals(db,user,sel,owners)
         if after!=[before[0]-kg,before[1]+kg]:raise s.InventoryError('Saldo stok belum cocok dengan perpindahan. Seluruh perubahan dibatalkan; minta Admin merekonsiliasi sumber.')
+        await tujuan_baca.tautkan_peristiwa(db,checked['plan']['target'],dest,events)
         result=dict(events=events,back='/stok/pindah/'+selection,message='Kepemilikan dipindahkan secara FIFO; stok fisik dan lokasi tetap.')
         db.add(Peristiwa(jenis=OP,pelaku_id=user.id,kunci_kiriman=key,muatan=dict(selection=sel,request=body,result=result)))
         await db.flush()

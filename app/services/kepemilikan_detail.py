@@ -186,10 +186,9 @@ async def pelanggan_sumber(db,*,src,q='',page=1):
     query=select(Pelanggan.id,Pelanggan.nama_pelanggan).where(Pelanggan.status=='aktif',Pelanggan.deleted_at.is_(None))
     if source_customer:query=query.where(Pelanggan.id!=source_customer)
     if q.strip():query=query.where(Pelanggan.nama_pelanggan.ilike('%'+q.strip()+'%'))
-    if kind!='karung':query=query.add_columns(Jasa.id.label('jasa_id'),Jasa.kode).join(Jasa,Jasa.pelanggan_id==Pelanggan.id).where(Jasa.status=='berjalan')
     total=await db.scalar(select(func.count()).select_from(query.subquery()))
-    rows=(await db.execute(query.order_by(Pelanggan.nama_pelanggan,Pelanggan.id,*([Jasa.id] if kind!='karung' else [])).offset((page-1)*20).limit(20))).all()
-    return dict(items=[dict(value=('pelanggan:'+str(r.id)) if kind=='karung' else 'jasa:'+str(r.jasa_id),label=r.nama_pelanggan+(' · '+r.kode if kind!='karung' else '')) for r in rows],total=total,page=page,pages=math.ceil(total/20),factory=src['owner'] is not None)
+    rows=(await db.execute(query.order_by(Pelanggan.nama_pelanggan,Pelanggan.id).offset((page-1)*20).limit(20))).all()
+    return dict(items=[dict(value='pelanggan:'+str(r.id),label=r.nama_pelanggan) for r in rows],total=total,page=page,pages=math.ceil(total/20),factory=src['owner'] is not None)
 
 def normalized(req):return dict(destination=req['destination'],quantity=str(D(req['quantity'])),bulk=str(D(req.get('bulk',0))),bulk_key=req.get('bulk_key') or '',note=(req.get('note') or '').strip())
 
@@ -227,7 +226,9 @@ async def periksa(db,*,user,kind,id,req):
     if not src['can_transfer']:raise PermissionError('Sumber tidak mengizinkan perpindahan.')
     ctx=await konteks(db,user=user,kind=kind,id=id,bulk_key=req.get('bulk_key',''))
     if req['baseline']!=ctx['baseline']:raise s.InventoryError('Saldo atau identitas sumber berubah. Isian dipertahankan; periksa ulang data terbaru.')
-    body=normalized(req);dest,label=await tujuan(db,user,src,body['destination'])
+    from app.services import kepemilikan_tujuan as tujuan_baca
+    body=normalized(req);target_plan=await tujuan_baca.rencana(db,user,src,body['destination'])
+    dest,label=target_plan['owner'],target_plan['label']
     sources=[src]+([await cocok_bulk(db,user,src,body['bulk_key'])] if body['bulk_key'] else [])
     quantities=[D(body['quantity'])]+([D(body['bulk'])] if len(sources)==2 else [])
     if len(sources)==1 and D(body['bulk'])!=0:raise s.InventoryError('Curah hanya dapat diisi jika baris sumbernya dipilih dari detail.')
@@ -242,9 +243,9 @@ async def periksa(db,*,user,kind,id,req):
             from app.penggilingan.gudang2.rencana_beras import berat_karung_nyata
             weight=berat_karung_nyata(x['row'],int(n))
         else:weight=None if x['kind']=='karung' else n
-        target=await saldo_tujuan(db,x,dest)
+        target=({'karung':D(0),'kg':D(0)} if x['kind']=='barang' else {'kg':D(0)}) if target_plan['new_order'] else await saldo_tujuan(db,x,dest)
         parts.append(dict(**visible(x),quantity=str(n),kg=None if weight is None else str(weight),after=str(x['total']-n),available_after=str(x['available']-n),destination_before=bersih(target)))
-    plan=dict(parts=parts,from_label=src['pemilik'],to_label=label,to_owner=dest,note=body['note'],baseline=ctx['baseline'],request=body,physical_unchanged=True)
+    plan=dict(parts=parts,from_label=src['pemilik'],to_label=label,to_owner=dest,target=target_plan,note=body['note'],baseline=ctx['baseline'],request=body,physical_unchanged=True)
     return dict(plan=plan,review=s.sign(dict(actor=user.id,key=req['key'],plan=plan)))
 
 async def simpan(db,*,user,kind,id,req):
@@ -260,12 +261,15 @@ async def simpan(db,*,user,kind,id,req):
         k,i=body['bulk_key'].split(':');await sumber(db,user,k,int(i),locked=True)
     checked=await periksa(db,user=user,kind=kind,id=id,req=req)
     if not req.get('confirm') or not hmac.compare_digest(req.get('review',''),checked['review']):raise s.InventoryError('Periksa ulang dampak terbaru dan konfirmasikan sebelum menyimpan.')
+    from app.services import kepemilikan_tujuan as tujuan_baca
+    dest=await tujuan_baca.simpan(db,user,checked['plan']['target'])
     events=[]
     for part in checked['plan']['parts']:
         if D(part['quantity'])==0:continue
         src=await sumber(db,user,part['kind'],part['id'],locked=True)
-        event=await s.initial(db,user=user,kind=part['kind'],identity=src['identity'],owners=[src['owner']],amount=D(part['quantity']),customer=checked['plan']['to_owner'],commit=False,key=key+':'+str(len(events)),source_ids=[src['id']],from_detail=True,note=body['note'],return_event=True)
+        event=await s.initial(db,user=user,kind=part['kind'],identity=src['identity'],owners=[src['owner']],amount=D(part['quantity']),customer=dest,commit=False,key=key+':'+str(len(events)),source_ids=[src['id']],from_detail=True,note=body['note'],return_event=True)
         events.append(event.id)
+    await tujuan_baca.tautkan_peristiwa(db,checked['plan']['target'],dest,events)
     result=dict(events=events,back=f'/stok/sumber/{kind}/{id}',message='Kepemilikan dipindahkan; stok fisik dan lokasi tetap.')
     db.add(Peristiwa(jenis=OP,pelaku_id=user.id,kunci_kiriman=key,muatan=dict(source=f'{kind}:{id}',request=body,result=result)));await db.flush()
     return dict(recorded=True,retry=False,**result)

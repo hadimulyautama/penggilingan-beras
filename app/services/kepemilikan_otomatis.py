@@ -197,11 +197,13 @@ async def periksa(db, *, user, kind, id, req):
         raise s.InventoryError('Jumlah kg harus positif, paling banyak dua desimal, dan tidak melebihi hasil bebas.')
     if D(body['bulk']) != 0 or body['bulk_key']:
         raise s.InventoryError('Hasil otomatis tidak digabung dengan sumber lain.')
-    dest, label = await detail.tujuan(db, user, dict(kind='curah', owner=src['owner']), body['destination'])
-    destination = await saldo(db, dest, src['warehouse_id'])
+    from app.services import kepemilikan_tujuan as tujuan_baca
+    target_plan = await tujuan_baca.rencana(db, user, dict(kind='curah', owner=src['owner']), body['destination'])
+    dest, label = target_plan['owner'], target_plan['label']
+    destination = D(0) if target_plan['new_order'] else await saldo(db, dest, src['warehouse_id'])
     part = dict(context['parts'][0], quantity=str(amount), kg=str(amount),
                 after=str(src['total']-amount-sum((D(x['kg']) for x in src['coverage'] if x['process_id']==id),D(0))), available_after=str(src['available']-amount), destination_before=dict(kg=str(destination)))
-    plan = dict(parts=[part], from_label=src['pemilik'], to_label=label, to_owner=dest, note=body['note'],
+    plan = dict(parts=[part], from_label=src['pemilik'], to_label=label, to_owner=dest, target=target_plan, note=body['note'],
                 baseline=context['baseline'], request=body, physical_unchanged=True,preparation=src['coverage'])
     return dict(plan=plan, review=s.sign(dict(actor=user.id, key=req['key'], plan=plan)))
 
@@ -233,7 +235,8 @@ async def _simpan(db, *, user, kind, id, req):
     if not req.get('confirm') or not hmac.compare_digest(req.get('review', ''), checked['review']):
         raise s.InventoryError('Periksa ulang dampak terbaru dan konfirmasikan sebelum menyimpan.')
     amount = D(body['quantity'])
-    owner, dest = src['owner'], checked['plan']['to_owner']
+    from app.services import kepemilikan_tujuan as tujuan_baca
+    owner, dest = src['owner'], await tujuan_baca.simpan(db, user, checked['plan']['target'])
     before = [await saldo(db, owner, src['warehouse_id']), await saldo(db, dest, src['warehouse_id'])]
     now = now_local()
     prepared=[]
@@ -267,6 +270,7 @@ async def _simpan(db, *, user, kind, id, req):
     proof = await detail.periksa(db, user=user, kind='curah', id=row.id, req=native)
     native.update(review=proof['review'], confirm=True)
     result = await detail.simpan(db, user=user, kind='curah', id=row.id, req=native)
+    await tujuan_baca.tautkan_peristiwa(db, checked['plan']['target'], dest, result['events'])
     if [await saldo(db, owner, src['warehouse_id']), await saldo(db, dest, src['warehouse_id'])] != [before[0]-amount, before[1]+amount]:
         raise s.InventoryError('Konservasi saldo gagal; seluruh perpindahan dibatalkan.')
     if prepared:

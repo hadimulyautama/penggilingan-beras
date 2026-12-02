@@ -34,9 +34,8 @@ async def test_aksi_stok_jumlah_karung_dan_peran_existing(pg,sosoh,kind,role,wid
                 assert await page.locator('button',has_text='Konfirmasi pindah').count()==0
             else:
                 await expect(page.locator('input[name=quantity]')).to_have_attribute('step','1')
-                await page.get_by_label('Cari pelanggan tujuan').fill('FIFO sintetis')
-                await page.get_by_role('button',name='Cari pelanggan',exact=True).click()
-                await page.locator('select[name=destination]').select_option('jasa:'+str(dest))
+                await page.get_by_role('combobox',name='Pemilik tujuan').fill('FIFO sintetis')
+                await page.get_by_role('option',name='Pelanggan FIFO sintetis',exact=True).click()
                 await page.locator('input[name=quantity]').fill('10')
                 await page.locator('textarea').fill('Kesepakatan uji privat')
                 await page.get_by_role('button',name='Periksa perpindahan',exact=True).focus();await page.keyboard.press('Enter')
@@ -62,8 +61,8 @@ async def test_alokasi_otomatis_dan_sisa_curah_satuan_terpisah(pg,sosoh,form,sha
             row=page.locator('tr[data-bentuk-stok="'+shape+'"]');await row.locator('details>summary').click()
             await row.locator('[data-pindah-kepemilikan]').click()
             await expect(page.locator('input[name=quantity]')).to_have_attribute('step',step)
-            await page.get_by_label('Cari pelanggan tujuan').fill('FIFO sintetis');await page.get_by_role('button',name='Cari pelanggan',exact=True).click()
-            await page.locator('select[name=destination]').select_option('jasa:'+str(dest))
+            await page.get_by_role('combobox',name='Pemilik tujuan').fill('FIFO sintetis')
+            await page.get_by_role('option',name='Pelanggan FIFO sintetis',exact=True).click()
             await page.locator('input[name=quantity]').fill(n)
             await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
             await page.get_by_role('checkbox').check();await page.get_by_role('button',name='Konfirmasi pindah kepemilikan',exact=True).click()

@@ -1,0 +1,95 @@
+"""Pelanggan tujuan tidak bergantung pada pesanan yang sedang berjalan."""
+from decimal import Decimal as D
+import pytest
+from sqlalchemy import select,func
+from app.models import User,Pelanggan,Jasa,Peristiwa,FinishedGoodsStock
+from app.services import kepemilikan_detail as s,kepemilikan as native,stok_pindah_fifo as fifo,kepemilikan_otomatis as auto
+from tests.pg.test_kepemilikan_koreksi import world
+from tests.pg.test_kepemilikan_detail import req
+from tests.pg.test_stok_pindah_fifo import request as fifo_request
+from tests.pg.test_kepemilikan_broken_otomatis import seed as auto_seed,body as auto_body
+pytestmark=pytest.mark.asyncio
+
+async def customer(db,name='Pelanggan tanpa pesanan'):
+    p=Pelanggan(nama_pelanggan=name);db.add(p);await db.flush();return p
+
+async def test_daftar_semua_pelanggan_tanpa_duplikasi_pesanan(pg,world):
+    async with pg() as db:
+        made=[await customer(db,f'Pilihan lengkap {i:02}') for i in range(45)]
+        db.add_all([Jasa(kode='JAS-PILIHAN-1',pelanggan_id=made[0].id),Jasa(kode='JAS-PILIHAN-2',pelanggan_id=made[0].id),Jasa(kode='JAS-SELESAI',pelanggan_id=made[1].id,status='selesai')])
+        inactive=await customer(db,'Pilihan lengkap nonaktif');inactive.status='nonaktif';await db.commit()
+        u=await db.get(User,world['user']);pages=[await s.pelanggan(db,user=u,kind='barang',id=world['source'],q='Pilihan lengkap',page=n) for n in [1,2,3]]
+        assert all(x['total']==45 for x in pages)
+        values=[r['value'] for p in pages for r in p['items']]
+        assert len(values)==len(set(values))==45
+        assert set(values)=={'pelanggan:'+str(p.id) for p in made}
+        assert not await db.scalar(select(Peristiwa.id))
+
+@pytest.mark.parametrize('kind',['barang','curah','curah_barang'])
+async def test_pratinjau_murni_dan_simpan_pelanggan_baru_atomik_idempoten(pg,world,kind):
+    async with pg() as db:
+        p=await customer(db);await db.commit();pid=p.id
+        rid=world['source'] if kind=='barang' else world['broken']
+        if kind=='curah_barang':
+            base=await db.get(FinishedGoodsStock,world['source'])
+            base.curah_kemas_ulang=True;base.jumlah_karung=0;await db.commit();rid=base.id
+        identity=s.identity(await db.get(native.MODELS[kind],rid),kind)
+        physical=await native.physical(db,kind,identity)
+        body=await req(db,world,kind,rid,'pelanggan:'+str(pid),10)
+        before=await db.scalar(select(func.count()).select_from(Jasa))
+        checked=await s.periksa(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body)
+        assert checked['plan']['target']['new_order'] and checked['plan']['target']['customer']==pid
+        assert all(D(v)==0 for v in checked['plan']['parts'][0]['destination_before'].values())
+        await db.commit()
+        assert await db.scalar(select(func.count()).select_from(Jasa))==before
+        assert not await db.scalar(select(Peristiwa.id))
+    body.update(review=checked['review'],confirm=True)
+    async with pg() as db:
+        result=await s.simpan(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body);await db.commit()
+        order=await db.scalar(select(Jasa).where(Jasa.pelanggan_id==pid))
+        assert order and order.peristiwa_id==result['events'][0]
+        event=await db.get(Peristiwa,result['events'][0]);assert event.muatan['customer']==order.id
+        assert await native.physical(db,kind,identity)==physical
+        again=await s.simpan(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body);await db.commit()
+        assert again['retry'] and again['events']==result['events']
+        assert await db.scalar(select(func.count()).select_from(Jasa).where(Jasa.pelanggan_id==pid))==1
+
+async def test_pesanan_selesai_tidak_dibuka_kembali(pg,world):
+    async with pg() as db:
+        p=await customer(db);old=Jasa(kode='JAS-LAMA-TUTUP',pelanggan_id=p.id,status='selesai');db.add(old);await db.commit();pid=p.id;oldid=old.id
+        body=await req(db,world,'barang',world['source'],'pelanggan:'+str(pid),1)
+        checked=await s.periksa(db,user=await db.get(User,world['user']),kind='barang',id=world['source'],req=body);await db.rollback()
+        body.update(review=checked['review'],confirm=True)
+        await s.simpan(db,user=await db.get(User,world['user']),kind='barang',id=world['source'],req=body);await db.commit()
+        assert (await db.get(Jasa,oldid)).status=='selesai'
+        assert await db.scalar(select(func.count()).select_from(Jasa).where(Jasa.pelanggan_id==pid,Jasa.status=='berjalan'))==1
+
+async def test_gagal_simpan_membatalkan_pesanan_baru_dan_stok(pg,world,monkeypatch):
+    async with pg() as db:
+        p=await customer(db);await db.commit();pid=p.id
+        body=await req(db,world,'barang',world['source'],'pelanggan:'+str(pid),10)
+        checked=await s.periksa(db,user=await db.get(User,world['user']),kind='barang',id=world['source'],req=body);await db.rollback()
+        body.update(review=checked['review'],confirm=True)
+        async def fail(*a,**k):raise native.InventoryError('Gagal fixture sesudah persiapan tujuan')
+        monkeypatch.setattr(native,'initial',fail)
+        with pytest.raises(native.InventoryError,match='fixture'):
+            async with db.begin_nested():await s.simpan(db,user=await db.get(User,world['user']),kind='barang',id=world['source'],req=body)
+        assert not await db.scalar(select(Jasa.id).where(Jasa.pelanggan_id==pid))
+        assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==100
+        assert not await db.scalar(select(Peristiwa.id))
+
+@pytest.mark.parametrize('route',['fifo','otomatis'])
+async def test_pelanggan_tanpa_pesanan_di_kedua_jalur_stok(pg,world,route):
+    async with pg() as db:
+        p=await customer(db);await db.commit();pid=p.id;u=await db.get(User,world['user'])
+        if route=='fifo':
+            selection=fifo.token(u,'beras_putih',world['owners'][0],sku=world['sku'],form='kemasan',wid=world['wh'])
+            body=await fifo_request(db,u,selection,'pelanggan:'+str(pid),10)
+        else:
+            source=await auto_seed(pg,world)
+            body=await auto_body(db,world,source,None,n='10.00');body['destination']='pelanggan:'+str(pid)
+        checked=await (fifo.periksa(db,user=u,selection=selection,req=body) if route=='fifo' else auto.periksa(db,user=u,kind=auto.KIND,id=source,req=body));await db.rollback()
+        body.update(review=checked['review'],confirm=True)
+        result=await (fifo.simpan(db,user=await db.get(User,world['user']),selection=selection,req=body) if route=='fifo' else auto.simpan(db,user=await db.get(User,world['user']),kind=auto.KIND,id=source,req=body));await db.commit()
+        order=await db.scalar(select(Jasa).where(Jasa.pelanggan_id==pid));assert order.peristiwa_id==result['events'][0]
+        assert (await db.get(Peristiwa,result['events'][0])).muatan['customer']==order.id
