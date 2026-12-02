@@ -416,15 +416,20 @@ async def test_halaman_jasa_menampilkan_tombol_curah_di_kartu_broken(
             teks, aksi = _isi_html(detail.text)
             assert "Bu Sri" in teks
             assert jenis in expected_bj
-            # Alur baru memulai dari baris sumber, bukan gabungan pesanan.
-            assert any(h.startswith('/stok/sumber/barang/') for h in aksi), (
-                f'detail sumber karung {jenis} tidak tersedia')
-            if jenis == 'broken':
-                curah=[h for h in aksi if h.startswith('/stok/sumber/curah/')]
-                assert curah
-                for href_sumber in curah:
-                    sumber=await c.get(href_sumber)
-                    assert sumber.status_code==200 and 'Bu Sri' in sumber.text
+            # Ownership now starts on the stock row, with automatic FIFO;
+            # source records are disclosure, not a mandatory picker.
+            ownership=[h for h in aksi if h.startswith('/stok/pindah/')]
+            assert ownership, f'aksi kepemilikan {jenis} tidak tersedia'
+            for href_sumber in ownership:
+                sumber=await c.get(href_sumber)
+                assert sumber.status_code==200 and 'Bu Sri' in sumber.text
+            import re
+            lazy=re.search(r'data-stok-sumber-ringkas="([^"]+)"',detail.text)
+            assert lazy
+            data=await c.get(lazy.group(1))
+            assert data.status_code==200 and len(data.json()['items'])<=25
+            assert all(float(x['quantity'])>0 for x in data.json()['items'])
+            if jenis=='broken':assert any(x['unit']=='kg' for x in data.json()['items'])
 
 
 
@@ -478,7 +483,7 @@ async def test_bekatul_dikarungi_dari_proses_jasa_tetap_tersebut(pg, titipan):
     # manual 20 karung tetap mempunyai aksi pindah dengan SKU/pemilik asli.
     assert "22 karung × 40 kg" in teks and "20 kg" in teks
     assert "20 karung" in teks
-    assert any(h.startswith('/stok/sumber/barang/') for h in tautan)
+    assert any(h.startswith('/stok/pindah/') for h in tautan)
 
 
 # ═══ Kartu Stok Produk — curah BENAR-BENAR berpindah, bukan cuma bergeser ═══

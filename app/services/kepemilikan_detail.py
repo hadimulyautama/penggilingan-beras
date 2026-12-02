@@ -87,31 +87,28 @@ async def sumber(db,user,kind,id,*,locked=False):
         reserved=total-free,weight=bag_weight,available_weight=free_weight,can_transfer=allowed)
 
 async def daftar_produk(db,*,user,jenis,owners,page=1):
-    """Daftar sumber sebelum formulir, tidak memilih FIFO secara terselubung."""
-    from app.services.cakupan_fasilitas import batas
-    from app.services.stok import jenis_produk
-    from app.services.jasa import nama_pemilik_banyak
-    sku_rows=(await db.execute(select(ProductSku.id,ProductSku.kategori))).all()
-    from app.models import RiceQualityStandard
-    standards={x.id:x.kode for x in (await db.scalars(select(RiceQualityStandard))).all()}
-    # Kategori standar mengikuti helper lama; hanya ID master kecil dibaca.
-    from sqlalchemy import literal,union_all
-    combinations=[and_(FinishedGoodsStock.product_sku_id==sku.id, FinishedGoodsStock.rice_quality_standard_id.is_(None) if std is None else FinishedGoodsStock.rice_quality_standard_id==std) for sku in sku_rows for std in [None,*standards] if jenis_produk(sku.kategori,standards.get(std))==jenis]
-    q1=select(literal('fg').label('kind'),FinishedGoodsStock.id.label('id'),FinishedGoodsStock.waktu.label('time')).where(
-        FinishedGoodsStock.jasa_id.in_(owners) if None not in owners else FinishedGoodsStock.jasa_id.is_(None),
-        FinishedGoodsStock.berat_total_kg>0,batas(user,FinishedGoodsStock),or_(*combinations) if combinations else False)
-    q2=select(literal('curah').label('kind'),ByproductStock.id.label('id'),ByproductStock.waktu.label('time')).where(ByproductStock.jenis_produk==jenis,ByproductStock.jasa_id.in_(owners) if None not in owners else ByproductStock.jasa_id.is_(None),ByproductStock.berat_kg>0,batas(user,ByproductStock))
-    union=union_all(q1,q2).subquery();total=await db.scalar(select(func.count()).select_from(union))
-    chosen=(await db.execute(select(union).order_by(union.c.time.desc(),union.c.kind,union.c.id.desc()).offset((page-1)*25).limit(25))).all()
-    fgs={r.id:r for r in (await db.scalars(select(FinishedGoodsStock).where(FinishedGoodsStock.id.in_([x.id for x in chosen if x.kind=='fg'])))).all()}
-    bps={r.id:r for r in (await db.scalars(select(ByproductStock).where(ByproductStock.id.in_([x.id for x in chosen if x.kind=='curah'])))).all()}
-    names=await nama_pemilik_banyak(db,{r.jasa_id for r in [*fgs.values(),*bps.values()] if r.jasa_id})
-    locations={**{('fg',k):v for k,v in (await lokasi_banyak(db,FinishedGoodsStock,list(fgs))).items()},**{('curah',k):v for k,v in (await lokasi_banyak(db,ByproductStock,list(bps))).items()}}
-    items=[]
+    """Only positive remaining sources; history stays in the ledger."""
+    from sqlalchemy import union_all
+    from app.services import stok_fifo_baca as read
+    q=select(union_all(read.packed(db,user,jenis,owners),read.bulk(db,user,jenis,owners)).subquery())
+    total=await read.summary(db,q)
+    chosen=await read.rows(db,q,page=page,limit=25)
+    names={};warehouses={};items=[]
     for item in chosen:
-        r=(fgs if item.kind=='fg' else bps)[item.id];kind='curah' if item.kind=='curah' else 'curah_barang' if r.curah_kemas_ulang else 'barang'
-        items.append(dict(url=f'/stok/sumber/{kind}/{r.id}',code=(f'{r.source_type} #{r.source_id} · ' if r.source_id else '')+f'baris #{r.id}',owner=names.get(r.jasa_id,'Pabrik'),gudang=locations[(item.kind,item.id)]['gudang_nama'],unit='karung' if kind=='barang' else 'kg',quantity=str(s.qty(r,kind)),weight=str(s.kg(r,kind))))
-    return dict(items=items,total=total,page=page,pages=math.ceil(total/25))
+        who=item['owner'];wid=item['warehouse'];kind=item['type']
+        if who not in names:names[who]=await s.pihak(db,who,'curah')
+        if wid not in warehouses:
+            wh=await db.get(Warehouse,wid);warehouses[wid]=wh.nama_gudang if wh else 'Lokasi belum tercatat'
+        if kind=='proses':
+            proc=await db.get(PolishingProcess,item['id'])
+            code=(proc.kode_proses if proc else f"Proses #{item['id']}")+' · hasil belum dikemas';url=''
+        else:
+            row=await db.get(s.MODELS[kind],item['id'])
+            code=(f'{row.source_type} #{row.source_id} · ' if row.source_id else '')+f'baris #{row.id}'
+            url=f'/stok/sumber/{kind}/{row.id}'
+        items.append(dict(url=url,code=code,owner=names[who],gudang=warehouses[wid],
+            unit='karung' if kind=='barang' else 'kg',quantity=str(item['available']),weight=str(item['kg'])))
+    return dict(items=items,total=total['count'],page=page,pages=math.ceil(total['count']/25),effective=True)
 
 async def daftar_karung(db,*,user,material,size,brand='',owner=None,page=1):
     from app.penggilingan.inventory.packaging import get_material,get_size,get_brand

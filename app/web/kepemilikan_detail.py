@@ -25,7 +25,7 @@ def kembali_detail(value):
     parsed=urlsplit(value or '')
     if parsed.scheme or parsed.netloc or parsed.fragment or any(c in (value or '') for c in ('\\','\r','\n')):return '/stok'
     if parsed.path not in ('/stok/karung/detail','/stok-produk/detail','/stok-produk-jasa/detail'):return '/stok'
-    allowed={'material','ukuran','merk','pemilik','sumber_page','jenis','pelanggan_id','kembali_stok','otomatis_page'}
+    allowed={'material','ukuran','merk','pemilik','sumber_page','jenis','pelanggan_id','kembali_stok','otomatis_page','gudang'}
     args=[(k,v[:500]) for k,v in parse_qsl(parsed.query) if k in allowed]
     return parsed.path+('?' + urlencode(args) if args else '')
 

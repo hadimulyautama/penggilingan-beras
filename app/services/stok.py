@@ -1633,15 +1633,8 @@ async def stok_produk(db: AsyncSession, *,
                 berjalan["bekatul"] = berjalan.get("bekatul", 0.0) + float(kg)
             proc_ids_bekatul_extra.add(proc.id)
 
-    # Jenis baru dari penerimaan langsung mengikuti pool yang sama, dengan
-    # asal tetap tersimpan. Hasil polishing tidak dihitung dua kali.
-    for row in (await db.scalars(select(ByproductStock).where(milik_proc(ByproductStock)))).all():
-        if row.jenis_produk in {'broken','bekatul'} or not adalah_samping(row.jenis_produk):
-            continue
-        if row.source_type=='polishing' and catatan.get(row.source_id,{}).get(row.jenis_produk,0)>0:
-            continue
-        hasil.setdefault(row.jenis_produk,[]).append(RincianProduk(
-            kode=f'Stok #{row.id}',kg=float(row.berat_kg),waktu=row.waktu,ket='Penerimaan hasil samping'))
+    # Loose receipts and ownership splits are counted below by their current
+    # owner. Their original process output is counted once, under its origin.
 
     # ── Yang sudah dikemas (seluruh riwayat, bukan sisanya) ──
     dikemas: dict[str, float] = {}
@@ -1674,7 +1667,7 @@ async def stok_produk(db: AsyncSession, *,
     for jp, kg in (await db.execute(
         select(ByproductStock.jenis_produk,
                func.coalesce(func.sum(ByproductStock.berat_kg), 0))
-        .where(ByproductStock.jenis_produk.in_(("bekatul", "broken")),
+        .where(ByproductStock.jenis_produk.is_not(None),
                milik_proc(ByproductStock))
         .group_by(ByproductStock.jenis_produk)
     )).all():
@@ -1813,7 +1806,7 @@ async def stok_produk(db: AsyncSession, *,
         for jp, kg in (await db.execute(
             select(ByproductStock.jenis_produk,
                    func.coalesce(func.sum(ByproductStock.berat_kg), 0))
-            .where(ByproductStock.jenis_produk.in_(("bekatul", "broken")),
+            .where(ByproductStock.jenis_produk.is_not(None),
                    ByproductStock.source_type == "polishing",
                    ByproductStock.source_id.in_(proc_ids))
             .group_by(ByproductStock.jenis_produk)
@@ -1917,7 +1910,12 @@ async def stok_produk(db: AsyncSession, *,
             # kepemilikan_barang_jadi`, berlaku untuk SKU apa pun, termasuk
             # beras/menir/reject) tak boleh membuatnya seolah belum pernah
             # dikemas sama sekali. Lihat catatan panjang di dekat deklarasinya.
+            # Output keeps its original owner; recorded loose stock follows
+            # its present owner. This also covers menir/reject receipts and
+            # FIFO ownership splits without manufacturing another output.
             curah = (h - dikemas_proc.get(jenis, 0.0)
+                     - masuk_curah_proc.get(jenis, 0.0)
+                     + masuk_curah_now.get(jenis, 0.0)
                      - beras_dipindah_proc.get(jenis, 0.0)
                      - keluar_curah.get(jenis, 0.0))
         sisa = punya_rumah + curah - pindah_silo.get(jenis, 0.0)

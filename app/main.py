@@ -697,6 +697,8 @@ from app.web.kepemilikan import router as kepemilikan_router
 app.include_router(kepemilikan_router)
 from app.web.kepemilikan_detail import router as kepemilikan_detail_router
 app.include_router(kepemilikan_detail_router)
+from app.web.kepemilikan_fifo import router as kepemilikan_fifo_router
+app.include_router(kepemilikan_fifo_router)
 
 from app.web.pengemasan_otomatis import router as pengemasan_otomatis_router
 app.include_router(pengemasan_otomatis_router)

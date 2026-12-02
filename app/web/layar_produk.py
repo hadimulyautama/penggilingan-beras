@@ -402,6 +402,9 @@ async def _detail_produk(request, kartu, jenis, kemasan, *, pemilik=None,
     from app.peran import can_see_financials
     from app.web.api import _is_g2_operator
     user = request.state.akun.user
+    from app.services.cakupan_fasilitas import konteks_baca_gudang
+    async with SessionLocal() as db:
+        user=await konteks_baca_gudang(db,user,request.query_params.get('gudang'))
     boleh_silo = ((await _is_g2_operator(user) and not can_see_financials(user))
                   or P.super_saja(user.role))
     boleh_kemas = await _is_g2_operator(user) or can_see_financials(user)
@@ -447,7 +450,15 @@ async def _detail_produk(request, kartu, jenis, kemasan, *, pemilik=None,
         href = detail_href + "&" + urlencode(params) if aksi and berat > 0.5 and boleh_silo else None
         pindah = (f"bj:{p['sku_id']}|{p['std_id'] or ''}|{owner}"
                   if p and owner is not None and jumlah and boleh_pindah else None)
-        rows.append(dict(bentuk=bentuk,kg=berat,karung=jumlah,ukuran=ukuran,merk=merk,
+        from app.services.stok_pindah_fifo import token as fifo_token
+        ownership_url=None
+        if not is_customer_read(request) and berat>0 and (not p or p.get('sku_id')):
+            mode='kemasan' if p and ukuran and jumlah else 'otomatis' if ukuran and jumlah else 'curah'
+            chosen=fifo_token(user,jenis,owner,sku=p['sku_id'] if p else None,
+                std=p.get('std_id') if p else None,form=mode,
+                size=int(ukuran) if mode=='otomatis' else svc._packing_otomatis(jenis,0)[0] if otomatis and not p else None,wid=getattr(user,'stock_warehouse_filter',None))
+            ownership_url='/stok/pindah/'+chosen+'?'+urlencode({'kembali_stok':str(request.url.path)+'?'+str(request.url.query)})
+        rows.append(dict(ownership_url=ownership_url,ownership_write=can_see_financials(user),bentuk=bentuk,kg=berat,karung=jumlah,ukuran=ukuran,merk=merk,
                          bahan=bahan,href=href,pindah=pindah,
                          kemas_baru=(detail_href+"&"+urlencode({"buka":"catat_packing","nilai":f"curah@{jenis}@{token}"})) if svc.adalah_grade_beras(jenis) and not p and not jumlah and berat>0.5 and boleh_kemas else None,
                          kemas=kemas_href(p["sku_id"],p["std_id"],owner) if p and (jumlah or curah_id) and boleh_kemas else None,
@@ -484,8 +495,9 @@ async def _detail_produk(request, kartu, jenis, kemasan, *, pemilik=None,
             baris(owner=fg.jasa_id, bentuk="Curah tercatat", berat=float(fg.berat_total_kg),
                   curah_id=fg.id, p={"sku_id":fg.product_sku_id,"std_id":fg.rice_quality_standard_id})
             continue
-        rows.append(dict(bentuk='Curah tercatat',kg=float(fg.berat_total_kg),karung=0,ukuran=0,merk='',bahan='',href=None,pindah=None,sumber=None,
-            kemas=kemas_href(fg.product_sku_id,fg.rice_quality_standard_id,fg.jasa_id) if boleh_kemas else None))
+        baris(owner=fg.jasa_id,bentuk='Curah tercatat',berat=float(fg.berat_total_kg),curah_id=fg.id,
+              p={'sku_id':fg.product_sku_id,'std_id':fg.rice_quality_standard_id})
+        rows[-1]['href']=None  # Keep the existing silo boundary for recorded loose FG.
     asal_pengemasan=[]
     if otomatis and boleh_kemas and not getattr(request.state,'portal_scope',None):
         # Kode asal yang memang sudah dibaca kartu; tidak menggunakan bobot
@@ -499,16 +511,10 @@ async def _detail_produk(request, kartu, jenis, kemasan, *, pemilik=None,
     sumber_kepemilikan=None
     sumber_otomatis=None
     if not is_customer_read(request):
-        from app.services.kepemilikan_detail import daftar_produk
-        try:sumber_page=max(1,int(request.query_params.get('sumber_page','1')))
-        except ValueError:sumber_page=1
-        async with SessionLocal() as db:
-            sumber_kepemilikan=await daftar_produk(db,user=user,jenis=jenis,owners=owners,page=sumber_page)
-            if jenis=='broken':
-                from app.services.kepemilikan_otomatis import daftar as daftar_otomatis
-                try:otomatis_page=max(1,int(request.query_params.get('otomatis_page','1')))
-                except ValueError:otomatis_page=1
-                sumber_otomatis=await daftar_otomatis(db,user=user,owners=owners,page=otomatis_page)
+        from app.services.stok_pindah_fifo import token as fifo_token
+        chosen=fifo_token(user,jenis,owners,wid=getattr(user,'stock_warehouse_filter',None),purpose='sources')
+        sumber_kepemilikan=dict(items=[],total=0,page=1,pages=0,effective=True,
+                               lazy_url='/api/stok-sumber-ringkas/'+chosen)
     if sumber_kepemilikan is not None:
         boleh_pindah=False
         for row in rows:row['pindah']=None

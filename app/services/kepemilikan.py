@@ -174,9 +174,13 @@ async def free_rows(db,kind,identity,ident,*,allocating=False):
         outgoing=D(await db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==identity['jenis'],OutgoingItem.jasa_id==ident)))
         from app.services.retur_supplier_stok import keluar_banyak
         returns=await keluar_banyak(db,[f"{identity['jenis']}:{r.id}" for r in rows]) if ident is None else {}
+        from app.models import HasilSampingKeSilo
+        silo=dict((await db.execute(select(HasilSampingKeSilo.byproduct_stock_id,
+            func.sum(HasilSampingKeSilo.berat_kg)).where(HasilSampingKeSilo.byproduct_stock_id.in_([r.id for r in rows]),
+            HasilSampingKeSilo.dibatalkan_pada.is_(None)).group_by(HasilSampingKeSilo.byproduct_stock_id))).all()) if rows else {}
         result=[]
         for r in rows:
-            n=max(D(0),qty(r,kind)-returns.get(f"{identity['jenis']}:{r.id}",(D(0),0))[0]);used=min(n,outgoing);outgoing-=used
+            n=max(D(0),qty(r,kind)-D(silo.get(r.id,0))-returns.get(f"{identity['jenis']}:{r.id}",(D(0),0))[0]);used=min(n,outgoing);outgoing-=used
             result.append((r,max(D(0),n-used-await terikat(db,sumber=f"{identity['jenis']}:{r.id}"))))
         return result
     # Karung kosong has no persisted purchase -> packing allocation. Once
@@ -217,16 +221,33 @@ async def free_guard(db,kind,identity,ident,*,detail=False,allocating=False):
         return await bagian_bebas(db,kind,identity,ident)
     return await free_rows(db,kind,identity,ident,allocating=allocating)
 
-async def allocate(db,kind,identity,owners,amount,dest,user,*,source_ids=None,detail=False):
+async def allocate(db,kind,identity,owners,amount,dest,user,*,source_ids=None,detail=False,fifo_candidates=None):
     """One FIFO stock writer shared by initial transfer and later adjustment."""
     from app.penggilingan.gudang2.rencana_beras import berat_karung_nyata
-    candidates=[]
-    for ident in owners:candidates.extend(await free_guard(db,kind,identity,ident,allocating=True,detail=detail))
-    ids=sorted({r.id for r,_ in candidates})
-    if ids:await db.scalars(select(MODELS[kind]).where(MODELS[kind].id.in_(ids)).order_by(MODELS[kind].id).with_for_update().execution_options(populate_existing=True))
-    candidates=[]
-    for ident in owners:candidates.extend(await free_guard(db,kind,identity,ident,allocating=True,detail=detail))
-    candidates.sort(key=lambda x:(x[0].tanggal,x[0].waktu,x[0].id) if kind=='karung' else (x[0].waktu,x[0].id))
+    if fifo_candidates is None:
+        candidates=[]
+        for ident in owners:candidates.extend(await free_guard(db,kind,identity,ident,allocating=True,detail=detail))
+        ids=sorted({r.id for r,_ in candidates})
+        if ids:await db.scalars(select(MODELS[kind]).where(MODELS[kind].id.in_(ids)).order_by(MODELS[kind].id).with_for_update().execution_options(populate_existing=True))
+        candidates=[]
+        for ident in owners:candidates.extend(await free_guard(db,kind,identity,ident,allocating=True,detail=detail))
+        candidates.sort(key=lambda x:(x[0].tanggal,x[0].waktu,x[0].id) if kind=='karung' else (x[0].waktu,x[0].id))
+    else:
+        # Only the server's confirmed, balance-locked stock FIFO reader uses
+        # this bounded input; the public API never accepts candidate IDs.
+        if not detail or kind=='karung' or not source_ids:
+            raise InventoryError('Rencana FIFO tidak sesuai konteks stok.')
+        M=MODELS[kind]
+        found={r.id:r for r in (await db.scalars(select(M).where(*conditions(kind,identity),M.id.in_(source_ids))
+            .order_by(M.id).with_for_update().execution_options(populate_existing=True))).all()}
+        if set(found)!=set(source_ids):raise InventoryError('Sumber FIFO berubah; periksa ulang stok.')
+        candidates=[]
+        for id,n in fifo_candidates:
+            r=found.get(id)
+            if r is None or owner(r,kind) not in owners or D(n)<=0 or D(n)>qty(r,kind):
+                raise InventoryError('Saldo atau pemilik sumber FIFO berubah.')
+            candidates.append((r,D(n)))
+        await izin(db,user,await warehouse_ids(db,kind,identity,[r for r,n in candidates]))
     if source_ids is not None:candidates=[(r,n) for r,n in candidates if r.id in source_ids]
     if kind=='karung':
         from app.services.transfer_karung_lokasi import tersebar
@@ -267,7 +288,7 @@ async def audit(db,user,kind,root_id,before,after,reason,aksi):
     new_summary='Koreksi pemilik tercatat; rincian sumber tersimpan pada transaksi kepemilikan.' if changed_party else audit_summary(after)
     await log_activity(db,table_name='peristiwa',record_id=root_id,action='UPDATE' if before else 'INSERT',changed_by=user.id,field_name='kepemilikan',old_value=old_summary,new_value=new_summary,alasan=reason,aksi=aksi,gudang=after.get('warehouse_scope'),pelanggan_ids=ids)
 
-async def initial(db,*,user,kind,identity,owners,amount,customer=None,commit=True,key=None,source_ids=None,from_detail=False,note='',return_event=False):
+async def initial(db,*,user,kind,identity,owners,amount,customer=None,commit=True,key=None,source_ids=None,from_detail=False,note='',return_event=False,fifo_candidates=None):
     await lock(db);await db.flush()
     amount=D(amount)
     if not amount.is_finite() or amount<=0 or kind not in CURAH and amount!=amount.to_integral_value():raise InventoryError('Jumlah harus positif; karung dan lembar harus bilangan bulat.')
@@ -285,11 +306,15 @@ async def initial(db,*,user,kind,identity,owners,amount,customer=None,commit=Tru
             await pihak(db,oid,kind)
         if len(owners)>1 and len(await pelanggan_ids(db,kind,set(owners)))!=1:raise InventoryError('Pesanan sumber harus milik pelanggan yang sama.')
     # Same public balance validation as the old services.
-    balances=[await balance(db,kind,identity,o) for o in owners]
-    total=sum((D(b['lembar' if kind=='karung' else 'karung' if kind=='barang' else 'kg']) for b in balances),D(0))
+    if fifo_candidates is None:
+        balances=[await balance(db,kind,identity,o) for o in owners]
+        total=sum((D(b['lembar' if kind=='karung' else 'karung' if kind=='barang' else 'kg']) for b in balances),D(0))
+    else:
+        if not from_detail or not source_ids:raise InventoryError('Konteks rencana FIFO tidak sah.')
+        total=sum((D(n) for _,n in fifo_candidates),D(0))
     if amount>total:raise InventoryError(f'Sisa sumber tinggal {total} '+('lembar' if kind=='karung' else 'karung' if kind=='barang' else 'kg')+'.')
     original=await physical(db,kind,identity)
-    lines=await allocate(db,kind,identity,owners,amount,customer if (kind=='karung' or from_detail) else None,user,source_ids=source_ids,detail=from_detail)
+    lines=await allocate(db,kind,identity,owners,amount,customer if (kind=='karung' or from_detail) else None,user,source_ids=source_ids,detail=from_detail,fifo_candidates=fifo_candidates)
     rows=[await db.get(MODELS[kind],x['target_id']) for x in lines]
     warehouses=await warehouse_ids(db,kind,identity,rows)
     scopes={getattr(await db.get(Warehouse,w),'kode_fungsi',None) for w in warehouses};warehouse_scope=next(iter(scopes)) if len(scopes)==1 else None
