@@ -307,3 +307,23 @@ async def test_kemasan_milik_pelanggan_tidak_memakai_saldo_pabrik(pg,pemakai):
         row=await db.get(FG,k['id']);assert row.jasa_id==g['jasa_id'] and row.jumlah_karung==9
         assert await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,pelanggan_id=g['pelanggan_id'],warehouse_id=row.warehouse_id)==own_before-1
         assert await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,warehouse_id=row.warehouse_id)==factory_before
+
+@pytest.mark.parametrize('kg,bags,blocked',[(0,0,False),(25,0,True),(0,1,True),(-1,0,True)])
+async def test_pengiriman_batal_tetap_menjaga_actual_terpakai(pg,kasus,kg,bags,blocked):
+    from tests.pg.kontak import pelanggan_kledo
+    from app.services import barang_keluar as bk
+    from app.models import OutgoingItem
+    async with pg() as db:
+        row=await db.get(FG,kasus['id']);pel=pelanggan_kledo(nama_pelanggan='Uji batal actual');db.add(pel);await db.flush()
+        made=await bk.buat_perintah(db,user=await db.get(User,kasus['uid']),pelanggan_id=pel.id,
+            baris=[bk.BarisPerintah(tipe='finished_goods',sku_id=row.product_sku_id,std_id=row.rice_quality_standard_id,jumlah_karung=1)])
+        await bk.batalkan(db,user=await db.get(User,kasus['uid']),rec_id=made.rec.id,sebab='Batal pengajuan fixture')
+        # Historical anomaly variants: never treat cancelled status as proof
+        # of zero actual quantities. No production rows are changed.
+        item=await db.scalar(select(OutgoingItem).where(OutgoingItem.outgoing_record_id==made.rec.id))
+        item.berat_kg=kg;item.jumlah_karung=bags;await db.commit()
+    before=await _sidik(pg)
+    if blocked:
+        with pytest.raises(ValueError,match='pengiriman'):await plan(pg,kasus,'8')
+    else:await plan(pg,kasus,'8')
+    assert await _sidik(pg)==before

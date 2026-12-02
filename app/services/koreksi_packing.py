@@ -5,7 +5,7 @@ Tidak menebak identitas dari log lama. Caller memegang transaksi dan commit.
 import hmac
 import re
 from decimal import Decimal as D, InvalidOperation
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
 from app.models import (FinishedGoodsStock as FG, ProductSku, PackageSize,
     PolishingProcess, Peristiwa, ActivityLog, Jasa, KemasUlang, OutgoingItem,
     OutgoingRecord, BerasKeSilo, PermintaanTransferBarang)
@@ -66,7 +66,9 @@ async def penghalang(db, row, origin, last):
     if await db.scalar(select(OutgoingItem.id).join(OutgoingRecord).where(
         OutgoingItem.product_sku_id == row.product_sku_id,
         OutgoingItem.rice_quality_standard_id == row.rice_quality_standard_id,
-        OutgoingItem.jasa_id == row.jasa_id, OutgoingRecord.status != 'batal').limit(1)):
+        OutgoingItem.jasa_id == row.jasa_id, or_(OutgoingRecord.status != 'batal',
+            func.coalesce(OutgoingItem.berat_kg,0) != 0,
+            func.coalesce(OutgoingItem.jumlah_karung,0) != 0)).limit(1)):
         return 'Pool produk/pemilik mempunyai pengiriman atau pengambilan. Koreksi sumber ditahan.'
     same_source = select(FG.id).where(FG.source_type == row.source_type, FG.source_id == row.source_id)
     if await db.scalar(select(KemasUlang.id).where(KemasUlang.sumber_id.in_(same_source)).limit(1)):
