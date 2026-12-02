@@ -123,7 +123,8 @@ async def detail_retur(retur_id: int, request: Request, akun=Depends(butuh_akun)
         gudang = await db.get(Warehouse, retur.warehouse_id) if retur.warehouse_id else None
         items = (await db.execute(text("""
             SELECT i.*, COALESCE(s.kategori,o.item_type,'Barang lama') AS kategori, m.nama AS kemasan, z.ukuran_kg,
-                   b.nama AS merek, q.kode AS mutu, o.item_type AS tipe_asal, w.nama_gudang AS gudang_item
+                   b.nama AS merek, q.kode AS mutu, o.item_type AS tipe_asal, w.nama_gudang AS gudang_item,
+                   f.curah_kemas_ulang AS curah_tercatat
             FROM customer_return_items i
             LEFT JOIN outgoing_items o ON o.id=i.outgoing_item_id
             LEFT JOIN product_skus s ON s.id=i.product_sku_id
@@ -146,8 +147,12 @@ async def detail_retur(retur_id: int, request: Request, akun=Depends(butuh_akun)
             ReturRincian.timbangan_transaksi_id == retur.timbangan_transaksi_id))
         nama_snapshot = {(m.get("sku_id"), m.get("quality_id")): m.get("nama")
                          for m in ((rincian.muatan or []) if rincian else [])}
+        karung_fisik={m.get('outgoing_item_id'):m.get('jumlah_karung') for m in
+            ((rincian.muatan or []) if rincian else [])
+            if m.get('format_retur')==2 and m.get('bentuk_stok')=='curah'}
         items = [dict(i, nama=nama_snapshot.get((i["product_sku_id"],
-                                               i["rice_quality_standard_id"]))) for i in items]
+                                               i["rice_quality_standard_id"])),
+                      karung_fisik=karung_fisik.get(i['outgoing_item_id'])) for i in items]
         from app.services.jasa import nama_pemilik_banyak
         pemilik = await nama_pemilik_banyak(db, {i['jasa_id'] for i in items if i['jasa_id']})
         from app.services.barang_keluar import GUDANG_ITEM

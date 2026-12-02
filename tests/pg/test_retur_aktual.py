@@ -290,3 +290,15 @@ async def test_receipt_fault_rolls_back_proposal_stock_and_audit_together(pg,ori
         assert await db.scalar(select(func.count()).select_from(ReturRincian))==0
         assert await db.scalar(select(func.count()).select_from(FG).where(FG.source_type=='retur'))==0
         assert await db.scalar(select(func.count()).select_from(Peristiwa))==0
+
+
+async def test_received_partial_table_separates_intact_bags_from_physical_containers(pg,original):
+    from bs4 import BeautifulSoup
+    from tests.pg.test_barang_keluar import _klien
+    obj=await receive(pg,original)
+    async with await _klien(pg,obj['uid'],'partial-receipt-amounts') as client:
+        response=await client.get(f'/retur/{obj["id"]}?tab_detail=barang')
+        assert response.status_code==200
+        text=BeautifulSoup(response.text,'html.parser').select_one('#panel-barang').get_text(' ',strip=True)
+        assert 'Curah · bobot aktual' in text and '0 karung utuh' in text
+        assert '1 karung fisik saat penerimaan' in text and '20,00 kg' in text
