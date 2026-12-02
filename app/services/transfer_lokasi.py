@@ -40,3 +40,9 @@ async def lengkapi_lintasan(db, journeys):
             if side == 'tujuan':
                 loc['penempatan'] = silos.get(loc.get('silo_id')) or (
                     'Area stok' if j.get('jenis_transfer') == 'barang' else 'Tumpukan')
+
+
+def perusahaan_sama(locations,asal_id,tujuan_id,*,aktif=False):
+    a,t=locations.get(asal_id,{}),locations.get(tujuan_id,{})
+    return bool(a.get('company_id') and a.get('company_id')==t.get('company_id')
+                and (not aktif or a.get('aktif') and t.get('aktif')))

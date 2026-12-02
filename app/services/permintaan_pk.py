@@ -167,10 +167,17 @@ def _kg(n) -> str:
     return f"{float(n or 0):,.0f}".replace(",", ".")
 
 
-def pastikan_pemilik_minta(user,owner):
+from app.peran import can_see_financials
+
+async def pastikan_pemilik_minta(db,user,owner,proses):
     from hmu_identitas import peran as P
     if P.operator_saja(user.role) and owner is not None:
-        raise PermintaanError('Operator Gudang 2 hanya dapat meminta PK milik pabrik. Kepemilikan bagian ini harus dialihkan ke pabrik terlebih dahulu.')
+        from app.services.cakupan_fasilitas import lokasi
+        from app.services.transfer_lokasi import tujuan_sah
+        asal=await db.scalar(select(lokasi(MillingProcess)).where(MillingProcess.id==proses.id))
+        try:await tujuan_sah(db,asal,user.default_warehouse_id)
+        except ValueError as e:
+            raise PermintaanError('Barang jasa hanya dapat diminta ke gudang kerja tujuan dalam perusahaan yang sama. '+str(e)) from None
 
 
 async def _proses(db: AsyncSession, kode: str | None, *, user) -> MillingProcess:
@@ -182,7 +189,7 @@ async def _proses(db: AsyncSession, kode: str | None, *, user) -> MillingProcess
     if p is None:
         raise PermintaanError(f"Lot {kode} tidak ditemukan.")
     p._pk_owner = p.jasa_id if owner is ... else owner
-    pastikan_pemilik_minta(user,p._pk_owner)
+    await pastikan_pemilik_minta(db,user,p._pk_owner,p)
     return p
 
 
@@ -243,7 +250,7 @@ async def minta(db: AsyncSession, *, user, kode_proses: str | None,
 
     baris = PermintaanPk(milling_process_id=proses_id, jasa_id=p._pk_owner, diminta_oleh=user.id,
                          waktu_minta=now_local(), status=DIMINTA, bertahap=bertahap,
-                         berat_minta_kg=kg)
+                         berat_minta_kg=kg,tujuan_warehouse_id=(user.default_warehouse_id if p._pk_owner is not None and not can_see_financials(user) else None))
     db.add(baris)
     try:
         await db.commit()

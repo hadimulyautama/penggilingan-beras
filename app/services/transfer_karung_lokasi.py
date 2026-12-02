@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from app.models import PackagingPurchase, TransferBarang, TransferBarangItem, Warehouse
 from app.services.cakupan_fasilitas import lokasi_banyak
+from app.services.transfer_katalog_baca import once
 D=lambda x:Decimal(str(x or 0))
 
 
@@ -34,7 +35,7 @@ async def delta(db,material,size,brand,owner,warehouse_id):
     return sum((n for (rid,wid),n in (await perpindahan(db,[r.id for r in rows])).items() if wid==warehouse_id),D(0))
 
 
-async def penempatan(db,material,size,brand,owner):
+async def _penempatan(db,material,size,brand,owner):
     rows=await kombinasi(db,material,size,brand,owner)
     loc=await lokasi_banyak(db,PackagingPurchase,[r.id for r in rows]);net=await perpindahan(db,[r.id for r in rows])
     pools={(r.id,loc[r.id]['warehouse_id']):D(r.jumlah_lembar) for r in rows}
@@ -42,11 +43,16 @@ async def penempatan(db,material,size,brand,owner):
     return rows,pools
 
 
+async def penempatan(db,material,size,brand,owner):
+    key=('packaging_placement',material,size,brand,tuple(owner) if isinstance(owner,list) else owner)
+    return await once(db,key,lambda:_penempatan(db,material,size,brand,owner))
+
+
 async def bebas(db,row,warehouse_id):
     from app.penggilingan.inventory.packaging import hitung_stok_kemasan
     rows,pools=await penempatan(db,row.packaging_material_id,row.package_size_id,row.brand_id,row.pelanggan_id)
     total=sum((n for (rid,wid),n in pools.items() if wid==warehouse_id),D(0))
-    saldo=D(await hitung_stok_kemasan(db,row.packaging_material_id,row.package_size_id,row.brand_id,pelanggan_id=row.pelanggan_id,warehouse_id=warehouse_id))
+    saldo=D(await once(db,('packaging_balance',row.packaging_material_id,row.package_size_id,row.brand_id,row.pelanggan_id,warehouse_id),lambda:hitung_stok_kemasan(db,row.packaging_material_id,row.package_size_id,row.brand_id,pelanggan_id=row.pelanggan_id,warehouse_id=warehouse_id)))
     used=max(D(0),total-saldo)
     for r in rows:
         n=max(D(0),pools.get((r.id,warehouse_id),D(0)));take=min(n,used);used-=take

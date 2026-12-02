@@ -15,8 +15,8 @@ router = APIRouter(tags=['webapp'])
 def kembali_aman(nilai):
     try:u=urlsplit(nilai or '')
     except ValueError:return ''
-    return nilai if not u.scheme and not u.netloc and u.path in (
-        '/transfer-bertahap','/pekerjaan','/stok','/stok/pk/detail','/stok-pk-jasa','/riwayat-transfer','/kabar') else ''
+    return nilai if not u.scheme and not u.netloc and (u.path.startswith('/stok/sumber/') or u.path in (
+        '/transfer-bertahap','/pekerjaan','/stok','/stok/pk/detail','/stok-pk-jasa','/riwayat-transfer','/kabar')) else ''
 
 
 async def tampilkan(request, akun, *, transfer_id=None, permintaan_id=None):

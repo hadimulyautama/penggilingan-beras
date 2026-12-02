@@ -23,7 +23,7 @@ async def minta(db,*,user,id,tujuan_id,jumlah,kunci,commit=True,kabari=True):
     if old:
         if old.sidik_transfer!=signature:raise stok.TransferBarangError('Kunci permintaan sudah dipakai untuk isian berbeda.')
         return dict(ok=True,id=old.id,ulang=True)
-    source=await stok.sumber(db,user=user,jenis='pk_giling',id=id,kunci=True)
+    source=await stok.sumber(db,user=user,jenis='pk_giling',id=id,kunci=True,tujuan_permintaan=tujuan_id)
     await tujuan_sah(db,source['asal_id'],tujuan_id)
     if not can_see_financials(user) and user.default_warehouse_id not in (source['asal_id'],tujuan_id):
         raise PermissionError('Permintaan harus melibatkan gudang kerja Anda.')

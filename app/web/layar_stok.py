@@ -287,6 +287,7 @@ async def halaman_detail_stok_pk(request: Request, akun=Depends(butuh_akun)):
     """Detail satu stok PK, memakai komponen yang sama untuk pabrik dan jasa."""
     from app.services.setelan import fitur_mutu
     from app.peran import can_see_financials
+    from hmu_identitas import peran as P
     from app.web.layar import POLESAN, SUPER, gudang1, gudang2
 
     gudang = request.query_params.get("gudang", "")
@@ -325,6 +326,9 @@ async def halaman_detail_stok_pk(request: Request, akun=Depends(butuh_akun)):
                           and (owner is ... or x.jasa_id==owner)), None)
         if kartu is not None:
             from app.services.qc_gabah_asal import dari_pk
+            from sqlalchemy import select
+            from app.models import MillingProcess
+            transfer_id=(await db.scalar(select(MillingProcess.id).where(MillingProcess.kode_proses==kartu.kode))) if gudang=='g1' else kartu.intake_id
             qc_gabah_asal = await dari_pk(db, kode=kartu.kode if gudang == "g1" else None,
                                          intake_id=kartu.intake_id if gudang == "g2" else None)
             mutu_aktif = await fitur_mutu(db)
@@ -353,6 +357,11 @@ async def halaman_detail_stok_pk(request: Request, akun=Depends(butuh_akun)):
         kembali += "?gudang=" + gudang_filter
         params_detail["gudang_filter"] = gudang_filter
     detail_href = "/stok/pk/detail?" + urlencode(params_detail)
+    transfer_href=''
+    if transfer_id and kartu.tersedia>0 and not is_customer_read(request):
+        transfer_href='/transfer-bertahap?'+urlencode(dict(
+            transfer_jenis='pk_giling' if gudang=='g1' else 'pk_tumpukan',
+            transfer_sumber=f'{transfer_id}~{kartu.jasa_id or 0}',kembali_stok=detail_href))
     template_stok_lama = "stok_pk_karung.html" if gudang == "g2" and kartu.jumlah_karung else ("stok_pk_jasa.html" if jasa_saja else "stok.html")
     return await render_laci(
         request, "stok_pk_dengan_qc_asal.html", template_stok_lama=template_stok_lama,
@@ -369,5 +378,7 @@ async def halaman_detail_stok_pk(request: Request, akun=Depends(butuh_akun)):
         buka=request.query_params.get("buka") or "",
         nilai=request.query_params.get("nilai") or "",
         breadcrumb_detail="Detail PK", kembali=kembali,
-        detail_href=detail_href,
+        detail_href=detail_href,transfer_href=transfer_href,
+        transfer_admin=can_see_financials(akun.user),
+        transfer_request=P.operator_saja(akun.user.role) and kartu.warehouse_id!=akun.user.default_warehouse_id,
     )

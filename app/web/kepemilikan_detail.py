@@ -57,7 +57,13 @@ async def halaman(kind:str,id:int,request:Request,curah:str='',curah_page:int=Qu
         try:data=await service(kind).konteks(db,user=akun.user,kind=kind,id=id,bulk_key=curah,bulk_page=curah_page)
         except (PermissionError,InventoryError) as e:raise gagal(e)
     from app.web.stok_navigasi import kembali_aman
-    return await render_laci(request,'kepemilikan_sumber.html',sumber=data,layar='stok',breadcrumb_detail=data['parts'][0]['code'],kembali=kembali_detail(request.query_params.get('kembali_stok')),mulai=request.query_params.get('tindakan')=='pindah')
+    from urllib.parse import urlencode
+    from app.peran import can_see_financials
+    part=data['parts'][0];transfer_href=''
+    if can_see_financials(akun.user) and kind in ('barang','curah_barang','curah','karung') and Decimal(part['available'])>0:
+        source_id=f"{id}@{part['warehouse_id']}" if kind=='karung' else str(id)
+        transfer_href='/transfer-bertahap?'+urlencode(dict(transfer_jenis=kind,transfer_sumber=source_id,kembali_stok=str(request.url.path)))
+    return await render_laci(request,'kepemilikan_sumber.html',sumber=data,layar='stok',breadcrumb_detail=part['code'],transfer_href=transfer_href,kembali=kembali_detail(request.query_params.get('kembali_stok')),mulai=request.query_params.get('tindakan')=='pindah')
 
 @router.get('/api/stok-sumber/{kind}/{id:int}')
 async def konteks(kind:str,id:int,curah:str='',page:int=Query(1,ge=1),curah_page:int=Query(1,ge=1),user=Depends(pengguna_aksi)):

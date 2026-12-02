@@ -582,11 +582,15 @@ async def pk_gudang1(db: AsyncSession, *, user=None) -> list[LotPk]:
             belum_dicatat=belum,
         ))
     keluar=await _pk_bagian(db, keluar, "giling")
-    # Operator G2 membaca calon bahan milik pabrik di G1. Saring SETELAH
-    # pemecahan pemilik: lot asal jasa dapat sudah mempunyai bagian pabrik.
+    # Barang jasa boleh diminta ke gudang kerja dalam perusahaan yang sama
+    # (persetujuan pemilik 2 Desember 2026). Permintaan tidak memindahkan
+    # kepemilikan/stok; persetujuan Admin dan pelaksanaan asal tetap wajib.
     from hmu_identitas import peran as P
     if user is not None and P.operator_saja(user.role):
-        keluar=[l for l in keluar if l.warehouse_id==user.default_warehouse_id or l.jasa_id is None]
+        from app.services.transfer_lokasi import daftar as daftar_lokasi,perusahaan_sama
+        locations=await daftar_lokasi(db)
+        keluar=[l for l in keluar if l.warehouse_id==user.default_warehouse_id or l.jasa_id is None
+                or perusahaan_sama(locations,l.warehouse_id,user.default_warehouse_id,aktif=True)]
     return keluar
 
 

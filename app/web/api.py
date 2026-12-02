@@ -2092,8 +2092,8 @@ async def pk_g1_tersedia(user: User = Depends(pengguna_aksi)) -> list[dict]:
     terbuka per lot dijaga indeks, dan menawarkan lot yang sudah diminta cuma
     melahirkan penolakan yang bisa dihindari sebelum orangnya menekan.
 
-    Operator G2 hanya melihat bagian pabrik, termasuk hasil pengalihan dari
-    jasa. Super Admin tetap dapat mengurus kedua kepemilikan.
+    Operator G2 dapat meminta bagian pabrik atau jasa dari perusahaan yang
+    sama. Pemilik tetap; persetujuan Admin dan pelaksanaan asal tetap wajib.
     """
     _require(await _is_g2_operator(user))
     from app.services.stok import pk_gudang1
@@ -4166,7 +4166,7 @@ async def pratinjau_unit_transfer_pk(tahap: str, kode_proses: str = '',
         owner=(proc.jasa_id if owner is ... else owner) if b is None else b.jasa_id
         if tahap=='minta':
             from app.services.permintaan_pk import pastikan_pemilik_minta,PermintaanError
-            try:pastikan_pemilik_minta(user,owner)
+            try:await pastikan_pemilik_minta(db,user,owner,proc)
             except PermintaanError as e:raise HTTPException(403,str(e)) from None
         saldo = await pending_transfer_kg(db,proc.id,pemilik_id=owner,bebas=True)
         pemilik = await nama_pemilik(db, owner) if owner else 'Milik pabrik'

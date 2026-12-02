@@ -15,6 +15,7 @@ from app.services.kepemilikan import fingerprint, raw
 from app.services.peristiwa import catat
 from app.peran import can_see_financials
 from hmu_identitas import peran as P
+from app.services.transfer_katalog_baca import katalog_read,once
 D=stok.D
 Error=stok.TransferBarangError
 AKTIF=('disetujui','dikirim')
@@ -39,7 +40,7 @@ async def cadangan(db,jenis,id,*,kecuali=()):
 
 
 async def cek_sumber(db,r,user,*,kecuali=(),terkunci=False):
-    s=await stok.sumber(db,user=user,jenis=r.sumber_jenis,id=r.sumber_id,kunci=terkunci)
+    s=await stok.sumber(db,user=user,jenis=r.sumber_jenis,id=r.sumber_id,kunci=terkunci,tujuan_permintaan=r.tujuan_id)
     if s['asal_id']!=r.asal_id or s['pemilik_kunci']!=r.sumber['pemilik_kunci']:
         raise Error('Lokasi atau pemilik sumber sudah berubah. Periksa permintaan; transfer tidak disimpan.')
     s['bebas']=max(D(0),s['tersedia']-await cadangan(db,r.sumber_jenis,r.sumber_id,kecuali=kecuali))
@@ -69,7 +70,7 @@ async def minta(db,*,user,jenis,id,tujuan_id,jumlah,kunci_kiriman,commit=True,ka
     if old:
         if old.sidik!=sidik:raise Error('Kunci permintaan sudah dipakai untuk isian berbeda.')
         return dict(ok=True,id=-old.id,ulang=True)
-    s=await stok.sumber(db,user=user,jenis=jenis,id=id,kunci=True)
+    s=await stok.sumber(db,user=user,jenis=jenis,id=id,kunci=True,tujuan_permintaan=tujuan_id)
     t=await tujuan(db,s['asal_id'],tujuan_id)
     if not can_see_financials(user) and user.default_warehouse_id not in (s['asal_id'],t.id):raise PermissionError('Permintaan harus melibatkan gudang kerja Anda.')
     n=D(body['jumlah']);bebas=max(D(0),s['tersedia']-await cadangan(db,jenis,s['id']))
@@ -152,6 +153,7 @@ async def keputusan(db,*,user,rid,aksi,alasan):
     await jejak(db,user,r,aksi,alasan.strip());await db.commit();return dict(ok=True)
 
 
+@katalog_read
 async def tambahan(db,*,user):
     await stok.izin(user)
     is_admin=can_see_financials(user);wid=user.default_warehouse_id
@@ -185,6 +187,29 @@ async def tambahan(db,*,user):
     return dict(permintaan=result,pengiriman=journeys,linked=linked,tujuan_barang=[dict(nilai='gudang:'+str(k),id=k,**v,nama=' → '.join([v['pabrik_nama'],v['gudang_nama'],'Area stok'])) for k,v in locations.items() if v['aktif']],boleh_minta_barang=True)
 
 
+@katalog_read
+async def pilihan(db,*,user,jenis,id):
+    """Satu sumber dari detail; saldo diperiksa ulang oleh penulis saat terbit."""
+    from app.services.transfer_lokasi import daftar as daftar_lokasi
+    from hmu_identitas.ruang_data import RuangData
+    await stok.izin(user)
+    locations=await once(db,('locations',),lambda:daftar_lokasi(db))
+    ruang=RuangData.lingkungan()
+    whs={k:v for k,v in locations.items() if v['aktif'] and (not ruang or v['company_id']==ruang.company_id)}
+    if not can_see_financials(user):
+        home=whs.get(user.default_warehouse_id)
+        if not home:raise Error('Pilih gudang kerja yang aktif dalam perusahaan sebelum meminta transfer.')
+        whs={k:v for k,v in whs.items() if v['company_id']==home['company_id']}
+    source=await stok.sumber(db,user=user,jenis=jenis,id=id,
+        tujuan_permintaan=user.default_warehouse_id if not can_see_financials(user) else None)
+    if source['asal_id'] not in whs:raise Error('Sumber tidak tersedia dalam perusahaan aktif. Buka kembali detail stok.')
+    if not can_see_financials(user):await tujuan(db,source['asal_id'],user.default_warehouse_id)
+    source['tersedia']=max(D(0),source['tersedia']-await cadangan(db,jenis,source['id']))
+    if source['tersedia']<=0:raise Error('Stok bebas sumber sudah habis atau sedang dialokasikan. Buka kembali detail stok.')
+    return dict(sumber=stok.publik(source),gudang=[dict(id=k,**v) for k,v in whs.items()])
+
+
+@katalog_read
 async def katalog(db,*,user,jenis='',warehouse_id=None,cari='',halaman=1,posisi=0):
     """Pemilih sumber fisik, semua jenis memakai izin dan saldo yang sama."""
     from sqlalchemy import literal,union_all
@@ -193,9 +218,13 @@ async def katalog(db,*,user,jenis='',warehouse_id=None,cari='',halaman=1,posisi=
     from hmu_identitas.ruang_data import RuangData
     await stok.izin(user)
     if jenis and jenis not in stok.MODEL:raise Error('Pilih jenis barang yang tersedia.')
-    locations=await daftar_lokasi(db)
+    locations=await once(db,('locations',),lambda:daftar_lokasi(db))
     ruang=RuangData.lingkungan()
     whs={k:v for k,v in locations.items() if v['aktif'] and (not ruang or v['company_id']==ruang.company_id)}
+    if not can_see_financials(user):
+        home=whs.get(user.default_warehouse_id)
+        if not home:raise Error('Pilih gudang kerja yang aktif dan ditetapkan pada perusahaan sebelum meminta transfer.')
+        whs={k:v for k,v in whs.items() if v['company_id']==home['company_id']}
     candidates=[]
     for kind in ([jenis] if jenis else stok.MODEL):
         M=stok.MODEL[kind]
@@ -211,7 +240,8 @@ async def katalog(db,*,user,jenis='',warehouse_id=None,cari='',halaman=1,posisi=
         if kind!='karung':
             q=q.where(lokasi(M).in_(whs))
             if warehouse_id:q=q.where(lokasi(M)==warehouse_id)
-            if not can_see_financials(user) and kind not in ('pk_giling','pk_tumpukan'):q=q.where(or_(lokasi(M)==user.default_warehouse_id,M.jasa_id.is_(None)))
+            # Receiver may request customer-owned stock from the same
+            # company. Approval and the source operator still govern moves.
         candidates.append(q)
     pool=union_all(*candidates).subquery()
     total=await db.scalar(select(func.count()).select_from(pool))
@@ -232,7 +262,7 @@ async def katalog(db,*,user,jenis='',warehouse_id=None,cari='',halaman=1,posisi=
                 _,pools=await penempatan(db,row.packaging_material_id,row.package_size_id,row.brand_id,row.pelanggan_id)
                 vals=[f'{id}@{wid}' for rid,wid in pools if rid==id and pools[(rid,wid)]>0 and wid in whs and (not warehouse_id or wid==warehouse_id)]
             for val in vals:
-                try:source=await stok.sumber(db,user=user,jenis=kind,id=val)
+                try:source=await stok.sumber(db,user=user,jenis=kind,id=val,tujuan_permintaan=user.default_warehouse_id if not can_see_financials(user) else None)
                 except (Error,PermissionError):continue
                 n=max(D(0),source['tersedia']-await cadangan(db,kind,source['id']))
                 search=' '.join(str(source.get(k,'')) for k in ('label','kode','pemilik','asal'))+' '+str(source.get('asal_lokasi',{}).get('pabrik_nama',''))

@@ -59,8 +59,8 @@ function choose(item){
  selected=item;pending=null;key=crypto.randomUUID().replaceAll('-','');
  $('#tb-pemilih').hidden=true;form.hidden=false;
  $('#tb-barang').textContent=item.label+' · '+item.kode;$('#tb-asal').textContent=loc(item.asal_lokasi);$('#tb-lokasi-asal').textContent=['pk_giling','pk_tumpukan'].includes(item.jenis)?'Tumpukan':'Area stok';$('#tb-pemilik').textContent=item.pemilik;$('#tb-bebas').textContent=qty(item.tersedia,item.satuan);
- $('#tb-jumlah-label').textContent='Jumlah '+(perintah()?'diperintahkan':'diminta')+' ('+item.satuan+')';
- const input=form.elements.jumlah;input.min=item.satuan==='kg'?'0.01':'1';input.step=item.satuan==='kg'?'0.01':'1';input.max=item.tersedia;input.value=item.seluruh?item.tersedia:'';input.readOnly=item.seluruh;
+ $('#tb-jumlah-label').textContent=(item.satuan==='karung'?'Jumlah sak / karung':item.satuan==='kg'?'Berat curah':'Jumlah')+' ('+item.satuan+')';
+ const input=form.elements.jumlah;input.inputMode=item.satuan==='kg'?'decimal':'numeric';input.min=item.satuan==='kg'?'0.01':'1';input.step=item.satuan==='kg'?'0.01':'1';input.max=item.tersedia;input.value=item.seluruh?item.tersedia:'';input.readOnly=item.seluruh;
  if(item.jenis==='pk_giling'){const cents=Math.round(Number(item.tersedia)*100);form.elements.cara_pk.value='karung';form.elements.karung_pk.value=String(Math.floor(cents/5000));form.elements.curah_pk.value=String((cents%5000)/100)}
  factories();units();message('');
  if(!destinations().length){message('Belum ada tujuan aktif dalam perusahaan sumber yang sesuai gudang kerja. Periksa master atau pilih sumber lain.',true);$('#tb-simpan').disabled=true}else $('#tb-simpan').disabled=false;
@@ -78,26 +78,42 @@ async function catalog(append=false){
   $('#tb-lanjut').hidden=!d.lanjut;message(list.length+' sumber tersedia.');
  }catch(e){message(e.message,true)}finally{busy=false;$('#tb-lanjut').disabled=false;if(queued){queued=false;catalog()}}
 }
-function open(mode){
+function open(mode,context=null){
  if(busy)return;
  if(mode==='perintah'&&!data().boleh_perintah||mode!=='perintah'&&(!data().gudang_kerja||data().admin))return;
  if(mode!==modeAktif){selected=null;pending=null}modeAktif=mode;
  $('#tb-judul').textContent=perintah()?'Perintah Transfer':'Permintaan ke gudang kerja';
- $('#tb-alur').textContent=perintah()?'Perintah langsung siap dilaksanakan operator asal. Stok tetap sampai pelaksanaan dicatat.':'Tujuan mengikuti gudang kerja. Admin menyetujui sebelum operator asal mencatat pelaksanaan.';
+ $('#tb-alur').textContent=perintah()?'Barang dan pemilik mengikuti sumber terpilih. Isi jumlah serta tujuan, lalu terbitkan perintah. Stok tetap sampai operator asal mencatat pelaksanaan.':'Tujuan mengikuti gudang kerja. Admin menyetujui sebelum operator asal mencatat pelaksanaan.';
  $('#tb-simpan').textContent=pending?'Ulangi '+(perintah()?'perintah':'permintaan'):perintah()?'Terbitkan perintah':'Kirim permintaan';
  panel.showModal();
  if(selected){$('#tb-pemilih').hidden=true;form.hidden=false;return}
- form.hidden=true;$('#tb-pemilih').hidden=false;catalog();
+ form.hidden=true;$('#tb-pemilih').hidden=false;
+ if(context){
+  busy=true;message('Memuat sumber dari detail…');$('#tb-simpan').disabled=true;
+  api('/pilihan?'+new URLSearchParams({jenis:context.jenis,sumber_id:context.id})).then(d=>{
+   if(!root.isConnected)return;warehouses=d.gudang;choose(d.sumber);
+   // Konteks detail membawa stok bebas yang dipilih. Admin cukup menentukan
+   // tujuan; jumlah tetap terlihat dan dapat dikurangi sebelum terbit.
+   if(perintah()&&d.sumber.jenis!=='pk_giling'){form.elements.jumlah.value=d.sumber.tersedia;weight()}
+  }).catch(e=>{message(e.message+' Tutup untuk kembali ke detail atau pilih sumber lain.',true)}).finally(()=>{busy=false});
+ }else catalog();
 }
+
 const top=$('#tb-buka');if(top)top.onclick=()=>open('perintah');
 $('#tp-minta-konteks').onclick=()=>open('permintaan');
 function visibility(d){if(top)top.hidden=!d.boleh_perintah}
-root.addEventListener('transfer-data',e=>visibility(e.detail));visibility(data());
+let contextOpened=false;
+function ready(d){
+ visibility(d);if(contextOpened||!Object.keys(d).length)return;
+ const q=new URLSearchParams(location.search),jenis=q.get('transfer_jenis'),id=q.get('transfer_sumber');
+ if(!jenis||!id)return;contextOpened=true;open(d.boleh_perintah?'perintah':'permintaan',{jenis,id});
+}
+root.addEventListener('transfer-data',e=>ready(e.detail));ready(data());
 $('#tb-lanjut').onclick=()=>catalog(true);search.onsubmit=e=>{e.preventDefault();catalog()};
 form.elements.pabrik.onchange=warehouseOptions;form.elements.gudang.onchange=destinationLocation;form.elements.jumlah.oninput=weight;
 form.elements.karung_pk.oninput=units;form.elements.curah_pk.oninput=units;
 form.elements.cara_pk.onchange=()=>{if(form.elements.cara_pk.value==='karung'){const cents=Math.round(Number(form.elements.jumlah.value||0)*100);form.elements.karung_pk.value=String(Math.floor(cents/5000));form.elements.curah_pk.value=String((cents%5000)/100)}units()};
-$('#tb-ganti').onclick=()=>{if(!busy&&!pending){form.hidden=true;$('#tb-pemilih').hidden=false;message('')}};
+$('#tb-ganti').onclick=()=>{if(!busy&&!pending){form.hidden=true;$('#tb-pemilih').hidden=false;catalog()}};
 panel.addEventListener('click',e=>{const b=e.target.closest('[data-tb-sumber]');if(b&&!busy)choose(list[Number(b.dataset.tbSumber)]);if(e.target.closest('[data-tb-tutup]')&&!busy&&!pending)panel.close()});
 panel.addEventListener('cancel',e=>{if(busy||pending)e.preventDefault()});
 form.onsubmit=async e=>{

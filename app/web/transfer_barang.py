@@ -30,6 +30,14 @@ async def sumber(jenis:str='',gudang_id:int|None=Query(None,ge=1,le=2147483647),
     except (ValueError,PermissionError) as e:raise galat(e)
 
 
+@router.get('/api/transfer-barang/pilihan')
+async def pilihan(jenis:str=Query(...,max_length=30),sumber_id:str=Query(...,min_length=1,max_length=50),user=Depends(pengguna_aksi)):
+    from app.web.pengiriman_pk import jawab,galat
+    try:
+        async with SessionLocal() as db:return jawab(await s.pilihan(db,user=user,jenis=jenis,id=sumber_id))
+    except (ValueError,PermissionError) as e:raise galat(e)
+
+
 @router.post('/api/transfer-barang/permintaan')
 async def minta(body:MintaTransfer,user=Depends(pengguna_aksi)):
     from app.web.pengiriman_pk import jawab,galat

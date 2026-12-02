@@ -14,6 +14,7 @@ from app.models import (FinishedGoodsStock, ByproductStock, PackagingPurchase,
 from hmu_identitas import peran as P
 from app.peran import can_see_financials
 from app.services.cakupan_fasilitas import lokasi, lokasi_banyak
+from app.services.transfer_katalog_baca import once,many
 
 D=lambda x:Decimal(str(x or 0))
 MODEL={'barang':FinishedGoodsStock,'curah_barang':FinishedGoodsStock,'curah':ByproductStock,
@@ -65,9 +66,10 @@ async def bebas(db,row,jenis):
     from app.services.retur_supplier_reservasi import terikat
     if jenis in ('barang','curah_barang'):
         ident=identity(row,jenis);owner=row.pelanggan_id if jenis=='karung' else row.jasa_id
-        rows=await baca.free_rows(db,jenis,ident,owner,allocating=True)
+        rows=await once(db,('free_rows',jenis,tuple(sorted(ident.items())),owner),
+                        lambda:baca.free_rows(db,jenis,ident,owner,allocating=True))
         nilai=dict((r.id,n) for r,n in rows).get(row.id,D(0))
-        wid=await db.scalar(select(lokasi(FinishedGoodsStock)).where(FinishedGoodsStock.id==row.id))
+        wid=await once(db,('location','finished_goods_stock',row.id),lambda:db.scalar(select(lokasi(FinishedGoodsStock)).where(FinishedGoodsStock.id==row.id)))
         # Pemakaian HSS lama menyimpan asal proses, belum baris SKU yang
         # dibuka. Selama jejak itu ada, jangan menyebut suatu baris utuh bebas
         # hanya karena pengeluarannya tidak berbentuk penjualan berkarung.
@@ -80,9 +82,9 @@ async def bebas(db,row,jenis):
                 ((OutgoingItem.item_type=='finished_goods') & (OutgoingItem.product_sku_id==row.product_sku_id) & (OutgoingItem.rice_quality_standard_id==row.rice_quality_standard_id) & (OutgoingItem.jumlah_karung==0)) |
                 ((OutgoingItem.item_type=='byproduct_curah') & (OutgoingItem.jenis_byproduct==sku.kategori)))
             used=D(0);held=D(0)
-            for out in (await db.scalars(bulk)).all():
+            for out in await many(db,('bulk_outgoing',row.product_sku_id,row.rice_quality_standard_id,row.jasa_id,wid),bulk):
                 used+=D(out.berat_kg)
-                record=await db.get(OutgoingRecord,out.outgoing_record_id)
+                record=await once(db,('outgoing_record',out.outgoing_record_id),lambda:db.get(OutgoingRecord,out.outgoing_record_id))
                 if record.status=='perintah':held+=max(D(0),D(out.berat_perintah_kg)-D(out.berat_kg))
             ordered=sorted(rows,key=lambda x:(x[0].waktu_penempatan or x[0].waktu,x[0].id))
             for candidate,n in ordered:
@@ -92,26 +94,27 @@ async def bebas(db,row,jenis):
                 if candidate.id==row.id:return n
             return D(0)
         if jenis=='barang':
-            wid=await db.scalar(select(lokasi(FinishedGoodsStock)).where(FinishedGoodsStock.id==row.id))
-            pending=await db.scalar(select(func.coalesce(func.sum(OutgoingItem.jumlah_karung_perintah-OutgoingItem.jumlah_karung),0)).join(OutgoingRecord).where(
+            wid=await once(db,('location','finished_goods_stock',row.id),lambda:db.scalar(select(lokasi(FinishedGoodsStock)).where(FinishedGoodsStock.id==row.id)))
+            pending=await once(db,('pending_bags',row.product_sku_id,row.rice_quality_standard_id,row.jasa_id,wid),lambda:db.scalar(select(func.coalesce(func.sum(OutgoingItem.jumlah_karung_perintah-OutgoingItem.jumlah_karung),0)).join(OutgoingRecord).where(
                 OutgoingRecord.status=='perintah',OutgoingItem.item_type=='finished_goods',OutgoingItem.product_sku_id==row.product_sku_id,
-                OutgoingItem.rice_quality_standard_id==row.rice_quality_standard_id,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid))
+                OutgoingItem.rice_quality_standard_id==row.rice_quality_standard_id,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid)))
             nilai=max(D(0),nilai-D(pending))
         return min(jumlah(row,jenis),max(D(0),D(nilai)))
     if jenis=='curah':
-        rows=list((await db.scalars(select(ByproductStock).where(ByproductStock.jenis_produk==row.jenis_produk,ByproductStock.jasa_id==row.jasa_id).order_by(func.coalesce(ByproductStock.waktu_penempatan,ByproductStock.waktu),ByproductStock.id))).all())
-        wh=await lokasi_banyak(db,ByproductStock,[r.id for r in rows]);wid=wh[row.id]['warehouse_id']
-        keluar=D(await db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==row.jenis_produk,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid)))
-        pending=D(await db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_perintah_kg-OutgoingItem.berat_kg),0)).join(OutgoingRecord).where(OutgoingRecord.status=='perintah',OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==row.jenis_produk,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid)))
+        rows=await many(db,('bulk_rows',row.jenis_produk,row.jasa_id),select(ByproductStock).where(ByproductStock.jenis_produk==row.jenis_produk,ByproductStock.jasa_id==row.jasa_id).order_by(func.coalesce(ByproductStock.waktu_penempatan,ByproductStock.waktu),ByproductStock.id))
+        wh=await once(db,('bulk_locations',row.jenis_produk,row.jasa_id),lambda:lokasi_banyak(db,ByproductStock,[r.id for r in rows]));wid=wh[row.id]['warehouse_id']
+        keluar=D(await once(db,('bulk_dispatched',row.jenis_produk,row.jasa_id,wid),lambda:db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==row.jenis_produk,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid))))
+        pending=D(await once(db,('bulk_pending',row.jenis_produk,row.jasa_id,wid),lambda:db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_perintah_kg-OutgoingItem.berat_kg),0)).join(OutgoingRecord).where(OutgoingRecord.status=='perintah',OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==row.jenis_produk,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid))))
         from app.services.retur_supplier_stok import keluar_banyak
-        retur=await keluar_banyak(db,[f'{row.jenis_produk}:{r.id}' for r in rows]) if row.jasa_id is None else {}
+        retur=await once(db,('bulk_returns',row.jenis_produk,row.jasa_id),lambda:keluar_banyak(db,[f'{row.jenis_produk}:{r.id}' for r in rows])) if row.jasa_id is None else {}
         for r in rows:
             if wh[r.id]['warehouse_id']!=wid:continue
-            dipakai=D(await db.scalar(select(func.coalesce(func.sum(BrokenKeSilo.berat_kg),0)).where(BrokenKeSilo.byproduct_stock_id==r.id))) if r.jenis_produk=='broken' else D(await db.scalar(select(func.coalesce(func.sum(HasilSampingKeSilo.berat_kg),0)).where(HasilSampingKeSilo.byproduct_stock_id==r.id)))
+            model=BrokenKeSilo if r.jenis_produk=='broken' else HasilSampingKeSilo
+            dipakai=D(await once(db,('bulk_silo',model.__tablename__,r.id),lambda:db.scalar(select(func.coalesce(func.sum(model.berat_kg),0)).where(model.byproduct_stock_id==r.id))))
             n=max(D(0),D(r.berat_kg)-dipakai-retur.get(f'{r.jenis_produk}:{r.id}',(D(0),0))[0])
             used=min(n,keluar);keluar-=used;n-=used
             held=min(n,pending);pending-=held;n-=held
-            n=max(D(0),n-await terikat(db,sumber=f'{r.jenis_produk}:{r.id}'))
+            n=max(D(0),n-await once(db,('supplier_held',r.jenis_produk,r.id),lambda:terikat(db,sumber=f'{r.jenis_produk}:{r.id}')))
             if r.id==row.id:return n
         return D(0)
     if jenis=='gabah':
@@ -135,21 +138,27 @@ async def bebas(db,row,jenis):
     raise TransferBarangError('Jenis sumber belum dikenali.')
 
 
-async def sumber(db,*,user,jenis,id,kunci=False,periksa_izin=True):
+async def sumber(db,*,user,jenis,id,kunci=False,periksa_izin=True,tujuan_permintaan=None):
     await izin(user)
     bagian=str(id).split('~' if jenis in ('pk_giling','pk_tumpukan') else '@');root=bagian[0]
     if jenis not in MODEL or not root.isdigit() or not 1<=int(root)<=2147483647 or len(bagian)>2 or len(bagian)==2 and (jenis not in ('karung','pk_giling','pk_tumpukan') or not bagian[1].isdigit() or not (0 if jenis in ('pk_giling','pk_tumpukan') else 1)<=int(bagian[1])<=2147483647):raise TransferBarangError('Pilih sumber stok yang sah.')
     M=MODEL[jenis];r=await db.get(M,int(root),populate_existing=True,with_for_update=kunci)
     if not r:raise TransferBarangError('Sumber stok tidak ditemukan.')
     if jenis=='barang' and r.curah_kemas_ulang or jenis=='curah_barang' and not r.curah_kemas_ulang:raise TransferBarangError('Bentuk sumber berbeda. Pilih kembali dari stok.')
-    wid=int(bagian[1]) if jenis=='karung' and len(bagian)==2 else await db.scalar(select(lokasi(M)).where(M.id==r.id));w=await db.get(Warehouse,wid) if wid else None
+    wid=int(bagian[1]) if jenis=='karung' and len(bagian)==2 else await once(db,('location',M.__tablename__,r.id),lambda:db.scalar(select(lokasi(M)).where(M.id==r.id)));w=await once(db,('warehouse',wid),lambda:db.get(Warehouse,wid)) if wid else None
     if not w or not w.aktif:raise TransferBarangError('Gudang sumber tidak aktif atau belum dapat dibuktikan.')
     owner=r.pelanggan_id if jenis=='karung' else (int(bagian[1]) or None) if jenis in ('pk_giling','pk_tumpukan') and len(bagian)==2 else r.jasa_id
+    from app.services.transfer_lokasi import daftar as daftar_lokasi,perusahaan_sama
+    locations=await once(db,('locations',),lambda:daftar_lokasi(db))
     if periksa_izin and not can_see_financials(user) and wid!=user.default_warehouse_id and owner is not None:
-        raise PermissionError('Barang pelanggan di gudang lain tidak dapat diminta dari gudang kerja ini.')
+        if tujuan_permintaan!=user.default_warehouse_id or not perusahaan_sama(locations,wid,tujuan_permintaan,aktif=True):
+            raise PermissionError('Barang jasa hanya dapat diminta ke gudang kerja tujuan yang aktif dalam perusahaan yang sama; pemilik tetap pelanggan dan persetujuan Admin wajib.')
+        from hmu_identitas.ruang_data import pastikan_perusahaan
+        pastikan_perusahaan(locations[wid]['company_id'])
     from app.services.kepemilikan import pihak
-    pemilik=await pihak(db,owner,'karung' if jenis=='karung' else 'barang')
-    pelanggan=owner if jenis=='karung' else (await db.get(Jasa,owner)).pelanggan_id if owner else None
+    pemilik=await once(db,('owner_label',owner,jenis=='karung'),lambda:pihak(db,owner,'karung' if jenis=='karung' else 'barang'))
+    pesanan=await once(db,('jasa',owner),lambda:db.get(Jasa,owner)) if owner and jenis!='karung' else None
+    pelanggan=owner if jenis=='karung' else pesanan.pelanggan_id if pesanan else None
     unit='karung' if jenis=='barang' else 'lembar' if jenis=='karung' else 'kg'
     if jenis in ('barang','curah_barang','curah','karung'):
         from app.services.kepemilikan import describe
@@ -168,11 +177,10 @@ async def sumber(db,*,user,jenis,id,kunci=False,periksa_izin=True):
         elif r.pk_purchase_batch_id:
             batch=await db.get(PkPurchaseBatch,r.pk_purchase_batch_id)
             if batch:kode=batch.kode_batch
-    from app.services.transfer_lokasi import daftar as daftar_lokasi
-    metadata=(await daftar_lokasi(db)).get(wid,{})
+    metadata=locations.get(wid,{})
     if jenis in ('barang','curah_barang','curah') and r.source_type=='polishing' and r.source_id:
         from app.models import PolishingProcess
-        proc=await db.get(PolishingProcess,r.source_id)
+        proc=await once(db,('polishing_process',r.source_id),lambda:db.get(PolishingProcess,r.source_id))
         if proc:kode=proc.kode_proses+' · baris '+str(r.id)
     if jenis in ('pk_giling','pk_tumpukan'):
         source=(await pk_sumber(db,kunci=kunci)).get(('giling:' if jenis=='pk_giling' else 'tumpukan:')+str(r.id))
