@@ -1050,7 +1050,11 @@ async def detail_catatan_penghalang(tipe: str, id_: int, request: Request, akun=
             else:
                 prefix={'pk-silo':'','beras-silo':'beras-','samping-silo':'samping-','broken-silo':'broken-'}[tipe]
                 koreksi_url=f'/koreksi-bahan/sosoh/catatan-{prefix}{row.id}'
-        return await render_laci(request, "koreksi_catatan.html", koreksi_url=koreksi_url, catatan=rincian(row, tipe),
+        packing_koreksi = None
+        if tipe == "packing":
+            from app.services.koreksi_packing import data
+            packing_koreksi = await data(db, id_, akun.user)
+        return await render_laci(request, "koreksi_catatan.html", packing_koreksi=packing_koreksi, koreksi_url=koreksi_url, catatan=rincian(row, tipe),
             sumber=f"{getattr(row, 'source_type', tipe)} #{getattr(row, 'source_id', None) or getattr(row, 'polishing_process_id', None) or getattr(row, 'pk_gudang2_intake_id', '?')}",
             waktu=row.waktu, pencatat=orang.nama if orang else "Tidak diketahui", keluar=keluar, kembali="/audit")
 

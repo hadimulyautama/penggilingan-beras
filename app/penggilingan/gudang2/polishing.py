@@ -665,11 +665,14 @@ async def alasan_koreksi_hasil(db: AsyncSession, process_id: int) -> str | None:
     from app.penggilingan.gudang2.models import BerasKeSilo, HasilSampingKeSilo
     from app.penggilingan.inventory.models import ByproductStock, FinishedGoodsStock
 
+    packing = (await db.scalars(select(FinishedGoodsStock).where(
+        FinishedGoodsStock.source_type == "polishing",
+        FinishedGoodsStock.source_id == process_id))).all()
+    from app.services.koreksi_packing import batal_sah
+    dibatalkan = await batal_sah(db, packing)
+    if any(r.id not in dibatalkan for r in packing):
+        return "Koreksi ditahan: hasilnya sudah dikemas. Batalkan atau sesuaikan catatan turunannya dulu."
     pemeriksaan = (
-        (select(FinishedGoodsStock.id).where(
-            FinishedGoodsStock.source_type == "polishing",
-            FinishedGoodsStock.source_id == process_id),
-         "hasilnya sudah dikemas"),
         (select(ByproductStock.id).where(
             ByproductStock.source_type == "polishing",
             ByproductStock.source_id == process_id),

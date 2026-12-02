@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% macro angka(v) -%}{{ '{:,.2f}'.format(v|float).replace(',', '_').replace('.', ',').replace('_', '.') }}{%- endmacro %}
+{% block judul %}Koreksi packing / curah #{{ ident }}{% endblock %}
+{% block isi %}
+<article style="max-width:760px;margin:auto;padding:16px;overflow-wrap:anywhere" data-editor-perintah>
+<p><a data-utuh href="{{ kembali }}">← Kembali ke rincian</a></p>
+<h1>Ubah atau batalkan catatan #{{ ident }}</h1>
+<p>Tercatat {{ stok.jumlah_karung }} karung · {{ angka(stok.berat_total_kg) }} kg. Pemilik, jenis produk, sumber dan lokasi tetap.</p>
+<p>Untuk membetulkan salah input sebelum barang dipakai. Pembongkaran atau penggantian kemasan fisik tetap melalui Kemas Ulang.</p>
+{% if pesan_gagal %}<p role="alert" tabindex="-1" autofocus>{{ pesan_gagal }} Isian belum disimpan.</p>{% endif %}
+{% if alasan_terkunci %}<p role="status">{{ alasan_terkunci }}</p>{% else %}
+{% if not plan %}
+<form method="post" action="/koreksi-catatan/packing/{{ ident }}/periksa" data-packing-form>
+<input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kunci" value="{{ form.kunci }}">
+<label for="packing-aksi">Tindakan</label><select id="packing-aksi" name="aksi"><option value="ubah" {% if form.aksi=='ubah' %}selected{% endif %}>Ubah catatan</option><option value="batal" {% if form.aksi=='batal' %}selected{% endif %}>Batalkan catatan</option></select>
+<label for="packing-jumlah">{{ 'Bobot yang benar (kg)' if stok.curah_kemas_ulang else 'Jumlah karung yang benar' }}</label><input id="packing-jumlah" name="jumlah" type="number" step="{{ '0.01' if stok.curah_kemas_ulang else '1' }}" min="0" value="{{ form.jumlah }}" required>
+<p>Untuk Batalkan catatan, isi 0. Bobot packing dihitung dari jumlah karung × ukuran kemasan; bobot curah tetap dua desimal.</p>
+<label for="packing-alasan">Alasan (wajib)</label><textarea id="packing-alasan" name="alasan" rows="3" minlength="5" maxlength="2000" required>{{ form.alasan }}</textarea>
+<button class="btn" type="submit">Periksa dampak</button> <a data-utuh href="{{ kembali }}">Tutup tanpa menyimpan</a>
+</form>
+{% else %}
+<section aria-label="Dampak koreksi packing"><h2>Periksa perubahan</h2><dl>
+<dt>Karung</dt><dd>{{ plan.sebelum.jumlah_karung }} → {{ plan.sesudah.jumlah_karung }}</dd>
+<dt>Bobot</dt><dd>{{ angka(plan.sebelum.berat_total_kg) }} → {{ angka(plan.sesudah.berat_total_kg) }} kg</dd>
+<dt>Karung kosong pemilik di lokasi asal</dt><dd>{{ plan.dampak.karung_kosong_sebelum }} → {{ plan.dampak.karung_kosong_sesudah }} lembar</dd>
+<dt>Hasil proses belum dialokasikan</dt><dd>{{ angka(plan.dampak.curah_proses_sebelum) }} → {{ angka(plan.dampak.curah_proses_sesudah) }} kg</dd></dl>
+<p>Alasan: {{ plan.alasan }}</p><p>Catatan asal dan riwayat perubahan tetap tersimpan. Tidak ada transaksi lain yang dibatalkan.</p>
+<form method="post" action="/koreksi-catatan/packing/{{ ident }}/simpan">
+<input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kunci" value="{{ form.kunci }}"><input type="hidden" name="dasar" value="{{ dasar }}">
+{% for key in ['aksi','jumlah','alasan'] %}<input type="hidden" name="{{ key }}" value="{{ form[key] }}">{% endfor %}
+<label><input type="checkbox" name="konfirmasi" value="ya" required> Saya menyetujui dampak {{ 'pembatalan' if plan.aksi=='batal' else 'koreksi' }} ini.</label>
+<button class="btn" type="submit">{{ 'Batalkan catatan & pulihkan saldo' if plan.aksi=='batal' else 'Simpan perubahan' }}</button> <a data-utuh href="{{ kembali }}">Tutup tanpa menyimpan</a></form></section>
+{% endif %}{% endif %}
+<section><h2>Riwayat koreksi</h2>{% for e in riwayat %}<p>{{ e.waktu|jam('%d/%m/%Y %H:%M') }} · {{ e.muatan.aksi|title }} · {{ angka(e.muatan.sebelum.berat_total_kg) }} → {{ angka(e.muatan.sesudah.berat_total_kg) }} kg<br>{{ e.muatan.alasan }}</p>{% else %}<p>Belum ada koreksi pada catatan ini.</p>{% endfor %}</section>
+</article>
+{% endblock %}

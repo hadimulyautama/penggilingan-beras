@@ -16,7 +16,11 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest.fixture
-async def packing_curah(pg, sosoh):
+async def packing_curah(pg, sosoh, monkeypatch):
+    # Simulate pre-binding native writers; do not delete immutable events.
+    from unittest.mock import AsyncMock
+    from app.services import koreksi_packing
+    monkeypatch.setattr(koreksi_packing, "catat_asal", AsyncMock())
     async with pg() as db:
         user = await db.get(User, sosoh['user'])
         await fg.catat_packing(db, user=user, kode_pol=sosoh['kode'],
@@ -48,14 +52,14 @@ async def test_packing_curah_jujur_tentang_batas_dan_tidak_menulis(pg, packing_c
             for ident, label in zip(packing_curah['ids'], packing_curah['labels']):
                 href = f'/koreksi-catatan/packing/{ident}'
                 link = history.select_one(f'a[href="{href}"]')
-                assert link and 'hanya baca; koreksi/batal belum tersedia' in link.parent.get_text()
+                assert link and 'rincian & batas koreksi' in link.parent.get_text()
                 for _ in range(2):
                     r = await c.get(href)
                     assert r.status_code == 200
                     main = isi(r.text)
                     assert label in main.get_text(' ', strip=True)
                     assert main.select_one('#packing-hanya-baca')
-                    assert 'belum tersedia di aplikasi' in main.get_text()
+                    assert 'Catatan lama belum mempunyai bukti asal terikat' in main.get_text()
                     assert 'mintakan koreksi' not in main.get_text()
                     assert not main.select('form:not([action="/pengaturan/terik"]),[data-post],[data-aksi]')
                     assert not main.select('a[href^="/koreksi-bahan"]')

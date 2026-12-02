@@ -227,6 +227,8 @@ async def catat_packing(
         jasa_id=pemilik,
     )
     db.add(fg)
+    from app.services.koreksi_packing import catat_asal
+    await catat_asal(db, fg, user)
     await log_activity(
         db, table_name="finished_goods_stock", record_id=proc.id, action="INSERT",
         changed_by=user.id,
@@ -302,6 +304,8 @@ async def catat_curah(
     )
     db.add(fg)
     await db.flush()
+    from app.services.koreksi_packing import catat_asal
+    await catat_asal(db, fg, user)
     await log_activity(
         db, table_name="finished_goods_stock", record_id=fg.id, action="INSERT",
         changed_by=user.id, gudang="g2",

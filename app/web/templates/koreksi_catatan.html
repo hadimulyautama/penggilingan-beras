@@ -4,11 +4,12 @@
 <h1>{{ catatan.kode }}</h1>
 <p>{{ '{:,.2f}'.format(catatan.jumlah).replace(',', '_').replace('.', ',').replace('_', '.') }} kg · {{ catatan.status }}</p>
 <p>Asal: {{ sumber }} · {{ waktu }} · dicatat oleh {{ pencatat }}</p>
-{% if catatan.hanya_baca %}
+{% if packing_koreksi %}
 <section aria-labelledby="packing-hanya-baca">
-  <h2 id="packing-hanya-baca">Rincian catatan — hanya baca</h2>
-  <p>Koreksi atau pembatalan packing manual dan pencatatan curah belum tersedia di aplikasi.</p>
-  <p>Catatan ini dapat menjadi penghalang koreksi hasil proses asal. Stok dan karung yang sudah dipakai tidak dibatalkan otomatis. Jejak audit dapat diperiksa, tetapi belum menyediakan tindakan pembatalan untuk catatan ini.</p>
+{% if packing_koreksi.alasan_terkunci %}<h2 id="packing-hanya-baca">Rincian catatan — hanya baca</h2><p>{{ packing_koreksi.alasan_terkunci }}</p>{% else %}
+<h2 id="packing-hanya-baca">Koreksi salah input</h2><p>Sebelum barang dipakai, jumlah packing atau curah dapat diubah atau dibatalkan dengan alasan dan pemeriksaan dampak.</p>
+<a class="btn" data-utuh href="/koreksi-catatan/packing/{{ packing_koreksi.stok.id }}/koreksi">Ubah / Batalkan catatan</a>{% endif %}
+<p>Catatan asal dan jejak audit tetap disimpan. Pembatalan barang yang sudah dipakai tidak dilakukan otomatis.</p>
 </section>
 {% else %}
 <p>Periksa riwayat pemakaian dan barang keluar sebelum mengoreksi asalnya. Jangan menghapus catatan hilir yang barangnya sudah dipakai; mintakan koreksi berjejak kepada Admin.</p>

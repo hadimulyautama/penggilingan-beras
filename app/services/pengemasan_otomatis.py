@@ -15,7 +15,9 @@ async def terkait(db,proc,jenis):
     moves=[]
     for model in (BerasKeSilo,HasilSampingKeSilo):
         moves+=list((await db.scalars(select(model).where(model.polishing_process_id==proc.id,model.jenis==jenis).order_by(model.id))).all())
-    return rows,lots,moves
+    from app.services.koreksi_packing import batal_sah
+    dibatalkan = await batal_sah(db, rows)
+    return [r for r in rows if r.id not in dibatalkan],lots,moves
 
 async def pastikan_hasil(db,proc,lama,baru):
     """Hanya jenis yang berkurang. Pencatatan tersimpan tidak dihapus otomatis.

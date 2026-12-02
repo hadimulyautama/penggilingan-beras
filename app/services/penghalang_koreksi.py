@@ -43,7 +43,12 @@ async def daftar(db, jenis, id_):
                 continue
             kondisi = ((model.source_type == 'polishing') & (model.source_id == id_)
                        if tipe in ('packing','stok-samping') else model.polishing_process_id == id_)
-            hasil += [rincian(x, tipe) for x in (await db.scalars(select(model).where(kondisi))).all()]
+            rows = (await db.scalars(select(model).where(kondisi))).all()
+            if tipe == 'packing':
+                from app.services.koreksi_packing import batal_sah
+                canceled = await batal_sah(db, rows)
+                rows = [r for r in rows if r.id not in canceled]
+            hasil += [rincian(x, tipe) for x in rows]
     elif jenis == 'transfer':
         intakes = (await db.scalars(select(PkGudang2Intake).where(
             PkGudang2Intake.internal_transfer_id == id_, PkGudang2Intake.dibatalkan_pada.is_(None)))).all()
