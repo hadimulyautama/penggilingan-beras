@@ -31,12 +31,20 @@ async def rencana(db, user, src, destination):
 
 
 async def simpan(db, user, target):
-    if not target['new_order']:
+    # A legacy destination is already validated/locked by tujuan(). Customer
+    # destinations are revalidated under locks after the signed review.
+    if target['customer'] is None:
         return target['owner']
     customer = await db.get(Pelanggan, target['customer'],
                             populate_existing=True, with_for_update=True)
     if not customer or customer.status != 'aktif' or customer.deleted_at is not None:
         raise s.InventoryError('Pelanggan tujuan berubah. Periksa ulang sebelum menyimpan.')
+    if not target['new_order']:
+        order = await db.get(Jasa, target['owner'],
+                             populate_existing=True, with_for_update=True)
+        if not order or order.status != 'berjalan' or order.pelanggan_id != customer.id:
+            raise s.InventoryError('Administrasi pelanggan berubah. Periksa ulang tujuan sebelum menyimpan.')
+        return order.id
     if await db.scalar(select(Jasa.id).where(
             Jasa.pelanggan_id == customer.id, Jasa.status == 'berjalan').limit(1)):
         raise s.InventoryError('Administrasi pelanggan berubah. Periksa ulang tujuan sebelum menyimpan.')

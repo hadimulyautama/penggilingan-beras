@@ -1,5 +1,6 @@
 """Pelanggan tujuan tidak bergantung pada pesanan yang sedang berjalan."""
 from decimal import Decimal as D
+import asyncio
 import pytest
 from sqlalchemy import select,func
 from app.models import User,Pelanggan,Jasa,Peristiwa,FinishedGoodsStock
@@ -93,3 +94,43 @@ async def test_pelanggan_tanpa_pesanan_di_kedua_jalur_stok(pg,world,route):
         result=await (fifo.simpan(db,user=await db.get(User,world['user']),selection=selection,req=body) if route=='fifo' else auto.simpan(db,user=await db.get(User,world['user']),kind=auto.KIND,id=source,req=body));await db.commit()
         order=await db.scalar(select(Jasa).where(Jasa.pelanggan_id==pid));assert order.peristiwa_id==result['events'][0]
         assert (await db.get(Peristiwa,result['events'][0])).muatan['customer']==order.id
+
+@pytest.mark.parametrize('change',['customer','order'])
+async def test_tujuan_diperiksa_ulang_sebelum_dipakai(pg,world,change):
+    from app.services import kepemilikan_tujuan as target
+    async with pg() as db:
+        u=await db.get(User,world['user']);jid=world['owners'][2];j=await db.get(Jasa,jid)
+        src=dict(kind='barang',owner=world['owners'][0])
+        plan=await target.rencana(db,u,src,'pelanggan:'+str(j.pelanggan_id))
+        assert not plan['new_order'] and plan['owner']==jid
+        if change=='customer':(await db.get(Pelanggan,j.pelanggan_id)).status='nonaktif'
+        else:j.status='selesai'
+        await db.commit()
+        with pytest.raises(native.InventoryError,match='berubah'):await target.simpan(db,u,plan)
+        await db.rollback();assert not await db.scalar(select(Peristiwa.id))
+
+async def test_dua_sumber_ke_pelanggan_baru_tidak_menyimpan_review_basi(pg,world):
+    async with pg() as db:
+        p=await customer(db);await db.commit();pid=p.id;requests=[]
+        for rid in [world['source'],world['other']]:
+            body=await req(db,world,'barang',rid,'pelanggan:'+str(pid),10)
+            checked=await s.periksa(db,user=await db.get(User,world['user']),kind='barang',id=rid,req=body)
+            body.update(review=checked['review'],confirm=True);requests.append((rid,body))
+        await db.rollback()
+    async def save(item):
+        rid,body=item
+        async with pg() as db:
+            try:
+                await s.simpan(db,user=await db.get(User,world['user']),kind='barang',id=rid,req=body);await db.commit();return 'ok'
+            except native.InventoryError:
+                await db.rollback();return 'review_baru'
+    assert sorted(await asyncio.gather(*(save(x) for x in requests)))==['ok','review_baru']
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(Jasa).where(Jasa.pelanggan_id==pid))==1
+        assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==s.OP))==1
+
+async def test_nama_pelanggan_persen_dan_garis_bawah_literal(pg,world):
+    async with pg() as db:
+        exact=await customer(db,'Nama 100%_Uji');await customer(db,'Nama 100xxUji');await db.commit()
+        rows=await s.pelanggan(db,user=await db.get(User,world['user']),kind='barang',id=world['source'],q='100%_Uji')
+        assert rows['items']==[{'value':'pelanggan:'+str(exact.id),'label':'Nama 100%_Uji'}]
