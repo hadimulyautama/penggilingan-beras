@@ -12,7 +12,8 @@ from app.penggilingan.inventory.models import ReturRincian, ReturPemeriksaanLog
 from app.services import peristiwa as buku, koreksi_persediaan_dasar as d
 from app.services import retur_pengajuan as native
 from app.services.kepemilikan import raw
-from app.services.cakupan_fasilitas import boleh_objek
+from app.services.cakupan_fasilitas import boleh_objek, batas
+from app.models.cermin import TERMASUK_DIBATALKAN
 from app.database import now_local
 
 ASAL = 'retur_pelanggan_asal_terikat'
@@ -32,7 +33,8 @@ async def cuplikan(db, receipt, rincian, bindings, *, lock=False):
         stock = None
         if bind.get('stock_type'):
             model = STOK[bind['stock_type']]
-            q = select(model).where(model.id == bind['stock_id']).execution_options(populate_existing=True)
+            q = select(model).where(model.id == bind['stock_id']).execution_options(populate_existing=True,
+                **({TERMASUK_DIBATALKAN:True} if model is PK else {}))
             stock = await db.scalar(q.with_for_update() if lock else q)
             if stock is None: raise ValueError('Stok penerimaan tidak ditemukan.')
         projection = await db.get(Proyeksi, stock.peristiwa_id, populate_existing=True) if isinstance(stock, PK) else None
@@ -74,8 +76,13 @@ async def ambil(db, ident, user, *, lock=False):
     current = await cuplikan(db,receipt,rincian,origin.muatan['bindings'],lock=lock) if origin else None
     if current:
         for row in current['barang']:
-            if row['stock_type'] and not await boleh_objek(db,user,STOK[row['stock_type']],row['stock_id']):
-                raise ValueError('Stok retur tidak tersedia dalam cakupan ini.')
+            if row['stock_type']:
+                model=STOK[row['stock_type']]
+                # Native cancelled-mirror visibility only; the exact same
+                # warehouse predicate and all tenant fences still apply.
+                scoped=await db.scalar(select(model.id).where(model.id==row['stock_id'],batas(user,model))
+                    .execution_options(**({TERMASUK_DIBATALKAN:True} if model is PK else {})))
+                if not scoped:raise ValueError('Stok retur tidak tersedia dalam cakupan ini.')
             model = MillingProcess if row['asal']['item_type']=='pk_langsung' else GabahKeringLot if row['asal']['item_type']=='gabah_langsung' else None
             source = row['asal'].get('milling_process_id' if model is MillingProcess else 'gabah_kering_lot_id')
             if model and (not source or not await boleh_objek(db,user,model,source)):
