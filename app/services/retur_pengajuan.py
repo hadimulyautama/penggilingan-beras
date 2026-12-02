@@ -16,6 +16,29 @@ from app.services.retur import angka
 from app.services.retur_pemeriksaan import BarisBobot, periksa_bobot
 
 
+def bentuk_stok(muatan):
+    """Legacy is intact packaging; v2 explicitly separates physical bags.
+
+    Unknown formats fail closed. A physical opened bag is not an intact
+    stock bag, and must not exhaust the shipment's intact-bag allowance.
+    """
+    if 'format_retur' not in muatan and 'bentuk_stok' not in muatan:
+        return 'kemasan'
+    if (muatan.get('format_retur') != 2 or muatan.get('bentuk_stok') != 'curah'
+            or muatan.get('item_type') != 'finished_goods'):
+        raise ValueError('Format penerimaan retur belum didukung. Periksa versi aplikasi.')
+    return 'curah'
+
+
+def karung_stok(muatan):
+    return 0 if bentuk_stok(muatan) == 'curah' else muatan['jumlah_karung']
+
+
+def jumlah_input(muatan):
+    return (muatan['jumlah_karung'] if muatan['item_type'] == 'finished_goods'
+            and bentuk_stok(muatan) != 'curah' else muatan['berat_kg'])
+
+
 async def kunci_asal(db, pengiriman_id):
     asal = await db.scalar(select(OutgoingRecord).where(
         OutgoingRecord.id == pengiriman_id).with_for_update().execution_options(populate_existing=True))
@@ -81,10 +104,10 @@ async def sisa_asal(db, pengiriman_id, *, kecuali=None):
             identitas = m.get('outgoing_item_id')
             if identitas not in terpakai:
                 raise ValueError('Hubungan rincian retur perlu diperiksa administrator.')
-            terpakai[identitas]['karung'] += m['jumlah_karung']
+            terpakai[identitas]['karung'] += karung_stok(m)
             terpakai[identitas]['kg'] += Decimal(m['berat_kg'])
             if r.customer_return_id:
-                terpakai[identitas]['diterima_karung'] += m['jumlah_karung']
+                terpakai[identitas]['diterima_karung'] += karung_stok(m)
                 terpakai[identitas]['diterima_kg'] += Decimal(m['berat_kg'])
     # Penerimaan historis yang memiliki tautan item eksplisit tetapi tidak
     # mempunyai pengajuan juga menghabiskan batas. Yang sudah terwakili JSON
@@ -104,7 +127,8 @@ async def sisa_asal(db, pengiriman_id, *, kecuali=None):
     return items, terpakai
 
 
-async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_item=None):
+async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_item=None,
+                      *, bentuk_item=None):
     """Identitas/pemilik selalu dari item asal; klien hanya mengirim jumlah.
 
     Barang jadi dihitung ukuran × karung seperti penerimaan lama. Bahan dan
@@ -115,6 +139,9 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
         raise ValueError('Item bukan bagian dari pengiriman asal.')
     hasil = []
     for item in items:
+        bentuk = (bentuk_item or {}).get(item.id, 'kemasan')
+        if bentuk not in ('kemasan', 'curah') or (bentuk == 'curah' and item.item_type != 'finished_goods'):
+            raise ValueError('Bentuk penerimaan retur tidak sah untuk barang asal.')
         nilai = angka(jumlah.get(item.id, '0'), 'Jumlah retur', 1_000_000, '.01')
         if nilai == 0:
             continue
@@ -122,14 +149,22 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
         tara = None
         material_id = ukuran_id = None
         if item.item_type == 'finished_goods':
-            if nilai != int(nilai):
-                raise ValueError('Jumlah retur barang kemasan harus karung bulat.')
-            count = int(nilai)
             sku = await db.get(ProductSku, item.product_sku_id)
             ukuran = await db.get(PackageSize, sku.package_size_id) if sku else None
             if not ukuran or ukuran.ukuran_kg <= 0:
                 raise ValueError('Ukuran kemasan barang asal tidak sah.')
-            berat = Decimal(str(ukuran.ukuran_kg)) * count
+            if bentuk == 'curah':
+                # Actual returned mass; the container count is only for
+                # tolerance. It never creates an intact nominal stock bag.
+                n = angka((karung_item or {}).get(item.id), 'Jumlah karung fisik', 100_000, '1')
+                if n != int(n):
+                    raise ValueError('Jumlah karung fisik harus bulat.')
+                count, berat = int(n), nilai
+            else:
+                if nilai != int(nilai):
+                    raise ValueError('Jumlah retur barang kemasan harus karung bulat.')
+                count = int(nilai)
+                berat = Decimal(str(ukuran.ukuran_kg)) * count
             material_id, ukuran_id = sku.packaging_material_id, sku.package_size_id
         elif item.item_type in ('pk_langsung', 'pk_g2', 'gabah_langsung', 'byproduct_curah'):
             if ((item.item_type == 'pk_langsung' and item.milling_process_id is None)
@@ -161,7 +196,7 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
         else:
             raise ValueError('Jenis item pengiriman belum memiliki aturan penerimaan retur.')
         if (item.jumlah_karung is not None
-                and count + terpakai[item.id]['karung'] > item.jumlah_karung):
+                and (0 if bentuk == 'curah' else count) + terpakai[item.id]['karung'] > item.jumlah_karung):
             raise ValueError('Jumlah retur kumulatif melebihi jumlah karung yang dikirim.')
         if berat + terpakai[item.id]['kg'] > Decimal(str(item.berat_kg)):
             raise ValueError('Jumlah retur kumulatif melebihi berat yang dikirim.')
@@ -177,6 +212,8 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
             # Nilai ini hanya untuk pemeriksaan, tidak dikirim sebagai
             # potongan tara ke Pos Timbang atau ke penerimaan stok.
             tara_toleransi_kg=str(tara) if tara is not None else None))
+        if bentuk == 'curah':
+            hasil[-1].update(format_retur=2, bentuk_stok='curah')
     if not hasil:
         raise ValueError('Isi jumlah retur lebih dari nol pada minimal satu barang.')
     if sum(m['jumlah_karung'] for m in hasil) > 100_000:

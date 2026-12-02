@@ -174,15 +174,20 @@ def field_names(current):
     return ['jumlah_'+str(x['item']['id']) for x in current['barang']]
 
 
+def barang_kemasan(row):
+    return (row['asal']['item_type']=='finished_goods'
+            and not (row.get('stok') or {}).get('curah_kemas_ulang',False))
+
+
 async def data(db,ident,user):
     receipt,rincian,origin,last,current,reason=await konteks(db,ident,user)
     terminal=bool(last and last.muatan['aksi']=='batal')
     fields=[];values={}
     if not reason:
         for x in current['barang']:
-            number=x['item']['jumlah_karung'] if x['asal']['item_type']=='finished_goods' else x['item']['berat_total_kg']
+            number=x['item']['jumlah_karung'] if barang_kemasan(x) else x['item']['berat_total_kg']
             name='jumlah_'+str(x['item']['id']);values[name]=str(number)
-            fields.append(dict(name=name,label=f"Item pengiriman #{x['asal']['id']} · {'karung' if x['asal']['item_type']=='finished_goods' else 'kg'} yang benar",step='1' if x['asal']['item_type']=='finished_goods' else '0.01'))
+            fields.append(dict(name=name,label=f"Item pengiriman #{x['asal']['id']} · {'karung utuh' if barang_kemasan(x) else 'kg curah' if x['asal']['item_type']=='finished_goods' else 'kg'} yang benar",step='1' if barang_kemasan(x) else '0.01'))
     fields.append(dict(name='catatan',label='Catatan penerimaan',type='text'));values['catatan']=receipt.catatan or ''
     return dict(judul=f'Retur pelanggan {receipt.kode}',kembali=f'/retur/{ident}',
         alasan_terkunci=reason if terminal else None,boleh_batal=not reason,
@@ -202,9 +207,9 @@ async def rencana(db,ident,user,req,*,lock=False):
     after=deepcopy(before)
     changed=False;quantity={}
     for x in before['barang'] if not reason else []:
-        name='jumlah_'+str(x['item']['id']);value=d.jumlah(clean[name],bulat=x['asal']['item_type']=='finished_goods')
+        name='jumlah_'+str(x['item']['id']);value=d.jumlah(clean[name],bulat=barang_kemasan(x))
         if clean['aksi']=='batal' and value:raise ValueError('Untuk membatalkan isi semua jumlah 0.')
-        old=D(x['item']['jumlah_karung'] if x['asal']['item_type']=='finished_goods' else x['item']['berat_total_kg'])
+        old=D(x['item']['jumlah_karung'] if barang_kemasan(x) else x['item']['berat_total_kg'])
         changed=changed or value!=old
         quantity[x['asal']['id']]=format(value,'f')
     muatan=None;tiket_stamp=None
@@ -218,10 +223,12 @@ async def rencana(db,ident,user,req,*,lock=False):
         if tiket['status_tiket']!='SELESAI':raise ValueError('Koreksi jumlah memerlukan tiket timbang selesai dan aktif.')
         items,used=await native.sisa_asal(db,parent.id,kecuali=rincian.id)
         # An edit cannot introduce a new source/owner not in the receipt.
-        old_payload={m['outgoing_item_id']:m for m in rincian.muatan}
+        old_payload={m['outgoing_item_id']:m for m in origin.muatan['awal']['pengajuan']['muatan']}
+        old_payload.update({m['outgoing_item_id']:m for m in rincian.muatan})
         muatan=await native.susun_muatan(db,items,used,quantity,
             {i:m.get('packaging_material_id') for i,m in old_payload.items()},
-            {i:m.get('jumlah_karung',0) for i,m in old_payload.items()})
+            {i:m.get('jumlah_karung',0) for i,m in old_payload.items()},
+            bentuk_item={i:native.bentuk_stok(m) for i,m in old_payload.items()})
         for m in muatan:m['catatan_item']=old_payload.get(m['outgoing_item_id'],{}).get('catatan_item','')
         from app.services.retur_pemeriksaan import periksa_bobot,BarisBobot
         result=periksa_bobot([BarisBobot(D(m['berat_kg']),m['jumlah_karung'],
@@ -242,13 +249,18 @@ async def rencana(db,ident,user,req,*,lock=False):
         by_id={m['outgoing_item_id']:m for m in muatan}
         reductions={};capacity_delta={}
         for x in after['barang']:
-            new=by_id.get(x['asal']['id']);kg=D(new['berat_kg']) if new else D(0);count=new['jumlah_karung'] if new else 0
+            new=by_id.get(x['asal']['id']);kg=D(new['berat_kg']) if new else D(0);count=native.karung_stok(new) if new else 0
             x['item'].update(jumlah_karung=count,berat_total_kg=format(kg.normalize(),'f'))
             original=next(a for a in before['barang'] if a['item_id']==x['item_id'])
             removed=D(original['item']['berat_total_kg'])-kg
             if removed>0:
                 source=x['asal']
-                if x['stock_type']=='barang':
+                if x['stock_type']=='barang' and x['stok'].get('curah_kemas_ulang'):
+                    # The origin snapshot and downstream-use guard above
+                    # prove this exact loose batch is still untouched.
+                    key=('curah_barang',x['stock_id'])
+                    free=D(x['stok']['berat_total_kg'])
+                elif x['stock_type']=='barang':
                     key=('barang',source['product_sku_id'],source['rice_quality_standard_id'],source['jasa_id'])
                     from app.penggilingan.inventory.finished_goods import hitung_stok_finished_goods
                     free=(await hitung_stok_finished_goods(db,source['product_sku_id'],source['rice_quality_standard_id'],jasa_id=source['jasa_id']))['kg']

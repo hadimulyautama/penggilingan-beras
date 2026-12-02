@@ -90,14 +90,15 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         return None
     items, terpakai = await pengajuan.sisa_asal(db, asal.id, kecuali=rincian.id)
     # Validasi ulang terhadap aktual pengiriman, bukan percaya snapshot JSON.
-    jumlah = {m['outgoing_item_id']: str(m['jumlah_karung'] if m['item_type'] == 'finished_goods'
-                                       else m['berat_kg']) for m in rincian.muatan}
+    jumlah = {m['outgoing_item_id']: str(pengajuan.jumlah_input(m)) for m in rincian.muatan}
+    bentuk = {m['outgoing_item_id']: pengajuan.bentuk_stok(m) for m in rincian.muatan}
     sebelum = pengajuan.cuplikan(rincian)
     notes = {m['outgoing_item_id']: m.get('catatan_item', '') for m in rincian.muatan}
     kemasan = {m['outgoing_item_id']: m.get('packaging_material_id') for m in rincian.muatan}
     karung = {m['outgoing_item_id']: m['jumlah_karung'] for m in rincian.muatan}
     rincian.muatan = [dict(m, catatan_item=notes.get(m['outgoing_item_id'], ''))
-        for m in await pengajuan.susun_muatan(db, items, terpakai, jumlah, kemasan, karung)]
+        for m in await pengajuan.susun_muatan(db, items, terpakai, jumlah, kemasan, karung,
+                                            bentuk_item=bentuk)]
     hasil = await pengajuan.periksa(db, rincian, tiket=tiket,
         pelaku_id=pelaku.id if pelaku else None, sebelum=sebelum)
     await db.flush()
@@ -137,7 +138,7 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         item = CustomerReturnItem(customer_return_id=receipt.id,
             outgoing_item_id=asal_item.id, product_sku_id=asal_item.product_sku_id,
             rice_quality_standard_id=asal_item.rice_quality_standard_id,
-            jumlah_karung=m['jumlah_karung'], berat_total_kg=berat, jasa_id=asal_item.jasa_id,
+            jumlah_karung=pengajuan.karung_stok(m), berat_total_kg=berat, jasa_id=asal_item.jasa_id,
             catatan=m.get('catatan_item') or None)
         db.add(item); await db.flush()
         stock = None
@@ -145,10 +146,10 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         if asal_item.item_type == 'finished_goods':
             stock = FinishedGoodsStock(product_sku_id=asal_item.product_sku_id,
                 rice_quality_standard_id=asal_item.rice_quality_standard_id,
-                source_type='retur', source_id=receipt.id, jumlah_karung=m['jumlah_karung'],
+                source_type='retur', source_id=receipt.id, jumlah_karung=pengajuan.karung_stok(m),
                 berat_total_kg=berat, warehouse_id=gudang['g2'].id, waktu=now,
                 input_by=penerima_id, jasa_id=asal_item.jasa_id,
-                kemasan_mengurangi_stok=False)
+                kemasan_mengurangi_stok=False,curah_kemas_ulang=pengajuan.bentuk_stok(m)=='curah')
             db.add(stock); await db.flush()
             item.finished_goods_stock_id = stock.id
             stock_type = 'barang'

@@ -12,6 +12,7 @@ from app.models import (CustomerReturn, CustomerReturnItem, OutgoingRecord,
                         OutgoingItem, ProductSku, PackagingMaterial, PackageSize,
                         Brand, RiceQualityStandard, Warehouse)
 from app.penggilingan.inventory.models import ReturRincian
+from app.services.retur_pengajuan import bentuk_stok
 
 
 def _angka_sama(a, b):
@@ -88,7 +89,7 @@ async def baca(db, tid):
             merek=brand.nama if brand else None, mutu=mutu.kode if mutu else None,
             kemasan=material.nama if material else None, ukuran_kg=str(size.ukuran_kg) if size else None,
             jumlah_karung=m.get('jumlah_karung'), berat_kg=m.get('berat_kg'),
-            satuan='karung' if (item and item.item_type == 'finished_goods') or sku else 'kg',
+            satuan='kg' if bentuk_stok(m)=='curah' else 'karung' if (item and item.item_type == 'finished_goods') or sku else 'kg',
             tara_toleransi_kg=m.get('tara_toleransi_kg'), jasa_id=m.get('jasa_id'),
             catatan=m.get('catatan_item'), gudang=None))
     from app.services.jasa import nama_pemilik_banyak
