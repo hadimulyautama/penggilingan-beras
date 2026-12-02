@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% macro angka(v) -%}{{ '{:,.2f}'.format(v|float).replace(',', '_').replace('.', ',').replace('_', '.') }}{%- endmacro %}
-{% block judul %}Koreksi packing / curah #{{ ident }}{% endblock %}
+{% block judul %}Packing / curah #{{ ident }}{% endblock %}
 {% block isi %}
 <article style="max-width:760px;margin:auto;padding:16px;overflow-wrap:anywhere" data-editor-perintah data-packing-editor data-preview="{{ '1' if plan else '0' }}">
 <p><a data-utuh href="{{ kembali }}">← Kembali ke rincian</a></p>

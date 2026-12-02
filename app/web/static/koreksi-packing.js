@@ -1,4 +1,4 @@
-(function(){'use strict';const root=document.querySelector('[data-packing-editor]');if(!root)return;
+(function(){'use strict';const root=document.querySelector('[data-packing-editor]');if(!root||root.dataset.packingReady)return;root.dataset.packingReady='1';
  root.querySelector('[role=alert]')?.focus();
  let dirty=root.dataset.preview==='1',submitting=false;
  root.addEventListener('input',()=>{dirty=true;});
