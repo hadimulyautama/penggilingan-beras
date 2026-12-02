@@ -1131,8 +1131,27 @@ async def boleh_ditutup(db: AsyncSession, jasa_id: int) -> tuple[bool, str]:
         return False, ("Belum ada barang masuk untuk pesanan ini — belum ada "
                        "yang bisa diselesaikan.")
     sisa = await sisa_jasa(db, jasa_id)
-    if sisa.ada:
-        bagian = [f"{nama} {kg:,.0f} kg".replace(",", ".")
+    # Administrasi yang lahir dari alih stok tidak memiliki tiket masuk.
+    # Jangan memakai toleransi historis satu kilogram untuk menutup saldo
+    # kecil milik pelanggan baru. Identitasnya berasal dari FK peristiwa
+    # kanonis, bukan teks catatan; kebijakan pesanan legacy tetap sama.
+    from decimal import Decimal, ROUND_HALF_UP
+    saldo_rinci = Decimal(str(sisa.total)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+    alih_kecil = False
+    if not sisa.ada and saldo_rinci >= Decimal('0.01'):
+        from app.models import Jasa, Peristiwa
+        alih_kecil = bool(await db.scalar(select(Peristiwa.id)
+            .join(Jasa, Jasa.peristiwa_id == Peristiwa.id)
+            .where(Jasa.id == jasa_id,
+                Peristiwa.jenis == 'pindah_kepemilikan_rinci',
+                Peristiwa.muatan['kind'].as_string().in_(('barang','curah','curah_barang')),
+                Peristiwa.muatan['customer'].as_integer() == jasa_id).limit(1)))
+    if sisa.ada or alih_kecil:
+        def tampil(kg):
+            if not alih_kecil:
+                return f"{kg:,.0f} kg".replace(',', '.')
+            return f"{kg:,.2f} kg".replace(',', '_').replace('.', ',').replace('_', '.')
+        bagian = [f"{nama} {tampil(kg)}"
                   for nama, kg in (("gabah", sisa.gabah_kg),
                                    ("di pengering", sisa.dryer_kg),
                                    ("di silo", sisa.silo_kg),
@@ -1142,7 +1161,7 @@ async def boleh_ditutup(db: AsyncSession, jasa_id: int) -> tuple[bool, str]:
                                    ("broken", sisa.broken_kg),
                                    ("hasil samping curah", sisa.samping_kg),
                                    ("barang jadi", sisa.barang_jadi_kg))
-                  if kg > 1.0]
+                  if (Decimal(str(kg)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP) >= Decimal('0.01') if alih_kecil else kg > 1.0)]
         return False, ("Masih ada barang pesanan ini di pabrik: "
                        + " · ".join(bagian) + ".")
     return True, ""

@@ -144,8 +144,11 @@ async def test_nama_sama_dibedakan_juga_di_pratinjau(pg,world):
         plan=await s.periksa(db,user=u,kind='barang',id=world['source'],req=body)
         assert plan['plan']['to_label']==f'Nama pelanggan sama · pelanggan #{b.id}'
 
-@pytest.mark.parametrize('kind',['barang','curah','curah_barang'])
-async def test_administrasi_baru_tidak_bisa_dibatalkan_dan_selesai_setelah_stok_habis(pg,world,kind):
+@pytest.mark.parametrize('kind,amount',[
+    ('barang',10),('curah',10),('curah_barang',10),
+    ('curah','0.01'),('curah','0.50'),('curah','1.00'),
+    ('curah_barang','0.01'),('curah_barang','0.50'),('curah_barang','1.00')])
+async def test_administrasi_baru_tidak_bisa_dibatalkan_dan_selesai_setelah_stok_habis(pg,world,kind,amount):
     from app.services import jasa
     async with pg() as db:
         p=await customer(db,'Pelanggan lifecycle');await db.commit();pid=p.id
@@ -153,7 +156,7 @@ async def test_administrasi_baru_tidak_bisa_dibatalkan_dan_selesai_setelah_stok_
         if kind=='curah_barang':
             row=await db.get(FinishedGoodsStock,world['source'])
             row.curah_kemas_ulang=True;row.jumlah_karung=0;await db.commit();rid=row.id
-        body=await req(db,world,kind,rid,'pelanggan:'+str(pid),10)
+        body=await req(db,world,kind,rid,'pelanggan:'+str(pid),amount)
         checked=await s.periksa(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body)
         body.update(review=checked['review'],confirm=True)
         await s.simpan(db,user=await db.get(User,world['user']),kind=kind,id=rid,req=body);await db.commit()
@@ -166,7 +169,7 @@ async def test_administrasi_baru_tidak_bisa_dibatalkan_dan_selesai_setelah_stok_
         assert not (await jasa.boleh_ditutup(db,jid))[0]
         target=await db.scalar(select(native.MODELS[kind]).where(native.MODELS[kind].jasa_id==jid))
         assert target is not None
-        back=await req(db,world,kind,target.id,'pabrik',10)
+        back=await req(db,world,kind,target.id,'pabrik',amount)
         reviewed=await s.periksa(db,user=await db.get(User,world['user']),kind=kind,id=target.id,req=back)
         back.update(review=reviewed['review'],confirm=True)
         await s.simpan(db,user=await db.get(User,world['user']),kind=kind,id=target.id,req=back);await db.commit()
