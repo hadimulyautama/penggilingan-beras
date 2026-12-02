@@ -12,6 +12,10 @@ from tests.pg.test_riwayat_giling import _klien
 from tests.pg.test_pengeringan_desain_browser import browser
 pytestmark=pytest.mark.asyncio
 
+@pytest.fixture(autouse=True)
+def iphone_profile(monkeypatch):
+    monkeypatch.setenv('UJI_IPHONE','1')
+
 @pytest.mark.parametrize('width',[390,1280])
 async def test_dropdown_langsung_keyboard_dan_pelanggan_tanpa_pesanan(pg,world,width,tmp_path):
     async with pg() as db:
@@ -24,6 +28,11 @@ async def test_dropdown_langsung_keyboard_dan_pelanggan_tanpa_pesanan(pg,world,w
         await expect(page.get_by_label('Cari pelanggan tujuan')).to_have_count(0)
         await combo.focus();await expect(page.get_by_role('option').first).to_be_visible()
         await expect(page.get_by_role('button',name='Tampilkan pelanggan berikutnya')).to_be_enabled()
+        first=await page.get_by_role('option').count()
+        await page.get_by_role('button',name='Tampilkan pelanggan berikutnya').click()
+        await expect(page.get_by_role('option')).to_have_count(first+20)
+        await expect(combo).to_have_attribute('aria-expanded','true')
+        if width==390:assert await page.evaluate('/iPhone/.test(navigator.userAgent)')
         await page.screenshot(path=str(tmp_path/f'customer-options-{width}.png'),full_page=True)
         await combo.fill('Pelanggan pilihan 41');await expect(page.get_by_role('option',name='Pelanggan pilihan 41',exact=True)).to_be_visible()
         await expect(combo).to_be_focused();await combo.press('ArrowDown');await combo.press('Enter')
@@ -85,14 +94,14 @@ async def test_dropdown_respons_lama_gagal_coba_lagi_tanpa_simpan(pg,world,monke
 
 async def test_respons_simpan_putus_tidak_menggandakan_pelanggan_atau_stok(pg,world):
     from playwright.async_api import async_playwright
-    from tests.profil_browser import mesin
+    from tests.profil_browser import mesin,konteks
     from tests.pg.test_kepemilikan_broken_browser import server
     async with pg() as db:
         p=Pelanggan(nama_pelanggan='Tujuan respons putus');db.add(p);await db.commit();pid=p.id
     async with await _klien(pg,peran='admin') as c:
       async with server() as (origin,state):
        async with async_playwright() as pw:
-        engine=await mesin(pw).launch();context=await engine.new_context(viewport={'width':390,'height':900},service_workers='allow')
+        engine=await mesin(pw).launch();context=await engine.new_context(**konteks(pw,390,900),service_workers='allow')
         await context.add_cookies([dict(name=x.name,value=x.value,url=origin) for x in c.cookies.jar]);page=await context.new_page()
         try:
             await page.goto(f'{origin}/stok/sumber/barang/{world["source"]}?tindakan=pindah')

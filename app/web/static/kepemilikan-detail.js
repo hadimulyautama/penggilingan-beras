@@ -27,7 +27,7 @@ function ownerPicker(){
  const field=el('div',null,'kod-picker'),id='kod-owner-'+crypto.randomUUID(),label=el('label','Pemilik tujuan');label.htmlFor=id;
  const anchor=el('div',null,'kod-picker-anchor'),input=el('input');input.id=id;input.type='text';input.autocomplete='off';input.required=true;input.placeholder='Pilih atau ketik nama pelanggan';input.value=draft.target_query||draft.target_label||'';
  input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');input.setAttribute('aria-controls',id+'-list');input.setAttribute('aria-describedby',id+'-status');
- const arrow=button('▾',()=>{input.focus();open();});arrow.className='kod-picker-arrow';arrow.tabIndex=-1;arrow.setAttribute('aria-label','Buka daftar pemilik tujuan');
+ const arrow=button('▾',()=>{input.focus();open();});arrow.className='kod-picker-arrow';arrow.tabIndex=-1;arrow.onpointerdown=e=>e.preventDefault();arrow.setAttribute('aria-label','Buka daftar pemilik tujuan');
  const popup=el('div',null,'kod-picker-popup');popup.hidden=true;const list=el('div',null,'kod-picker-list');list.id=id+'-list';list.setAttribute('role','listbox');list.setAttribute('aria-label','Pemilik tujuan');
  const live=el('p','Pilih pelanggan dari daftar.','kod-note');live.id=id+'-status';live.setAttribute('role','status');live.setAttribute('aria-live','polite');const footer=el('div',null,'kod-picker-footer');popup.append(list,footer);anchor.append(input,arrow,popup);field.append(label,anchor,live);
  let rows=[],active=-1,query='',page=0,pages=0,loading=false,generation=0,timer=null,loaded=false;
@@ -35,7 +35,7 @@ function ownerPicker(){
  function close(){popup.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;}
  function choose(row){draft.destination=row.value;draft.target_label=row.label;draft.target_query='';input.value=row.label;edited();valid();close();input.focus();}
  function highlight(index){active=index;const options=list.querySelectorAll('[role=option]');options.forEach((o,i)=>{o.setAttribute('aria-selected',String(i===active));});if(options[active]){input.setAttribute('aria-activedescendant',options[active].id);options[active].scrollIntoView({block:'nearest'});}else input.removeAttribute('aria-activedescendant');}
- function draw(){list.replaceChildren();rows.forEach((row,i)=>{const option=el('div',row.label,'kod-picker-option');option.id=id+'-option-'+i;option.setAttribute('role','option');option.setAttribute('aria-selected',String(row.value===draft.destination));option.onpointerdown=e=>e.preventDefault();option.onclick=()=>choose(row);list.append(option);});footer.replaceChildren();if(page<pages){const more=button('Tampilkan pelanggan berikutnya',()=>{input.focus();load(query,page+1,true);});more.disabled=loading;footer.append(more);}active=-1;input.removeAttribute('aria-activedescendant');}
+ function draw(){list.replaceChildren();rows.forEach((row,i)=>{const option=el('div',row.label,'kod-picker-option');option.id=id+'-option-'+i;option.setAttribute('role','option');option.setAttribute('aria-selected',String(row.value===draft.destination));option.onpointerdown=e=>e.preventDefault();option.onclick=()=>choose(row);list.append(option);});footer.replaceChildren();if(page<pages){const more=button('Tampilkan pelanggan berikutnya',()=>{input.focus();load(query,page+1,true);});more.onpointerdown=e=>e.preventDefault();more.disabled=loading;footer.append(more);}active=-1;input.removeAttribute('aria-activedescendant');}
  async function load(q,next=1,append=false){
   const version=++generation;loading=true;query=q;list.setAttribute('aria-busy','true');live.textContent='Memuat pelanggan…';
   if(!append){rows=[];page=0;pages=0;loaded=false;draw();}
@@ -43,7 +43,7 @@ function ownerPicker(){
    const options=append?rows:[];if(!append&&data.factory&&(!q||'pabrik'.includes(q.toLocaleLowerCase('id-ID'))))options.push({value:'pabrik',label:'Pabrik'});
    const seen=new Set(options.map(x=>x.value));for(const row of data.items)if(!seen.has(row.value)){options.push(row);seen.add(row.value);}
    rows=options;page=data.page;pages=data.pages;loaded=true;loading=false;draw();live.textContent=data.total+' pelanggan'+(q?' sesuai pencarian':' tersedia')+(data.total===0?' — tidak ada pelanggan aktif yang cocok.':'');
-  }catch(e){if(version!==generation||!field.isConnected)return;live.textContent='Daftar pelanggan gagal dimuat. Pilihan dan isian tetap tersimpan.';footer.replaceChildren(button('Coba lagi',()=>{input.focus();load(q,next,append);}));}
+  }catch(e){if(version!==generation||!field.isConnected)return;live.textContent='Daftar pelanggan gagal dimuat. Pilihan dan isian tetap tersimpan.';const retry=button('Coba lagi',()=>{input.focus();load(q,next,append);});retry.onpointerdown=e=>e.preventDefault();footer.replaceChildren(retry);}
   finally{if(version===generation){loading=false;list.removeAttribute('aria-busy');}}
  }
  function open(){popup.hidden=false;input.setAttribute('aria-expanded','true');if(!loaded&&!loading)load(draft.target_query||'');}
