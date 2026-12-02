@@ -176,3 +176,65 @@ async def test_administrasi_baru_tidak_bisa_dibatalkan_dan_selesai_setelah_stok_
         assert (await jasa.boleh_ditutup(db,jid))[0]
         await jasa.tutup_pesanan(db,user=await db.get(User,world['user']),jasa_id=jid)
         assert (await db.get(Jasa,jid)).status=='selesai'
+
+async def test_cookie_perusahaan_lain_dan_peran_tidak_membuka_daftar_pelanggan(pg,world,monkeypatch):
+    from tests.pg.test_ruang_perusahaan import siapkan,aktifkan,konfigurasi,B
+    from hmu_identitas.ruang_data import pasang_pagar
+    from hmu_identitas import token
+    from tests.pg.test_riwayat_giling import _klien
+    from app.web import security
+    ruang=await siapkan(pg);await aktifkan(pg,ruang);konfigurasi(monkeypatch,ruang)
+    async with pg() as db:pasang_pagar(db.bind,wajib=True)
+    path=f'/api/stok-sumber/barang/{world["source"]}/pelanggan'
+    async with await _klien(pg,peran='admin') as c:
+        assert (await c.get(path)).status_code==200
+        saved=c.cookies.get(security.NAMA_COOKIE);aid,versi=security.baca_token(saved)
+        foreign=token.buat_token(security._kunci(),akun_id=aid,versi=versi,umur_detik=3600,
+            ekstra={'company_id':ruang.company_id+1,'ruang_id':B})
+        c.cookies.set(security.NAMA_COOKIE,foreign)
+        denied=await c.get(path);assert denied.status_code in (401,403)
+        assert 'Pelanggan B' not in denied.text
+    async with await _klien(pg,peran='operator',gudang='Gudang 2') as c:
+        assert (await c.get(path)).status_code==403
+
+
+def baseline_detail():
+    """Pinned old service for writer-off rollback; lifecycle guards stay on."""
+    import subprocess,types
+    code=subprocess.check_output(['git','show','03055fefe0fe14753ac7ffdd3780c26395ecb2bf:app/services/kepemilikan_detail.py'])
+    module=types.ModuleType('fixture_baseline_ownership_detail')
+    exec(compile(code,'baseline134/kepemilikan_detail.py','exec'),module.__dict__)
+    return module
+
+
+async def test_rollback_writer_lama_retry_koreksi_dan_batal_tetap_aman(pg,world):
+    from tests.pg.test_kepemilikan_koreksi import change
+    from app.services import jasa
+    old=baseline_detail()
+    async with pg() as db:
+        p=await customer(db,'Pelanggan rollback');q=await customer(db,'Tujuan belum disimpan')
+        await db.commit();pid=p.id;qid=q.id;u=await db.get(User,world['user'])
+        body=await req(db,world,'barang',world['source'],'pelanggan:'+str(pid),10)
+        pre=await s.periksa(db,user=u,kind='barang',id=world['source'],req=body)
+        body.update(review=pre['review'],confirm=True)
+        saved=await s.simpan(db,user=u,kind='barang',id=world['source'],req=body);await db.commit()
+        jid=await db.scalar(select(Jasa.id).where(Jasa.pelanggan_id==pid))
+        retry=await old.simpan(db,user=u,kind='barang',id=world['source'],req=body)
+        assert retry['retry'] and retry['events']==saved['events'];await db.commit()
+        pending=await req(db,world,'barang',world['source'],'pelanggan:'+str(qid),1)
+        with pytest.raises(native.InventoryError):
+            await old.simpan(db,user=u,kind='barang',id=world['source'],req={**pending,'confirm':True,'review':'stale-review'})
+        await db.rollback()
+        assert not await db.scalar(select(Jasa.id).where(Jasa.pelanggan_id==qid))
+        assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==90
+    event=saved['events'][0]
+    await change(pg,world,event,5,customer=jid)
+    async with pg() as db:
+        assert not (await jasa.boleh_ditutup(db,jid))[0]
+        with pytest.raises(jasa.JasaError):
+            await jasa.batalkan_pesanan(db,user=await db.get(User,world['user']),jasa_id=jid,sebab='Fixture harus menolak')
+        await db.rollback()
+    await change(pg,world,event,mode='batal',quantity=None)
+    async with pg() as db:
+        assert (await jasa.boleh_ditutup(db,jid))[0]
+        assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==100
