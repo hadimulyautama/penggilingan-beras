@@ -193,6 +193,10 @@ async def test_native_pemakaian_hilir_menahan_save_setelah_preview(pg,kasus,kind
             wh=await db.scalar(select(Warehouse).where(Warehouse.id!=k['warehouse'],Warehouse.aktif.is_(True)))
             if not wh:
                 wh=Warehouse(nama_gudang='Gudang tujuan fixture',kode_fungsi='g1');db.add(wh);await db.flush()
+            from hmu_core.organisasi import Perusahaan,LokasiPabrik,PenempatanGudang
+            co=Perusahaan(kode='PACK-TRANSFER',nama='Perusahaan fixture');db.add(co);await db.flush()
+            site=LokasiPabrik(company_id=co.id,kode='PACK-SITE',nama='Pabrik fixture');db.add(site);await db.flush()
+            db.add_all([PenempatanGudang(warehouse_id=wid,company_id=co.id,lokasi_pabrik_id=site.id) for wid in (k['warehouse'],wh.id)]);await db.flush()
             await transfer_barang.minta(db,user=u,jenis='barang',id=str(row.id),tujuan_id=wh.id,jumlah=1,kunci_kiriman='packing-transfer-fixture',kabari=False)
         else:
             from app.models import Silo

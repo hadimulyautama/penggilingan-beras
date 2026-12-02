@@ -58,7 +58,8 @@ async def penghalang(db, row, origin, last):
     expected = last.muatan['sesudah'] if last else origin.muatan['awal']
     if raw(row) != expected:
         return 'Stok sumber telah berubah di luar koreksi ini. Periksa pemakaian dan jejak sumber terlebih dahulu.'
-    if row.source_type != 'polishing':
+    proc = await db.get(PolishingProcess, row.source_id) if row.source_type == 'polishing' else None
+    if proc is None or proc.status not in ('proses','selesai'):
         return 'Sumber ini bukan packing manual hasil penyosohan yang didukung.'
     # Pool withdrawals have no FG foreign key; a positive pool balance is not
     # proof that this particular batch has never been used.
@@ -197,10 +198,11 @@ async def simpan(db, ident, user, req, *, dasar, kunci):
 
 async def batal_sah(db, rows):
     """Hanya batal terminal berjejak dengan FG nol yang persis cocok."""
-    ids = [r.id for r in rows]
+    ids = [r.id for r in rows if r.jumlah_karung==0 and D(r.berat_total_kg)==0]
     if not ids: return set()
     events = (await db.scalars(select(Peristiwa).where(Peristiwa.jenis == KOREKSI,
         Peristiwa.muatan['stok_id'].as_integer().in_(ids)).order_by(Peristiwa.id))).all()
+    if not events: return set()
     latest = {e.muatan['stok_id']:e for e in events}
     origins = {e.muatan['stok_id']:e.id for e in (await db.scalars(select(Peristiwa).where(Peristiwa.jenis==ASAL, Peristiwa.muatan['stok_id'].as_integer().in_(ids)))).all()}
     return {r.id for r in rows if r.id in latest and latest[r.id].muatan['aksi']=='batal'

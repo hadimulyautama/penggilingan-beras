@@ -1,7 +1,8 @@
 (function(){'use strict';const root=document.querySelector('[data-packing-editor]');if(!root)return;
+ root.querySelector('[role=alert]')?.focus();
  let dirty=root.dataset.preview==='1',submitting=false;
  root.addEventListener('input',()=>{dirty=true;});
- root.addEventListener('click',e=>{if(e.target.closest('[data-packing-discard]'))dirty=false;});
+ root.addEventListener('click',e=>{if(!e.defaultPrevented&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&e.button===0&&e.target.closest('[data-packing-discard]'))dirty=false;});
  root.querySelectorAll('form').forEach(f=>f.addEventListener('submit',e=>{
   if(submitting){e.preventDefault();return;}
   if(window.SESIFORM&&!window.SESIFORM.periksa()){e.preventDefault();return;}
