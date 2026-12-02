@@ -1,0 +1,83 @@
+"""Dropdown tunggal: ketik/pilih, keyboard, dan transaksi native pada fixture."""
+import asyncio
+from pathlib import Path
+from urllib.parse import urlsplit,parse_qs
+import httpx,pytest
+from sqlalchemy import select,func
+from playwright.async_api import expect
+from app.models import Pelanggan,Jasa,Peristiwa,FinishedGoodsStock
+from app.services import kepemilikan_detail as s
+from tests.pg.test_kepemilikan_koreksi import world
+from tests.pg.test_riwayat_giling import _klien
+from tests.pg.test_pengeringan_desain_browser import browser
+pytestmark=pytest.mark.asyncio
+
+@pytest.mark.parametrize('width',[390,1280])
+async def test_dropdown_langsung_keyboard_dan_pelanggan_tanpa_pesanan(pg,world,width,tmp_path):
+    async with pg() as db:
+        customers=[Pelanggan(nama_pelanggan=f'Pelanggan pilihan {i:02}') for i in range(42)];db.add_all(customers);await db.commit();pid=customers[-1].id
+    async with await _klien(pg,peran='admin') as c:
+      async with browser(c,width) as page:
+        await page.goto(f'https://uji/stok/sumber/barang/{world["source"]}?tindakan=pindah')
+        combo=page.get_by_role('combobox',name='Pemilik tujuan');await expect(combo).to_be_visible()
+        await expect(page.get_by_role('button',name='Cari pelanggan',exact=True)).to_have_count(0)
+        await expect(page.get_by_label('Cari pelanggan tujuan')).to_have_count(0)
+        await combo.focus();await expect(page.get_by_role('option').first).to_be_visible()
+        await expect(page.get_by_role('button',name='Tampilkan pelanggan berikutnya')).to_be_enabled()
+        await combo.fill('Pelanggan pilihan 41');await expect(page.get_by_role('option',name='Pelanggan pilihan 41',exact=True)).to_be_visible()
+        await expect(combo).to_be_focused();await combo.press('ArrowDown');await combo.press('Enter')
+        await expect(combo).to_have_value('Pelanggan pilihan 41');await expect(combo).to_have_attribute('aria-expanded','false')
+        await page.locator('input[name=quantity]').fill('10')
+        await page.locator('textarea').fill('Kesepakatan fixture, isian dipertahankan')
+        await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
+        await expect(page.get_by_role('heading',name='Periksa perpindahan',exact=True)).to_be_visible()
+        await expect(page.locator('[data-kod-isi]')).to_contain_text('Catatan kepemilikan pelanggan akan dibuat')
+        async with pg() as db:
+            assert not await db.scalar(select(Jasa.id).where(Jasa.pelanggan_id==pid))
+            assert not await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis==s.OP))
+            assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==100
+        await page.get_by_role('button',name='Ubah isian',exact=True).click()
+        await expect(combo).to_have_value('Pelanggan pilihan 41')
+        await combo.fill('Nama bebas bukan pilihan');await expect(page.get_by_role('option')).to_have_count(0)
+        assert not await combo.evaluate('(e)=>e.checkValidity()')
+        await expect(page.locator('input[name=quantity]')).to_have_value('10')
+        await combo.fill('Pelanggan pilihan 41');await page.get_by_role('option',name='Pelanggan pilihan 41',exact=True).click()
+        assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
+        await page.screenshot(path=str(tmp_path/f'customer-picker-{width}.png'),full_page=True)
+        await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
+        await page.get_by_role('checkbox').check();await page.get_by_role('button',name='Konfirmasi pindah kepemilikan',exact=True).click()
+        await expect(page.locator('[data-kod-status]')).to_contain_text('Kepemilikan dipindahkan')
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(Jasa).where(Jasa.pelanggan_id==pid))==1
+        assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==90
+
+async def test_dropdown_respons_lama_gagal_coba_lagi_tanpa_simpan(pg,world,monkeypatch):
+    async with pg() as db:
+        db.add_all([Pelanggan(nama_pelanggan=x) for x in ['Pelanggan Lambat','Pelanggan Cepat','Pelanggan Pulih']]);await db.commit()
+    async with await _klien(pg,peran='admin') as c:
+      request=c.request;entered=asyncio.Event();release=asyncio.Event();failed=False
+      async def delayed(method,url,*a,**k):
+        nonlocal failed
+        parts=urlsplit(str(url));q=parse_qs(parts.query).get('q',[''])[0]
+        if parts.path.endswith('/pelanggan'):
+            if q=='Lambat':entered.set();await release.wait()
+            if q=='Pulih' and not failed:
+                failed=True;return httpx.Response(503,json={'detail':'Fixture pembacaan sementara gagal'})
+        return await request(method,url,*a,**k)
+      monkeypatch.setattr(c,'request',delayed)
+      async with browser(c,390) as page:
+       try:
+        await page.goto(f'https://uji/stok/sumber/barang/{world["source"]}?tindakan=pindah')
+        combo=page.get_by_role('combobox',name='Pemilik tujuan')
+        await page.locator('input[name=quantity]').fill('12');await page.locator('textarea').fill('Draf utuh')
+        await combo.fill('Lambat');await asyncio.wait_for(entered.wait(),5)
+        await combo.fill('Cepat');await expect(page.get_by_role('option',name='Pelanggan Cepat',exact=True)).to_be_visible()
+        release.set();await expect(page.get_by_role('option',name='Pelanggan Lambat',exact=True)).to_have_count(0)
+        await expect(combo).to_be_focused();await combo.fill('Pulih')
+        await expect(page.get_by_role('status').filter(has_text='Daftar pelanggan gagal dimuat')).to_be_visible()
+        await page.get_by_role('button',name='Coba lagi',exact=True).click()
+        await expect(page.get_by_role('option',name='Pelanggan Pulih',exact=True)).to_be_visible()
+        await expect(page.locator('input[name=quantity]')).to_have_value('12');await expect(page.locator('textarea')).to_have_value('Draf utuh')
+       finally:release.set()
+    async with pg() as db:
+        assert not await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis==s.OP))

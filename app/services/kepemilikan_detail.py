@@ -185,7 +185,9 @@ async def pelanggan_sumber(db,*,src,q='',page=1):
     source_customer=src['owner'] if kind=='karung' else (await db.get(Jasa,src['owner'])).pelanggan_id if src['owner'] else None
     query=select(Pelanggan.id,Pelanggan.nama_pelanggan).where(Pelanggan.status=='aktif',Pelanggan.deleted_at.is_(None))
     if source_customer:query=query.where(Pelanggan.id!=source_customer)
-    if q.strip():query=query.where(Pelanggan.nama_pelanggan.ilike('%'+q.strip()+'%'))
+    if q.strip():
+        pattern=q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
+        query=query.where(Pelanggan.nama_pelanggan.ilike('%'+pattern+'%',escape='\\'))
     total=await db.scalar(select(func.count()).select_from(query.subquery()))
     rows=(await db.execute(query.order_by(Pelanggan.nama_pelanggan,Pelanggan.id).offset((page-1)*20).limit(20))).all()
     return dict(items=[dict(value='pelanggan:'+str(r.id),label=r.nama_pelanggan) for r in rows],total=total,page=page,pages=math.ceil(total/20),factory=src['owner'] is not None)

@@ -14,7 +14,7 @@ pytestmark=pytest.mark.asyncio
 
 @pytest.mark.parametrize('kind',['broken','menir','reject'])
 @pytest.mark.parametrize('role,width',[('operator',390),('operator',1280),('admin',390),('admin',1280)])
-async def test_aksi_stok_jumlah_karung_dan_peran_existing(pg,sosoh,kind,role,width):
+async def test_aksi_stok_jumlah_karung_dan_peran_existing(pg,sosoh,kind,role,width,tmp_path):
     f=await setup(pg,sosoh,kind)
     async with pg() as db:
         u=await db.get(User,sosoh['user']);u.role=role;dest=await customer(db);await db.commit()
@@ -46,7 +46,8 @@ async def test_aksi_stok_jumlah_karung_dan_peran_existing(pg,sosoh,kind,role,wid
                 await expect(page.locator('[data-kod-status]')).to_contain_text('dipindahkan secara FIFO')
                 await expect(page.locator('[data-kod-isi]')).to_contain_text('10 karung')
             assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
-            await page.screenshot(path=str(Path(os.environ['KARUNG_OUT'])/f'ownership-{kind}-{role}-{width}.png'),full_page=True)
+            out=Path(os.environ.get('KARUNG_OUT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
+            await page.screenshot(path=str(out/f'ownership-{kind}-{role}-{width}.png'),full_page=True)
     async with pg() as db:
         assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==s.OP))==(1 if role=='admin' else 0)
 
