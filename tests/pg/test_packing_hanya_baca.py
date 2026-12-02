@@ -75,3 +75,21 @@ async def test_catatan_tidak_ada_dan_tipe_tidak_dikenal(pg, packing_curah):
     async with await _klien(pg, peran='admin') as c:
         assert (await c.get('/koreksi-catatan/packing/2147483647')).status_code == 404
         assert (await c.get('/koreksi-catatan/tidak-dikenal/1')).status_code == 404
+
+
+@pytest.mark.parametrize('url', ['/koreksi-bahan/sosoh/catatan-beras-7', None])
+async def test_tindakan_silo_tetap_mengikuti_konteks_native(url):
+    from jinja2 import ChoiceLoader, DictLoader
+    from app.web.tampilan import templates
+    # Render the content block with the same native detail template. Chrome
+    # is omitted here; HTTP and browser tests cover the complete page.
+    env = templates.env.overlay(loader=ChoiceLoader([
+        DictLoader({'base.html': '{% block isi %}{% endblock %}'}), templates.env.loader]))
+    html = env.get_template('koreksi_catatan.html').render(
+        catatan=dict(kode='Beras ke silo #7', jumlah=12.5, status='tercatat', hanya_baca=False),
+        sumber='polishing #1', waktu='02/12 10:00', pencatat='Petugas uji', keluar=[], koreksi_url=url)
+    doc = BeautifulSoup(html, 'html.parser')
+    assert '12,50 kg' in doc.get_text()
+    assert not doc.select('#packing-hanya-baca')
+    actions = doc.select('a[href^="/koreksi-bahan"]')
+    assert [a['href'] for a in actions] == ([url] if url else [])
