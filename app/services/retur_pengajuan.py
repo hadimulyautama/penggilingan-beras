@@ -225,6 +225,10 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
     pelaku = await db.get(User, pelaku_id)
     if not pelaku or pelaku.status != 'aktif' or not can_see_financials(pelaku):
         raise ValueError('Pengajuan retur hanya dapat disimpan oleh pengguna berwenang.')
+    # The HTTP caller receives stock in this same transaction. Take the
+    # native balance lock before the header, matching the receiving worker.
+    from app.services.barang_keluar import _kunci_saldo_keluar
+    await _kunci_saldo_keluar(db)
     asal = await kunci_asal(db, pengiriman_id)
     rincian = None
     sebelum = None

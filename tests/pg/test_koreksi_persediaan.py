@@ -143,6 +143,26 @@ async def test_repack_capacity(pg,repack):
     with pytest.raises(ValueError,match='melebihi'):await plan(pg,k,repack,'3')
 
 
+async def test_repack_creates_bound_remainder_then_preserves_zero_identity(pg,sosoh_jasa):
+    from app.services import kemas_ulang
+    req,sku,std=await awal(pg,sosoh_jasa)
+    async with pg() as db:
+        user=await db.get(User,sosoh_jasa['user']);user.role='admin';await db.commit()
+        cat=await kemas_ulang.simpan(db,user=user,**dict(req,ukuran=5,jumlah_baru=20))
+        obj=dict(id=cat.id,uid=user.id,source=cat.sumber_id)
+        origin=await db.scalar(select(Peristiwa).where(Peristiwa.jenis==k.ASAL))
+        assert origin.muatan['awal']['sisa'] is None
+    remainder_id=None
+    for i,n in enumerate(('10','20','0')):
+        body,r=await plan(pg,k,obj,n,'batal' if n=='0' else 'ubah')
+        eid=await save(pg,k,obj,body,r,f'remainder-{i:020d}')
+        async with pg() as db:
+            event=await db.get(Peristiwa,eid);ident=event.muatan['sesudah']['sisa']['id']
+            if remainder_id is None:remainder_id=ident
+            assert ident==remainder_id
+            assert D(await db.scalar(select(func.sum(FG.berat_total_kg))))==200
+
+
 async def test_purchase_packing_menahan_setelah_preview(pg,purchase,sosoh):
     from app.penggilingan.inventory.finished_goods import catat_packing
     req,r=await plan(pg,p,purchase)

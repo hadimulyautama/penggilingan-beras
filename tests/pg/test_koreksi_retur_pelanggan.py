@@ -192,6 +192,19 @@ async def test_http_csrf_preview_receipt_replay(pg,received):
         snapshot=await _sidik(pg)
         assert (await client.post(url+'/simpan',data=form,follow_redirects=False)).status_code==303
         assert await _sidik(pg)==snapshot
+        detail=await client.get(f'/retur/{obj["id"]}')
+        assert 'Penerimaan dibatalkan' in BeautifulSoup(detail.text,'html.parser').select_one('main').get_text()
+        proposal=await client.get(f'/retur/pengajuan/{obj["rid"]}')
+        assert 'Penerimaan dibatalkan' in BeautifulSoup(proposal.text,'html.parser').select_one('main').get_text()
+    async with pg() as db:
+        g2=await db.scalar(select(Warehouse).where(Warehouse.kode_fungsi=='g2'))
+        operator=User(nama='Operator tidak berwenang koreksi retur',role='operator',status='aktif',default_warehouse_id=g2.id)
+        db.add(operator);await db.commit();operator_id=operator.id
+    async with await _klien(pg,operator_id,'retur-correction-operator',mode='operator') as client:
+        token=(await client.get('/api/sesi-formulir')).json()['token']
+        assert (await client.get(url)).status_code==403
+        for action in ('periksa','simpan'):
+            assert (await client.post(url+'/'+action,data=dict(form,_csrf=token))).status_code==403
 
 
 async def test_note_cannot_rebind_changed_item(pg,received):
