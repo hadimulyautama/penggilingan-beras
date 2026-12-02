@@ -167,7 +167,7 @@
       {% if jenis == 'sosoh' and catatan_penghalang and not penghalang_koreksi %}
         <details class="riwayat-detail__card"><summary>Catatan hilir terkait</summary>
           <p>Periksa transaksi terkait bila koreksi hasil ditahan oleh pemakaian yang sudah tercatat.</p>
-          <ul>{% for c in catatan_penghalang %}<li><a href="{{ c.url }}">{{ c.kode }}</a> · {{ c.jumlah }} kg · {{ c.status }}</li>{% endfor %}</ul>
+          <ul>{% for c in catatan_penghalang %}<li><a href="{{ c.url }}">{{ c.kode }}</a>{% if c.hanya_baca %} · hanya baca; koreksi/batal belum tersedia{% endif %} · {{ kg(c.jumlah) }} kg · {{ c.status }}</li>{% endfor %}</ul>
         </details>
       {% endif %}
       {% if hasil_koreksi %}<p class="riwayat-status riwayat-status--done">Koreksi hasil tersimpan.</p>{% endif %}
