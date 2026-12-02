@@ -19,9 +19,7 @@ from tests.pg.test_koreksi_sesi_aman import cap as csrf_cap
 pytestmark=pytest.mark.asyncio
 
 
-@pytest.fixture(params=['finished_goods','byproduct_curah','pk_g2','pk_langsung','gabah_langsung'])
-async def received(pg,asal,request):
-    kind=request.param
+async def make_received(pg,asal,kind,*,lines=1):
     async with pg() as db:
         item=await db.get(OutgoingItem,asal['iid']);item.item_type=kind
         now=now_local();g1=await db.scalar(select(Warehouse).where(Warehouse.kode_fungsi=='g1'))
@@ -65,14 +63,36 @@ async def received(pg,asal,request):
                             tanggal=now.date(),waktu_timbang=now,input_by=asal['uid'])
                         db.add(lot);await db.flush();item.gabah_kering_lot_id=lot.id
         await db.commit()
+    if lines==2:
+        assert kind=='finished_goods'
+        async with pg() as db:
+            item=await db.get(OutgoingItem,asal['iid'])
+            second=OutgoingItem(outgoing_record_id=asal['oid'],item_type='finished_goods',
+                product_sku_id=item.product_sku_id,jumlah_karung=20,berat_kg=500)
+            db.add(second)
+            db.add(FG(product_sku_id=item.product_sku_id,source_type='polishing',source_id=None,
+                jumlah_karung=20,berat_total_kg=500,waktu=now_local(),input_by=asal['uid'],kemasan_mengurangi_stok=False))
+            await db.commit()
     await selesai(pg,asal,250 if kind=='finished_goods' else 100)
     options={} if kind in ('finished_goods','byproduct_curah') else dict(karung_item={asal['iid']:2},kemasan_item={asal['iid']:material_id})
-    proposal=await propose(pg,asal,10 if kind=='finished_goods' else 100,**options)
+    if lines==1:
+        proposal=await propose(pg,asal,10 if kind=='finished_goods' else 100,**options)
+    else:
+        from app.services import retur_pengajuan
+        async with pg() as db:
+            proposal=await retur_pengajuan.simpan(db,pengiriman_id=asal['oid'],tiket_id=asal['tiket'][0],
+                jumlah={asal['iid']:'5',second.id:'5'},pelaku_id=asal['uid'])
+            await db.commit()
     receipt=await terima(pg,proposal.id)
     assert receipt is not None
     async with pg() as db:
         item=await db.scalar(select(CustomerReturnItem).where(CustomerReturnItem.customer_return_id==receipt.id))
     return dict(asal,id=receipt.id,rid=proposal.id,item=item.id,kind=kind)
+
+
+@pytest.fixture(params=['finished_goods','byproduct_curah','pk_g2','pk_langsung','gabah_langsung'])
+async def received(pg,asal,request):
+    return await make_received(pg,asal,request.param)
 
 
 async def req_plan(pg,obj,*,number=None,action='ubah',note='Catatan fixture diperbaiki'):
@@ -172,3 +192,48 @@ async def test_http_csrf_preview_receipt_replay(pg,received):
         snapshot=await _sidik(pg)
         assert (await client.post(url+'/simpan',data=form,follow_redirects=False)).status_code==303
         assert await _sidik(pg)==snapshot
+
+
+async def test_note_cannot_rebind_changed_item(pg,received):
+    obj=received
+    async with pg() as db:
+        item=await db.get(CustomerReturnItem,obj['item']);item.berat_total_kg-=D('.01');await db.commit()
+    async with pg() as db:
+        data=await s.data(db,obj['id'],await db.get(User,obj['uid']))
+        assert [f['name'] for f in data['fields']]==['catatan'] and not data['boleh_batal']
+    req,plan=await req_plan(pg,obj,note='Penjelasan baru tanpa mengikat stok berubah')
+    await save(pg,obj,req,plan,'retur-note-only-0000000000000')
+    async with pg() as db:
+        data=await s.data(db,obj['id'],await db.get(User,obj['uid']))
+        assert [f['name'] for f in data['fields']]==['catatan'] and not data['boleh_batal']
+        assert (await db.get(CustomerReturnItem,obj['item'])).berat_total_kg==D('249.99' if obj['kind']=='finished_goods' else '99.99')
+
+
+async def test_concurrent_cancel_and_fault_all_children(pg,received,monkeypatch):
+    obj=received;req,plan=await req_plan(pg,obj,number='0',action='batal')
+    from app.services import koreksi_persediaan_dasar as common
+    original=common.log_activity;before=await _sidik(pg)
+    monkeypatch.setattr(common,'log_activity',AsyncMock(side_effect=RuntimeError('fault after children')))
+    with pytest.raises(RuntimeError):await save(pg,obj,req,plan,'retur-child-fault-00000000000')
+    assert await _sidik(pg)==before
+    monkeypatch.setattr(common,'log_activity',original)
+    results=await asyncio.gather(*(save(pg,obj,req,plan,'retur-two-tabs-00000000000000') for _ in range(2)))
+    assert results[0]==results[1]
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==s.JENIS))==1
+
+
+async def test_pool_reduction_is_combined_not_per_line(pg,asal):
+    obj=await make_received(pg,asal,'finished_goods',lines=2)
+    async with pg() as db:
+        original=await db.scalar(select(FG).where(FG.source_type=='polishing').order_by(FG.id))
+        original.berat_total_kg-=100;await db.commit()
+        data=await s.data(db,obj['id'],await db.get(User,obj['uid']))
+        req=dict(aksi='batal',alasan='Melepas penerimaan dengan saldo tidak cukup',**data['values'])
+        for name in req:
+            if name.startswith('jumlah_'):req[name]='0'
+    before=await _sidik(pg)
+    async with pg() as db:
+        with pytest.raises(ValueError,match='Saldo bebas'):
+            await s.rencana(db,obj['id'],await db.get(User,obj['uid']),req)
+    assert await _sidik(pg)==before

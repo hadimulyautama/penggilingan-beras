@@ -10,6 +10,7 @@
 {% if err %}<div class="nota nota--buruk">{{ err }}</div>{% endif %}
 
 {% include '_laporan_audit_kontrol.html' %}
+<p class="bantu">Batas waktu di bawah berlaku untuk Undo. Koreksi berjejak mempunyai pemeriksaan sumber dan pemakaian tersendiri melalui tautan rincian.</p>
 
 <div class="hitungan">
   {{ catatan|length }} dari {{ semua }} catatan{% if rentang == '48j' %} ·

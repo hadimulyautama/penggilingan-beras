@@ -23,6 +23,9 @@ STOK = {'barang':FG, 'curah':BP, 'pk':PK}
 
 async def cuplikan(db, receipt, rincian, bindings, *, lock=False):
     result = dict(penerimaan=raw(receipt), pengajuan=raw(rincian), barang=[])
+    actual=set((await db.scalars(select(Item.id).where(Item.customer_return_id==receipt.id))).all())
+    if actual!={x['item_id'] for x in bindings}:
+        raise ValueError('Rincian penerimaan tidak sama dengan identitas asal terikat.')
     for bind in sorted(bindings, key=lambda x:x['item_id']):
         item = await db.get(Item, bind['item_id'], populate_existing=True)
         if item is None or item.customer_return_id != receipt.id:
