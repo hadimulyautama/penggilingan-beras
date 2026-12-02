@@ -13,7 +13,7 @@ from app.models import (OutgoingItem,PackageSize,Warehouse,FinishedGoodsStock as
                         CustomerReturn,CustomerReturnItem,User,Peristiwa)
 from app.penggilingan.inventory.models import ReturRincian
 from app.services import retur_pengajuan as native, koreksi_retur_pelanggan as correction
-from tests.pg.test_retur_pengajuan import asal
+from tests.pg.test_retur_pengajuan import asal,selesai
 from tests.pg.test_koreksi_retur_pelanggan import req_plan,save,update_fixture_ticket
 
 pytestmark=pytest.mark.asyncio
@@ -30,6 +30,7 @@ async def original(pg,asal):
             jumlah_karung=1,berat_total_kg=D('50.00'),warehouse_id=g2.id,
             waktu=now_local(),input_by=asal['uid'],kemasan_mengurangi_stok=False))
         await db.commit()
+    await selesai(pg,asal,20)
     return asal
 
 
