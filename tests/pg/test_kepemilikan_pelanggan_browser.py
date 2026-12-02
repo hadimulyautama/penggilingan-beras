@@ -82,3 +82,32 @@ async def test_dropdown_respons_lama_gagal_coba_lagi_tanpa_simpan(pg,world,monke
        finally:release.set()
     async with pg() as db:
         assert not await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis==s.OP))
+
+async def test_respons_simpan_putus_tidak_menggandakan_pelanggan_atau_stok(pg,world):
+    from playwright.async_api import async_playwright
+    from tests.profil_browser import mesin
+    from tests.pg.test_kepemilikan_broken_browser import server
+    async with pg() as db:
+        p=Pelanggan(nama_pelanggan='Tujuan respons putus');db.add(p);await db.commit();pid=p.id
+    async with await _klien(pg,peran='admin') as c:
+      async with server() as (origin,state):
+       async with async_playwright() as pw:
+        engine=await mesin(pw).launch();context=await engine.new_context(viewport={'width':390,'height':900},service_workers='allow')
+        await context.add_cookies([dict(name=x.name,value=x.value,url=origin) for x in c.cookies.jar]);page=await context.new_page()
+        try:
+            await page.goto(f'{origin}/stok/sumber/barang/{world["source"]}?tindakan=pindah')
+            await page.get_by_role('combobox',name='Pemilik tujuan').fill('Tujuan respons putus')
+            await page.get_by_role('option',name='Tujuan respons putus',exact=True).click()
+            await page.locator('input[name=quantity]').fill('10')
+            await page.get_by_role('button',name='Periksa perpindahan',exact=True).click()
+            await page.get_by_role('checkbox').check();state['drop_reply']=True
+            await page.get_by_role('button',name='Konfirmasi pindah kepemilikan',exact=True).evaluate('(b)=>{b.click();b.click();}')
+            await expect(page.get_by_role('button',name='Periksa status simpan',exact=True)).to_be_visible()
+            await page.get_by_role('button',name='Periksa status simpan',exact=True).click()
+            await expect(page.locator('[data-kod-status]')).to_contain_text('Kepemilikan dipindahkan')
+            assert len([x for x in state['calls'] if x[0]=='POST' and x[1].endswith('/simpan')])==1
+        finally:await context.close();await engine.close()
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(Jasa).where(Jasa.pelanggan_id==pid))==1
+        assert await db.scalar(select(func.count()).select_from(Peristiwa).where(Peristiwa.jenis==s.OP))==1
+        assert (await db.get(FinishedGoodsStock,world['source'])).jumlah_karung==90
