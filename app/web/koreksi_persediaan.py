@@ -9,11 +9,12 @@ from app.models import Peristiwa
 from app.web.security import butuh_akun
 from app.web.koreksi_pengiriman import pekerja
 from app.web.tampilan import render_laci
-from app.services import koreksi_pembelian_karung, koreksi_kemas_ulang
+from app.services import koreksi_pembelian_karung, koreksi_kemas_ulang, koreksi_retur_pelanggan
 from app.services.koreksi_pengiriman import cap
 
 router = APIRouter()
-LAYANAN = {'pembelian-karung':koreksi_pembelian_karung, 'kemas-ulang':koreksi_kemas_ulang}
+LAYANAN = {'pembelian-karung':koreksi_pembelian_karung, 'kemas-ulang':koreksi_kemas_ulang,
+    'retur-pelanggan':koreksi_retur_pelanggan}
 
 
 def layanan(jenis):
@@ -62,10 +63,10 @@ async def tindakan(jenis, ident, request, akun, simpan):
             # Scope is rechecked before deriving permitted fields; neither
             # hidden inputs nor a receipt confer access to an object.
             data = await svc.data(db, ident, akun.user)
-            fields = {f['name'] for f in data['fields']}
+            fields = set(data.get('request_fields',[f['name'] for f in data['fields']]))
             allowed = {'_csrf','aksi','alasan','kunci','dasar','konfirmasi'} | fields
             if set(form) - allowed: raise ValueError('Kolom koreksi tidak dikenal.')
-            req = {k:form.get(k,'') for k in {'aksi','alasan'} | fields}
+            req = {k:form.get(k,'') for k in ({'aksi','alasan'} | fields) if k in form}
             if simpan:
                 if form.get('konfirmasi') != 'ya': raise ValueError('Konfirmasi dampak wajib diisi.')
                 event = await svc.simpan(db, ident, akun.user, req,

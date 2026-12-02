@@ -31,7 +31,7 @@ async def kunci_asal(db, pengiriman_id):
     return asal
 
 
-async def kunci_tiket(db, tiket_id, pelanggan_id):
+async def kunci_tiket(db, tiket_id, pelanggan_id, *, penerimaan_id=None):
     tiket = (await db.execute(text('''
         SELECT t.*, p.nama_pelanggan FROM timbangan_transaksi t
         LEFT JOIN pelanggan p ON p.id=t.pelanggan_id
@@ -42,9 +42,12 @@ async def kunci_tiket(db, tiket_id, pelanggan_id):
             or tiket['status_tiket'] not in ('TERBUKA', 'SELESAI')
             or tiket['pelanggan_id'] != pelanggan_id):
         raise ValueError('Pilih tiket RTP aktif milik pelanggan pengiriman ini.')
-    if await db.scalar(select(CustomerReturn.id).where(
-            CustomerReturn.timbangan_transaksi_id == tiket_id)):
+    pemakai = await db.scalar(select(CustomerReturn.id).where(
+            CustomerReturn.timbangan_transaksi_id == tiket_id))
+    if pemakai is not None and pemakai != penerimaan_id:
         raise ValueError('Tiket sudah digunakan untuk penerimaan retur.')
+    if penerimaan_id is not None and pemakai != penerimaan_id:
+        raise ValueError('Tiket bukan milik penerimaan yang dikoreksi.')
     for nama in ('timbang1_kg',):
         if tiket[nama] is None or angka(tiket[nama], 'Bobot timbang pertama', 1_000_000, '.01') <= 0:
             raise ValueError('Data timbang pertama tiket belum sah.')

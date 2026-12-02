@@ -114,6 +114,8 @@ async def test_repack_dua_koreksi_batal_neraca(pg,sosoh_jasa,jasa):
 async def test_stale_replay_payload_fault_concurrent(pg,monkeypatch,correction_case):
     svc,obj,n=correction_case
     req,r=await plan(pg,svc,obj,n)
+    next_n='90' if svc is p else '2'
+    stale,old_plan=await plan(pg,svc,obj,next_n)
     result=await asyncio.gather(*(save(pg,svc,obj,req,r,'correction-concurrent-0000000') for _ in range(2)))
     assert result[0]==result[1]
     with pytest.raises(ValueError,match='isian berbeda'):
@@ -121,7 +123,7 @@ async def test_stale_replay_payload_fault_concurrent(pg,monkeypatch,correction_c
     next_n='90' if svc is p else '2'
     req2,r2=await plan(pg,svc,obj,next_n)
     with pytest.raises(ValueError,match='berubah'):
-        await save(pg,svc,obj,req,r,'correction-stale-000000000000')
+        await save(pg,svc,obj,stale,old_plan,'correction-stale-000000000000')
     from app.services import koreksi_persediaan_dasar as d
     before=await _sidik(pg)
     monkeypatch.setattr(d,'log_activity',AsyncMock(side_effect=RuntimeError('fixture fault')))

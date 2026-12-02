@@ -60,6 +60,8 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
     Penerimaan manual tetap memakai izin lama, termasuk bila endpoint dipanggil
     langsung. Memuat ulang halaman tidak memanggil fungsi ini.
     """
+    from app.services.barang_keluar import _kunci_saldo_keluar
+    await _kunci_saldo_keluar(db)
     awal = await db.get(ReturRincian, identitas)
     if not awal or not awal.outgoing_record_id:
         raise ValueError('Pengajuan retur beridentitas asal tidak ditemukan.')
@@ -128,6 +130,7 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
     db.add(receipt); await db.flush()
     receipt.kode = f'RET-{now:%Y%m%d}-{receipt.id:04d}'
     per_id = {i.id: i for i in items}
+    bindings = []
     for m in rincian.muatan:
         asal_item = per_id[m['outgoing_item_id']]
         berat = Decimal(m['berat_kg'])
@@ -137,6 +140,8 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
             jumlah_karung=m['jumlah_karung'], berat_total_kg=berat, jasa_id=asal_item.jasa_id,
             catatan=m.get('catatan_item') or None)
         db.add(item); await db.flush()
+        stock = None
+        stock_type = None
         if asal_item.item_type == 'finished_goods':
             stock = FinishedGoodsStock(product_sku_id=asal_item.product_sku_id,
                 rice_quality_standard_id=asal_item.rice_quality_standard_id,
@@ -146,16 +151,22 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
                 kemasan_mengurangi_stok=False)
             db.add(stock); await db.flush()
             item.finished_goods_stock_id = stock.id
+            stock_type = 'barang'
         elif asal_item.item_type == 'byproduct_curah':
-            db.add(ByproductStock(jenis_produk=asal_item.jenis_byproduct,
+            stock = ByproductStock(jenis_produk=asal_item.jenis_byproduct,
                 source_type='retur', source_id=receipt.id, berat_kg=berat,
                 tanggal=now.date(), waktu=now, input_by=penerima_id,
-                jasa_id=asal_item.jasa_id))
+                jasa_id=asal_item.jasa_id)
+            db.add(stock); await db.flush()
+            stock_type = 'curah'
         elif asal_item.item_type == 'pk_g2':
             from app.penggilingan.gudang2.service import _add_intake
-            await _add_intake(db, user=penerima, sumber_tipe='retur', tujuan='ditumpuk',
+            result = await _add_intake(db, user=penerima, sumber_tipe='retur', tujuan='ditumpuk',
                 berat_kg=float(berat), hpp_per_kg=None, tanggal=now.date(), jam=now.time(),
                 jasa_id=asal_item.jasa_id, kunci_kiriman=f'retur:item:{item.id}', commit=False)
+            stock, stock_type = result.intake, 'pk'
+        bindings.append(dict(item_id=item.id, stock_type=stock_type,
+            stock_id=stock.id if stock is not None else None))
         # PK G1/gabah dibaca sebagai suku masuk dari CustomerReturnItem oleh
         # pembaca saldo pusat. Tidak mengubah produksi atau keluar historis.
     rincian.customer_return_id = receipt.id
@@ -164,4 +175,6 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         waktu=now, aksi=rincian.status_pemeriksaan, sebelum=pengajuan.cuplikan(rincian),
         sesudah=dict(receipt_id=receipt.id, kode=receipt.kode)))
     await db.flush()
+    from app.services.koreksi_retur_pelanggan import catat_asal
+    await catat_asal(db, receipt, rincian, bindings, penerima)
     return receipt

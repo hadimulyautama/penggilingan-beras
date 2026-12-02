@@ -11,7 +11,7 @@
 {% elif not plan %}
 <form method="post" action="/koreksi-persediaan/{{ jenis }}/{{ ident }}/periksa" style="display:grid;gap:12px">
 <input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kunci" value="{{ form.kunci }}">
-<label>Tindakan<select class="fld" name="aksi"><option value="ubah" {% if form.aksi=='ubah' %}selected{% endif %}>Ubah catatan</option><option value="batal" {% if form.aksi=='batal' %}selected{% endif %}>Batalkan catatan</option></select></label>
+<label>Tindakan<select class="fld" name="aksi"><option value="ubah" {% if form.aksi=='ubah' %}selected{% endif %}>Ubah catatan</option>{% if boleh_batal is not defined or boleh_batal %}<option value="batal" {% if form.aksi=='batal' %}selected{% endif %}>Batalkan catatan</option>{% endif %}</select></label>
 {% for field in fields %}<label>{{ field.label }}{% if field.type=='text' %}<textarea class="fld" name="{{ field.name }}" maxlength="500" rows="3">{{ form.get(field.name,'') }}</textarea>{% else %}<input class="fld" name="{{ field.name }}" type="number" min="0" step="{{ field.step }}" value="{{ form.get(field.name,'') }}" required>{% endif %}</label>{% endfor %}
 <p>Untuk Batalkan catatan, isi semua jumlah 0. Jenis, sumber, pemilik dan lokasi tidak diubah.</p>
 <label>Alasan (wajib)<textarea class="fld" name="alasan" minlength="5" maxlength="2000" rows="3" required>{{ form.alasan }}</textarea></label>
