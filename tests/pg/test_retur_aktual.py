@@ -113,6 +113,8 @@ async def test_two_corrections_cancel_and_retry_keep_mass_and_claims(pg,original
         assert (await db.get(OutgoingItem,obj['iid'])).berat_kg==D('50.00')
         _,used=await native.sisa_asal(db,obj['oid'])
         assert used[obj['iid']]['kg']==0 and used[obj['iid']]['karung']==0
+        from app.services.retur_detail_timbang import baca
+        assert (await baca(db,obj['tiket'][0]))['status']=='dibatalkan'
 
 
 async def test_pending_partial_claims_share_same_fifty_kg_capacity(pg,original):
@@ -302,3 +304,77 @@ async def test_received_partial_table_separates_intact_bags_from_physical_contai
         text=BeautifulSoup(response.text,'html.parser').select_one('#panel-barang').get_text(' ',strip=True)
         assert 'Curah · bobot aktual' in text and '0 karung utuh' in text
         assert '1 karung fisik saat penerimaan' in text and '20,00 kg' in text
+
+
+async def test_old_cached_form_cannot_convert_pending_partial_into_nominal_weight(pg,original):
+    from tests.pg.test_barang_keluar import _klien
+    obj=original;rid=await propose_actual(pg,obj)
+    async with pg() as db:before=(await db.get(ReturRincian,rid)).muatan
+    async with await _klien(pg,obj['uid'],'old-cached-partial-form') as client:
+        token=(await client.get('/api/sesi-formulir')).json()['token']
+        response=await client.post(f'/barang-keluar/{obj["oid"]}/retur',data=dict(
+            _csrf=token,tiket_id=str(obj['tiket'][0]),pengajuan_id=str(rid),
+            item_id=str(obj['iid']),jumlah='1',alasan='Formulir lama yang masih terbuka'),
+            headers={'Accept':'application/json'})
+        assert response.status_code==400 and 'Formulir lama' in response.json()['detail']
+    async with pg() as db:
+        assert (await db.get(ReturRincian,rid)).muatan==before
+        assert await db.scalar(select(func.count()).select_from(CustomerReturn))==0
+
+
+async def test_real_repack_conserves_twenty_then_blocks_return_cancellation(pg,original):
+    from app.models import PackagingMaterial,Brand
+    from app.services import kemas_ulang
+    from app.penggilingan.inventory.packaging import beli_kemasan
+    obj=original
+    async with pg() as db:
+        out=await db.get(OutgoingItem,obj['iid'])
+        (await db.get(ProductSku,out.product_sku_id)).kategori='beras_b'
+        user=await db.get(User,obj['uid'])
+        user.default_warehouse_id=await db.scalar(select(Warehouse.id).where(Warehouse.kode_fungsi=='g2'))
+        db.add_all([PackagingMaterial(kode='biasa',nama='Karung fixture20',aktif=True),
+                    PackageSize(ukuran_kg=20,aktif=True),Brand(nama='polos',aktif=True)])
+        await db.commit()
+        await beli_kemasan(db,user=user,material_kode='biasa',ukuran=20,jumlah=2,brand_nama='polos')
+    rid=await propose_actual(pg,obj);ident=await accept(pg,rid)
+    async with pg() as db:
+        item=await db.scalar(select(CustomerReturnItem).where(CustomerReturnItem.customer_return_id==ident))
+        stock=await db.get(FG,item.finished_goods_stock_id)
+        option=next(x for x in await kemas_ulang.pilihan(db,stock.product_sku_id,None,None,obj['uid']) if x['id']==stock.id)
+        await kemas_ulang.simpan(db,user=await db.get(User,obj['uid']),sumber_id=stock.id,
+            kunci=option['kunci'],jumlah_asal='20.00',material='biasa',ukuran=20,merk='polos',jumlah_baru=1)
+    async with pg() as db:
+        total=await db.scalar(select(func.sum(FG.berat_total_kg)).where(FG.source_type=='retur',FG.source_id==ident))
+        assert total==D('20.00')
+        assert (await db.get(OutgoingItem,obj['iid'])).berat_kg==D('50.00')
+        data=await correction.data(db,ident,await db.get(User,obj['uid']))
+        assert not data['boleh_batal']
+        with pytest.raises(ValueError):
+            await correction.rencana(db,ident,await db.get(User,obj['uid']),
+                dict(data['values'],aksi='batal',alasan='Tidak boleh menghapus stok yang sudah dikemas'))
+        assert (await db.get(CustomerReturn,ident)).berat_rincian_kg==D('20.00')
+        _,used=await native.sisa_asal(db,obj['oid'])
+        assert used[obj['iid']]['kg']==D('20.00')
+
+
+@pytest.mark.parametrize('wrong',['company','room'])
+async def test_partial_writer_rejects_wrong_database_company_or_room(pg,original,monkeypatch,wrong):
+    import os
+    from sqlalchemy.ext.asyncio import create_async_engine,async_sessionmaker
+    from hmu_identitas.ruang_data import RuangData,RuangDataTidakCocok,pasang_pagar
+    from tests.pg.test_ruang_perusahaan import siapkan,aktifkan,konfigurasi,B
+    room=await siapkan(pg);await aktifkan(pg,room)
+    bad=RuangData(room.company_id+(wrong=='company'),B if wrong=='room' else room.ruang_id,room.sesi_lama_sampai)
+    konfigurasi(monkeypatch,bad)
+    engine=create_async_engine(os.environ['UJI_PG_URL']);pasang_pagar(engine,wajib=True)
+    try:
+        with pytest.raises(RuangDataTidakCocok):
+            async with async_sessionmaker(engine,expire_on_commit=False)() as db:
+                await native.simpan(db,pengiriman_id=original['oid'],tiket_id=original['tiket'][0],
+                    jumlah={original['iid']:'20.00'},pelaku_id=original['uid'],
+                    bentuk_item={original['iid']:'curah'},karung_item={original['iid']:1})
+    finally:
+        await engine.dispose();konfigurasi(monkeypatch,room)
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(CustomerReturn))==0
+        assert await db.scalar(select(func.count()).select_from(ReturRincian))==0

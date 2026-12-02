@@ -52,7 +52,7 @@ async def baca(db, tid):
                          tiket_id=asal_tid, tiket_kode=kode, kiriman_id=asal.kiriman_id)
     hasil = (rincian.hasil_pemeriksaan or {}) if rincian else {}
     status = rincian.status_pemeriksaan if rincian else None
-    if terima:
+    if terima and status != 'dibatalkan':
         status = status if status in ('diterima_manual', 'diterima_otomatis') else 'diterima'
     elif not rincian:
         status = 'belum'

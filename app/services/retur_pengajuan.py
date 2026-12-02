@@ -293,6 +293,9 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
         sebelum = cuplikan(rincian)
         rincian.outgoing_record_id = asal.id
         pengajuan_id = rincian.id
+    if rincian and any(bentuk_stok(m)=='curah' and
+            m['outgoing_item_id'] not in (bentuk_item or {}) for m in rincian.muatan):
+        raise ValueError('Formulir lama belum memuat bobot aktual. Buka ulang pengajuan sebelum mengubah rincian.')
     items, terpakai = await sisa_asal(db, asal.id, kecuali=pengajuan_id)
     muatan = await susun_muatan(db, items, terpakai, jumlah, kemasan_item, karung_item,
                               bentuk_item=bentuk_item)

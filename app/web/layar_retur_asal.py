@@ -155,9 +155,9 @@ async def simpan(request: Request, pengiriman_id: int, akun=Depends(butuh_akun))
         jumlah = {int(i): n for i, n in zip(ids, nilai)}
         if len(jumlah) != len(ids):
             raise ValueError('Identitas item berulang.')
-        bentuk={int(i):str(form.get(f'bentuk_{i}','kemasan')) for i in ids}
+        bentuk={int(i):str(form[f'bentuk_{i}']) for i in ids if f'bentuk_{i}' in form}
         for i in ids:
-            if bentuk[int(i)]=='curah':
+            if bentuk.get(int(i))=='curah':
                 jumlah[int(i)]=str(form.get(f'berat_aktual_{i}','0'))
         async with SessionLocal() as db:
             rincian = await layanan.simpan(db, pengiriman_id=pengiriman_id,
