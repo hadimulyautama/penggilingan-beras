@@ -235,3 +235,58 @@ async def test_company_cookie_asing_tidak_membaca_form_atau_menulis(pg,kasus,mon
         for method,path in [('GET',url+'/koreksi'),('POST',url+'/periksa'),('POST',url+'/simpan')]:
             r=await c.request(method,path,follow_redirects=False)
             assert r.status_code in (302,303,401,403)
+
+@pytest.mark.parametrize('status',['diajukan','dibatalkan','selesai_gudang'])
+async def test_reservasi_dan_histori_retur_pool_menahan_koreksi(pg,kasus,pemasok,status):
+    # Constraint-valid fixture for a purchased source of the same SKU/pool.
+    # Manual production is not misrepresented as a supplier purchase.
+    from app.models.retur_supplier import ReturSupplier,ReturSupplierItem
+    from app.database import now_local
+    from app.services.kepemilikan import raw
+    async with pg() as db:
+        original=await db.get(FG,kasus['id'])
+        incoming=FG(product_sku_id=original.product_sku_id,rice_quality_standard_id=original.rice_quality_standard_id,
+            source_type='timbangan',source_id=90101,jumlah_karung=2,berat_total_kg=50,
+            warehouse_id=kasus['warehouse'],waktu=now_local(),input_by=kasus['uid'],kemasan_mengurangi_stok=False)
+        db.add(incoming);await db.flush()
+        ret=ReturSupplier(kode='RSP-PACK-UJI',penerimaan_tiket_id=90101,supplier_id=pemasok.id,status=status,
+            alasan='Retur fixture',sumber={},kunci='retur-pack-fixture',sidik='f'*64,input_by=kasus['uid'],waktu=now_local())
+        db.add(ret);await db.flush()
+        db.add(ReturSupplierItem(retur_supplier_id=ret.id,kunci_sumber=f'beras:{incoming.id}',finished_goods_stock_id=incoming.id,
+            warehouse_id=kasus['warehouse'],jumlah=1,satuan='karung',bobot_kg=25,tipe_pool='finished_goods',
+            product_sku_id=incoming.product_sku_id,rice_quality_standard_id=incoming.rice_quality_standard_id,snapshot=raw(incoming)))
+        await db.commit()
+    before=await _sidik(pg)
+    with pytest.raises(ValueError,match='retur supplier'):await plan(pg,kasus,'8')
+    assert await _sidik(pg)==before
+
+async def test_bukti_konfirmasi_malformed_ditolak_tanpa_mutasi(pg,kasus):
+    req,p=await plan(pg,kasus,'8');before=await _sidik(pg)
+    async with pg() as db:
+        with pytest.raises(ValueError,match='Bukti pemeriksaan'):
+            await s.simpan(db,kasus['id'],await db.get(User,kasus['uid']),req,dasar='tidak-sah-雪',kunci='packing-badproof-000000000000')
+    assert await _sidik(pg)==before
+
+async def test_rollback_reader_writer_v135_dan_rebuild_tidak_mengubah_fg(pg,kasus):
+    import subprocess,types,sys
+    base='ac332208a19528a7417a7b7f8a084b6d2fd695d5'
+    path='app/penggilingan/inventory/finished_goods.py'
+    source=subprocess.check_output(['git','show',base+':'+path],text=True)
+    mod=types.ModuleType('fixture_finished_goods_v135');mod.__file__=path;sys.modules[mod.__name__]=mod
+    try:
+        exec(compile(source,path,'exec'),mod.__dict__)
+        req,p=await plan(pg,kasus,'8');await save(pg,kasus,req,p,'packing-before-rollback-00000')
+        async with pg() as db:
+            row=await db.get(FG,kasus['id'])
+            before=await mod.hitung_stok_finished_goods(db,row.product_sku_id,row.rice_quality_standard_id)
+            assert before=={'karung':8,'kg':200}
+            from app.services import peristiwa
+            await peristiwa.bangun_ulang(db)
+            assert await mod.hitung_stok_finished_goods(db,row.product_sku_id,row.rice_quality_standard_id)==before
+            pr=await db.get(PolishingProcess,kasus['pid'])
+            await mod.catat_packing(db,user=await db.get(User,kasus['uid']),kode_pol=pr.kode_proses,
+                kategori='beras_putih',grade='medium',brand_nama='polos',material_kode='biasa',ukuran=25,jumlah_karung=1)
+            old=await db.scalar(select(FG).order_by(FG.id.desc()).limit(1));ident=old.id
+        k=dict(kasus,id=ident)
+        with pytest.raises(ValueError,match='Catatan lama'):await plan(pg,k,'2')
+    finally:sys.modules.pop(mod.__name__,None)
