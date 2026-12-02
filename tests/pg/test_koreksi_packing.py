@@ -290,3 +290,20 @@ async def test_rollback_reader_writer_v135_dan_rebuild_tidak_mengubah_fg(pg,kasu
         k=dict(kasus,id=ident)
         with pytest.raises(ValueError,match='Catatan lama'):await plan(pg,k,'2')
     finally:sys.modules.pop(mod.__name__,None)
+
+async def test_kemasan_milik_pelanggan_tidak_memakai_saldo_pabrik(pg,pemakai):
+    from tests.pg.test_stok_produk_jasa import sosoh_jasa
+    from tests.pg.test_kemas_ulang import awal
+    g=await sosoh_jasa.__wrapped__(pg,pemakai)
+    req,sku_id,std=await awal(pg,g,jasa=True)
+    async with pg() as db:
+        u=User(nama='Admin kemasan pelanggan',role='admin',status='aktif');db.add(u);await db.flush();await db.commit()
+        row=await db.get(FG,req['sumber_id']);sku=await db.get(ProductSku,sku_id)
+        own_before=await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,pelanggan_id=g['pelanggan_id'],warehouse_id=row.warehouse_id)
+        factory_before=await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,warehouse_id=row.warehouse_id)
+        k=dict(id=row.id,uid=u.id)
+    body,p=await plan(pg,k,'9');await save(pg,k,body,p,'packing-customer-000000000000')
+    async with pg() as db:
+        row=await db.get(FG,k['id']);assert row.jasa_id==g['jasa_id'] and row.jumlah_karung==9
+        assert await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,pelanggan_id=g['pelanggan_id'],warehouse_id=row.warehouse_id)==own_before-1
+        assert await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,warehouse_id=row.warehouse_id)==factory_before
