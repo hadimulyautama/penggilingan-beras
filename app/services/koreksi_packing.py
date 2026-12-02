@@ -93,7 +93,7 @@ async def penghalang(db, row, origin, last):
     if await db.scalar(select(ActivityLog.id).where(ActivityLog.table_name == FG.__tablename__,
         ActivityLog.record_id.in_((row.id, row.source_id)),
         ActivityLog.action.in_(('UPDATE', 'DELETE')),
-        ActivityLog.aksi != KOREKSI, ActivityLog.waktu_perubahan >= origin.waktu).limit(1)):
+        or_(ActivityLog.aksi.is_(None), ActivityLog.aksi != KOREKSI), ActivityLog.waktu_perubahan >= origin.waktu).limit(1)):
         return 'Sumber memiliki perubahan lain yang harus direkonsiliasi sebelum koreksi packing.'
     return None
 
@@ -140,6 +140,8 @@ async def rencana(db, ident, user, req, *, lock=False):
     if weight > D('9999999999.99'):
         raise ValueError('Bobot melebihi batas penyimpanan.')
     delta = weight - D(row.berat_total_kg)
+    if clean['aksi'] == 'ubah' and bags == row.jumlah_karung and delta == 0:
+        raise ValueError('Tidak ada perubahan jumlah pada catatan ini.')
     from app.penggilingan.inventory.finished_goods import saldo_packing
     from app.models import RiceQualityStandard
     proc = await db.get(PolishingProcess, row.source_id)

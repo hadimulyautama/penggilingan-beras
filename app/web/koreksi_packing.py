@@ -2,7 +2,9 @@
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
+from app.models import Peristiwa
 from app.database import SessionLocal
 from app.web.security import butuh_akun
 from app.web.koreksi_pengiriman import pekerja
@@ -16,8 +18,16 @@ router = APIRouter()
 async def tampil(request, akun, ident, *, form=None, plan=None, error=None, status=200):
     async with SessionLocal() as db:
         data = await svc.data(db, ident, akun.user)
+        receipt = None
+        claim = request.query_params.get('tersimpan')
+        if claim:
+            if not claim.isdigit(): raise HTTPException(404, 'Bukti operasi tidak ditemukan.')
+            receipt = await db.scalar(select(Peristiwa).where(Peristiwa.id == int(claim),
+                Peristiwa.jenis == svc.KOREKSI, Peristiwa.pelaku_id == akun.user.id,
+                Peristiwa.muatan['stok_id'].as_integer() == ident))
+            if not receipt: raise HTTPException(404, 'Bukti operasi tidak ditemukan.')
     response = await render_laci(request, 'koreksi_packing.html', **data,
-        ident=ident, form=form or {'aksi':'ubah', 'jumlah':str(data['stok'].berat_total_kg if data['stok'].curah_kemas_ulang else data['stok'].jumlah_karung),
+        ident=ident, receipt=receipt, actor_id=akun.user.id, form=form or {'aksi':'ubah', 'jumlah':str(data['stok'].berat_total_kg if data['stok'].curah_kemas_ulang else data['stok'].jumlah_karung),
             'alasan':'', 'kunci':uuid4().hex}, plan=plan, dasar=cap(plan) if plan else '',
         pesan_gagal=error, kembali=f'/koreksi-catatan/packing/{ident}')
     response.status_code = status
@@ -50,7 +60,8 @@ async def tindakan(ident, request, akun, simpan):
         return await tampil(request, akun, ident, form=form, plan=plan)
     except PermissionError as e: raise HTTPException(403, str(e)) from e
     except ValueError as e:
-        return await tampil(request, akun, ident, form=form, error=str(e), status=422)
+        try: return await tampil(request, akun, ident, form=form, error=str(e), status=422)
+        except ValueError as missing: raise HTTPException(404, str(missing)) from missing
     except DBAPIError as e:
         # No automatic retry: browser can resend the exact confirmed key; the
         # service returns the already committed receipt if the reply was lost.

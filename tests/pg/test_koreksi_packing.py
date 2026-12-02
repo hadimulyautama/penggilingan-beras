@@ -24,7 +24,7 @@ async def kasus(pg,sosoh):
         operator=await db.get(User,sosoh['user'])
         from app.penggilingan.inventory.packaging import beli_kemasan
         await beli_kemasan(db,user=operator,material_kode='biasa',ukuran=25,jumlah=100,brand_nama='polos')
-        await fg.catat_packing(db,user=operator,kode_pol=sosoh['kode'],kategori='beras_putih',grade='medium',material_kode='biasa',ukuran=25,jumlah_karung=10)
+        await fg.catat_packing(db,user=operator,kode_pol=sosoh['kode'],kategori='beras_putih',grade='medium',brand_nama='polos',material_kode='biasa',ukuran=25,jumlah_karung=10)
         row=await db.scalar(select(FG));sku=await db.get(ProductSku,row.product_sku_id)
         admin=User(nama='Admin koreksi packing',role='admin',status='aktif',default_warehouse_id=operator.default_warehouse_id)
         db.add(admin);await db.flush()
@@ -130,3 +130,18 @@ async def test_http_preview_csrf_simpan_prg_dan_role(pg,kasus):
     async with await _klien(pg,peran='operator',gudang='Gudang 2') as c:
         assert (await c.get(url+'/koreksi')).status_code==403
         assert (await c.post(url+'/periksa',data=dict(data,_csrf=csrf_cap(c)))).status_code==403
+
+async def test_log_aksi_null_menahan_aba(pg,kasus):
+    from app.services.activity_log import log_activity
+    async with pg() as db:
+        await log_activity(db,table_name=FG.__tablename__,record_id=kasus['id'],action='UPDATE',changed_by=kasus['uid'],new_value='dipakai lalu dipulihkan')
+        await db.commit()
+    with pytest.raises(ValueError,match='perubahan lain'):await plan(pg,kasus,'8')
+
+async def test_post_missing_receipt_dan_noop(pg,kasus):
+    async with await _klien(pg,peran='admin') as c:
+        for action in ('periksa','simpan'):
+            r=await c.post('/koreksi-catatan/packing/2147483647/'+action,data=dict(aksi='ubah',jumlah='8',alasan='Koreksi fixture',kunci='packing-missing-00000000000000',konfirmasi='ya',_csrf=csrf_cap(c)))
+            assert r.status_code==404
+        assert (await c.get(f'/koreksi-catatan/packing/{kasus["id"]}/koreksi?tersimpan=1234567')).status_code==404
+    with pytest.raises(ValueError,match='Tidak ada perubahan'):await plan(pg,kasus,'10')
