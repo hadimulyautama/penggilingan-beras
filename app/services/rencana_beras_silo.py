@@ -42,7 +42,7 @@ async def identitas(db, proc_id, source_type, source_id, row_id=None):
                 asal=asal)
 
 
-async def rincian(db, jenis, sumber, berat=None, silo=''):
+async def rincian(db, jenis, sumber, berat=None, silo='', jumlah_karung=None):
     from app.services.jasa import nama_pemilik
     from app.services.stok import nama_produk
     from app.services.angka import angka_wajar
@@ -103,10 +103,20 @@ async def rincian(db, jenis, sumber, berat=None, silo=''):
                 .join(PolishingSiloUsage).where(PolishingSiloUsage.silo_id == dest.id,
                     PolishingSiloUsage.berat_akhir_kg.is_(None), PolishingProcess.status == 'proses'))).all()
             out['proses_penerima'] = [dict(id=i,kode=k) for i,k in procs]
-    if berat is None or str(berat).strip() == '': return out
+    isi_karung = jumlah_karung is not None and str(jumlah_karung).strip() != ''
+    isi_berat = berat is not None and str(berat).strip() != ''
+    if not isi_karung and not isi_berat: return out
     try:
-        kg = angka_wajar(berat, 'Berat yang masuk silo')
-        p = await rencana_beras(db, jenis=grade, sumber_stok=asal, berat_kg=kg, jasa_id=owner, kunci=False)
+        n = None
+        if isi_karung:
+            angka = angka_wajar(jumlah_karung, 'Jumlah karung')
+            if not angka.is_integer():
+                raise ValueError('Isi jumlah karung bulat lebih dari nol.')
+            n = int(angka)
+        kg = angka_wajar(berat, 'Berat yang masuk silo') if isi_berat else None
+        p = await rencana_beras(db, jenis=grade, sumber_stok=asal, berat_kg=kg,
+                               jasa_id=owner, kunci=False, jumlah_karung=n)
+        kg = p['berat_kg']
     except (ValueError, g2.Gudang2Error) as e:
         out['pesan'] = str(e);return out
     used = []

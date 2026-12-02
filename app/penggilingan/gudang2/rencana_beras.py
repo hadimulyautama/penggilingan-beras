@@ -105,10 +105,20 @@ async def curah_beras_sumber(db, jenis, jasa_id=None, *, kunci=False,warehouse_i
         yield proc, tersedia
 
 
-async def rencana_beras(db, *, jenis, sumber_stok, berat_kg, jasa_id=None,
-                       kode_pol=None, kunci=True,warehouse_id=None):
+async def rencana_beras(db, *, jenis, sumber_stok, berat_kg=None, jasa_id=None,
+                       kode_pol=None, kunci=True,warehouse_id=None, jumlah_karung=None):
     from app.penggilingan.gudang2.service import Gudang2Error,_g2_warehouse_id
     from app.services.cakupan_fasilitas import lokasi
+    if jumlah_karung is not None:
+        if (isinstance(jumlah_karung, bool) or not isinstance(jumlah_karung, int)
+                or jumlah_karung <= 0):
+            raise Gudang2Error('Isi jumlah karung bulat lebih dari nol.')
+        if not sumber_stok.startswith('sku:'):
+            raise Gudang2Error('Jumlah karung hanya untuk stok kemasan. Isi berat untuk stok curah.')
+        if berat_kg is not None:
+            raise Gudang2Error('Pilih jumlah karung saja untuk stok kemasan; berat dihitung dari sumber.')
+    elif berat_kg is None or not Decimal(str(berat_kg)).is_finite() or berat_kg <= 0:
+        raise Gudang2Error('Sebutkan berat yang masuk silo (kg), lebih dari 0.')
     if warehouse_id is None:warehouse_id=await _g2_warehouse_id(db)
     kategori_sku = "beras_b" if jenis == "beras_b" else "beras_putih"
     std = await get_standard(db, jenis)
@@ -233,11 +243,26 @@ async def rencana_beras(db, *, jenis, sumber_stok, berat_kg, jasa_id=None,
         sumber, saldo = await sumber_karung_beras(db, sku_id, std.id if std else None,
             jasa_id, kunci=kunci,warehouse_id=warehouse_id)
         tersedia = sum(jumlah for _, jumlah, _ in sumber)
+        if jumlah_karung is not None:
+            if jumlah_karung > tersedia:
+                raise Gudang2Error(f'Stok kemasan yang dipilih tinggal {tersedia} karung; periksa jumlahnya.')
+            plan = []
+            sisa_karung = jumlah_karung
+            for row, bebas, _ in sumber:
+                ambil = min(sisa_karung, bebas)
+                if ambil:
+                    plan.append((row, ambil, float(berat_karung_nyata(row, ambil))))
+                    sisa_karung -= ambil
+                if not sisa_karung:
+                    break
+            berat_kg = float(sum((Decimal(str(kg)) for _, _, kg in plan), Decimal('0')))
+            sisa_perlu = 0
+        else:
+            plan, sisa_perlu = ambil_karung_nyata(sumber, berat_kg)
         if Decimal(str(berat_kg)) > saldo:
             raise Gudang2Error(
                 f"Stok kemasan yang dipilih tinggal {tersedia} karung dengan berat nyata "
                 f"{float(saldo):,.2f} kg; tak cukup untuk {berat_kg:,.2f} kg.".replace(',', '.'))
-        plan, sisa_perlu = ambil_karung_nyata(sumber, berat_kg)
         if abs(sisa_perlu) > 0.000001:
             raise Gudang2Error(
                 "Berat harus sesuai isi karung utuh berdasarkan berat nyata stok. "
@@ -263,4 +288,4 @@ async def rencana_beras(db, *, jenis, sumber_stok, berat_kg, jasa_id=None,
 
     return dict(alokasi=alokasi, baris_karung=baris_karung,
                 baris_curah=baris_curah, rencana_pindah=rencana_pindah,
-                dibongkar_kg=dibongkar_kg)
+                dibongkar_kg=dibongkar_kg, berat_kg=berat_kg)

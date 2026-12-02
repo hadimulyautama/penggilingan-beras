@@ -1034,8 +1034,8 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
              "post": "/api/actions/masukkan-beras-silo",
              "konteks_beras_silo": {"source": "/api/actions/rincian-beras-silo", "proses": "jenis"},
              "hint": "Jenis beras dan pemilik mengikuti kartu yang dipilih. "
-                     "Pilih stok curah atau kemasan yang ingin dipindahkan, lalu masukkan beratnya. "
-                     "Untuk kemasan, pindahkan karung utuh dengan berat nyata stok; "
+                     "Pilih stok curah atau kemasan yang ingin dipindahkan. "
+                     "Untuk kemasan, isi jumlah karung utuh; berat dihitung dari stok nyata. "
                      "ukuran nominal karung tidak menggantikan hasil timbang.",
              "fields": [
                  {"name": "jenis", "label": "Jenis beras", "type": "remote",
@@ -1045,7 +1045,9 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                   "source": "/api/actions/beras-sumber-tersedia", "induk": "jenis",
                   "kosong": "Tidak ada stok dengan pemilik dan jenis beras ini."},
                  {"name": "berat_kg", "label": "Berat yang masuk silo (kg)",
-                  "type": "number", "wajib": True},
+                  "type": "number"},
+                 {"name": "jumlah_karung", "label": "Jumlah karung yang dimasukkan",
+                  "type": "number"},
                  {"name": "silo", "label": "Silo tujuan", "type": "remote",
                   "source": "/api/actions/silo-beras-tujuan-g2",
                   "kosong": "Belum ada Silo Beras atau silo PK. Tambahkan di "
@@ -5941,7 +5943,7 @@ async def beras_sumber_tersedia(induk: str | None = None,
 
 @router.get("/actions/rincian-beras-silo")
 async def rincian_beras_silo(jenis: str = "", sumber_stok: str = "",
-                           berat_kg: str = "", silo: str = "",
+                           berat_kg: str = "", silo: str = "", jumlah_karung: str = "",
                            user: User = Depends(pengguna_aksi)) -> dict:
     from hmu_identitas import peran as P
     _require((await _is_g2_operator(user) and not can_see_financials(user))
@@ -5949,7 +5951,7 @@ async def rincian_beras_silo(jenis: str = "", sumber_stok: str = "",
     from app.services.rencana_beras_silo import rincian
     async with SessionLocal() as db:
         try:
-            return await rincian(db, jenis, sumber_stok, berat_kg, silo)
+            return await rincian(db, jenis, sumber_stok, berat_kg, silo, jumlah_karung)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 
@@ -5958,7 +5960,8 @@ class MasukkanBerasSiloReq(BaseModel):
     jenis: str       # grade|pabrik atau grade|jasa, otomatis dari kartu stok
     sumber_stok: str # curah|pemilik, curah:<batch>|pemilik, atau sku:<id>|pemilik
     silo: str        # nama silo Beras atau PK, mis. "C"
-    berat_kg: Positif
+    berat_kg: Positif | None = None
+    jumlah_karung: Annotated[int, Field(gt=0, strict=True)] | None = None
 
 
 @router.post("/actions/masukkan-beras-silo")
@@ -5998,8 +6001,8 @@ async def act_masukkan_beras_silo(req: MasukkanBerasSiloReq,
         try:
             r = await masukkan_beras_ke_silo(
                 db, user=u, jenis=jenis, nama_silo=req.silo.strip(),
-                berat_kg=float(req.berat_kg), jasa_id=jasa_id,
-                sumber_stok=sumber)
+                berat_kg=float(req.berat_kg) if req.berat_kg is not None else None, jasa_id=jasa_id,
+                sumber_stok=sumber, jumlah_karung=req.jumlah_karung)
         except Gudang2Error as e:
             raise _err(e, "Gagal memasukkan beras ke silo.")
     # Hasil aktual dibaca setelah commit; preview tidak dipakai sebagai

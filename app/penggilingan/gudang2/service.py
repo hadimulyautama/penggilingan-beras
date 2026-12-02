@@ -2874,8 +2874,9 @@ class MasukkanBerasResult:
 async def masukkan_beras_ke_silo(
     db: AsyncSession, *, user: User, jenis: str | None,
     kode_pol: str | None = None,
-    nama_silo: str | None, berat_kg: float | None, jasa_id: int | None = None,
+    nama_silo: str | None, berat_kg: float | None = None, jasa_id: int | None = None,
     sumber_stok: str | None = None, tanggal=None, jam=None,
+    jumlah_karung: int | None = None,
 ) -> MasukkanBerasResult:
     """Pindahkan grade beras dari curah atau satu SKU kemasan ke silo.
 
@@ -2895,9 +2896,9 @@ async def masukkan_beras_ke_silo(
             "🔒 Memasukkan beras ke silo hanya bisa dilakukan oleh "
             "Operator Gudang 2 (atau admin)."
         )
-    if not berat_kg or float(berat_kg) <= 0:
+    if jumlah_karung is None and (not berat_kg or float(berat_kg) <= 0):
         raise Gudang2Error("Sebutkan berat yang masuk silo (kg), lebih dari 0.")
-    berat_kg = float(berat_kg)
+    berat_kg = float(berat_kg) if berat_kg is not None else None
     jenis = (jenis or "").strip().lower()
     sumber_stok = (sumber_stok or "").strip()
     # Kompatibilitas pemanggil lama: antarmuka baru selalu mengirim sumber
@@ -2926,7 +2927,8 @@ async def masukkan_beras_ke_silo(
     from app.penggilingan.gudang2.rencana_beras import rencana_beras
     rencana = await rencana_beras(
         db, jenis=jenis, sumber_stok=sumber_stok, berat_kg=berat_kg,
-        jasa_id=jasa_id, kode_pol=kode_pol, kunci=True)
+        jasa_id=jasa_id, kode_pol=kode_pol, kunci=True, jumlah_karung=jumlah_karung)
+    berat_kg = rencana['berat_kg']
     alokasi = rencana["alokasi"]
     baris_karung = rencana["baris_karung"]
     baris_curah = rencana["baris_curah"]
