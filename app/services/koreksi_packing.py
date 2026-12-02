@@ -173,6 +173,8 @@ async def simpan(db, ident, user, req, *, dasar, kunci):
         raise ValueError('Identitas kiriman tidak sah.')
     await ambil(db, ident, user, lock=True)  # auth/scope always precede replay
     clean = isian(req)
+    if not isinstance(dasar, str) or not re.fullmatch(r'[0-9a-f]{64}', dasar):
+        raise ValueError('Bukti pemeriksaan tidak sah. Periksa dampak kembali.')
     key = f'{KOREKSI}:{user.id}:{ident}:{kunci}'
     previous = await db.scalar(select(Peristiwa).where(Peristiwa.kunci_kiriman == key))
     if previous:
