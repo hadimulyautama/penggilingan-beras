@@ -433,12 +433,16 @@ async def _detail_produk(request, kartu, jenis, kemasan, *, pemilik=None,
         aksi = ("masukkan_beras_silo" if svc.adalah_grade_beras(jenis) else
                 {"broken":"masukkan_broken_silo","menir":"masukkan_menir_silo",
                  "reject":"masukkan_reject_silo"}.get(jenis, "masukkan_samping_"+jenis if svc.adalah_samping(jenis) else None))
+        kemasan_samping = jenis in {'broken', 'menir', 'reject'} and ukuran and jumlah
+        if kemasan_samping:
+            aksi = 'masukkan_kemasan_silo'
         sumber = (f"curah:{curah_id}|{token}" if curah_id is not None else
-                  f"sku:{p['sku_id']}|{token}" if p and ukuran else f"curah|{token}")
-        nilai = (f"{jenis}|{'pabrik' if owner is None else 'jasa'}" if svc.adalah_grade_beras(jenis) else
+                  f"sku:{p['sku_id']}|{token}" if p and ukuran else
+                  f"otomatis|{token}" if kemasan_samping else f"curah|{token}")
+        nilai = (f"{jenis}|{'pabrik' if owner is None else 'jasa'}" if svc.adalah_grade_beras(jenis) or kemasan_samping else
                  f"pemilik|{token}" if jenis == "broken" else token)
         params = {"buka":aksi,"nilai":nilai}
-        if svc.adalah_grade_beras(jenis):
+        if svc.adalah_grade_beras(jenis) or kemasan_samping:
             params["sumber_stok"] = sumber
         href = detail_href + "&" + urlencode(params) if aksi and berat > 0.5 and boleh_silo else None
         pindah = (f"bj:{p['sku_id']}|{p['std_id'] or ''}|{owner}"

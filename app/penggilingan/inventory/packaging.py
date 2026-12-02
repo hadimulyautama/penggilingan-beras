@@ -271,7 +271,9 @@ async def hitung_stok_kemasan(
     if warehouse_id is not None:
         from app.services.transfer_karung_lokasi import delta as delta_transfer
         transfer=await delta_transfer(db,material_id,size_id,brand_id,pelanggan_id,warehouse_id)
-    return int(beli) - int(hilang) - int(terpakai) - int(lama) - int(dibongkar) - int(delta) + int(transfer)
+    from app.services.kemasan_silo import karung_terpakai
+    silo = await karung_terpakai(db,material_id,size_id,brand_id,pelanggan_id,warehouse_id)
+    return int(beli) - int(hilang) - int(terpakai) - int(lama) - int(dibongkar) - int(delta) + int(transfer) - silo
 
 
 # `hpp_kemasan_wavg` DIBUANG 28 September 2026. Satu-satunya pembacanya

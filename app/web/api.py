@@ -1053,6 +1053,17 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                   "kosong": "Belum ada Silo Beras atau silo PK. Tambahkan di "
                            "Pengaturan → Alat."},
              ]},
+            {"akses": "fisik_g2", "id": "masukkan_kemasan_silo", "label": "📤 Masukkan kemasan ke silo",
+             "post": "/api/actions/masukkan-kemasan-silo", "kiriman_silo_idempoten": True,
+             "konteks_beras_silo": {"source": "/api/actions/rincian-kemasan-silo", "label": "Masukkan ke silo",
+                  "hint": "Pilih kemasan, isi jumlah karung, lalu tentukan silo tujuan.", "hasil": "Pemindahan kemasan tersimpan"},
+             "fields": [
+                 {"name": "jenis", "label": "Jenis hasil samping", "type": "remote", "source": "/api/actions/kemasan-silo-jenis"},
+                 {"name": "sumber_stok", "label": "Kemasan sumber", "type": "remote", "source": "/api/actions/kemasan-silo-sumber", "induk": "jenis"},
+                 {"name": "berat_kg", "label": "Berat yang masuk silo (kg)", "type": "number"},
+                 {"name": "jumlah_karung", "label": "Jumlah karung yang dimasukkan", "type": "number"},
+                 {"name": "silo", "label": "Silo tujuan", "type": "remote", "source": "/api/actions/kemasan-silo-tujuan", "induk": "jenis"},
+             ]},
         ]
     if g2:
         # Pekerjaan OPERATOR Gudang 2 (keputusan pemilik 12 September 2026):
@@ -5962,6 +5973,7 @@ class MasukkanBerasSiloReq(BaseModel):
     silo: str        # nama silo Beras atau PK, mis. "C"
     berat_kg: Positif | None = None
     jumlah_karung: Annotated[int, Field(gt=0, strict=True)] | None = None
+    kunci_kiriman: str | None = None
 
 
 @router.post("/actions/masukkan-beras-silo")
@@ -6035,6 +6047,85 @@ async def act_masukkan_beras_silo(req: MasukkanBerasSiloReq,
 
 # ─────────────────────────── Halaman aksi ───────────────────────────
 
+
+
+@router.get('/actions/kemasan-silo-jenis')
+async def kemasan_silo_jenis(user: User = Depends(pengguna_aksi)):
+    await _izin_masukkan_silo(user)
+    from app.services.kemasan_silo import pilihan, KINDS
+    async with SessionLocal() as db:
+        result = []
+        for kind in sorted(KINDS):
+            for scope in ('pabrik', 'jasa'):
+                value = kind+'|'+scope
+                if await pilihan(db, value):
+                    result.append(dict(value=value,label=kind.title()+' · stok '+scope))
+        return result
+
+
+@router.get('/actions/kemasan-silo-sumber')
+async def kemasan_silo_sumber(induk: str = '', user: User = Depends(pengguna_aksi)):
+    await _izin_masukkan_silo(user)
+    from app.services.kemasan_silo import pilihan
+    async with SessionLocal() as db:
+        return await pilihan(db, induk)
+
+
+@router.get('/actions/kemasan-silo-tujuan')
+async def kemasan_silo_tujuan(induk: str = '', user: User = Depends(pengguna_aksi)):
+    await _izin_masukkan_silo(user)
+    from app.services.kemasan_silo import KINDS
+    from app.penggilingan.gudang2 import service as g2
+    from app.penggilingan.silo_policy import boleh_masuk
+    from sqlalchemy import select
+    from app.models import Silo
+    kind = induk.partition('|')[0]
+    if kind not in KINDS:
+        return []
+    async with SessionLocal() as db:
+        wid = await g2._g2_warehouse_id(db)
+        rows = await db.scalars(select(Silo).where(Silo.warehouse_id==wid,Silo.aktif.is_(True)).order_by(Silo.nama_silo))
+        return [dict(value=r.nama_silo.removeprefix('Silo '),label=r.nama_silo)
+                for r in rows if boleh_masuk(r,kind,'g2')]
+
+
+@router.get('/actions/rincian-kemasan-silo')
+async def rincian_kemasan_silo(jenis: str = '', sumber_stok: str = '', jumlah_karung: str = '',
+                               silo: str = '', user: User = Depends(pengguna_aksi)):
+    await _izin_masukkan_silo(user)
+    from app.services.kemasan_silo import rincian
+    from app.penggilingan.gudang2.service import Gudang2Error
+    async with SessionLocal() as db:
+        try:
+            return await rincian(db,jenis,sumber_stok,jumlah_karung,silo)
+        except (ValueError,Gudang2Error) as exc:
+            raise HTTPException(400,str(exc)) from None
+
+
+@router.post('/actions/masukkan-kemasan-silo')
+async def masukkan_kemasan_silo(req: MasukkanBerasSiloReq, user: User = Depends(pengguna_aksi)):
+    await _izin_masukkan_silo(user)
+    from app.services import kemasan_silo as svc
+    from app.services.kiriman_samping_silo import simpan
+    from app.penggilingan.gudang2.service import Gudang2Error
+    if req.jumlah_karung is None or req.berat_kg is not None:
+        raise HTTPException(422,'Isi jumlah karung saja; berat mengikuti sumber kemasan.')
+    isian = dict(jenis=req.jenis,source=req.sumber_stok,jumlah=req.jumlah_karung,silo=req.silo.strip())
+    async with SessionLocal() as db:
+        try:
+            result = await simpan(db,user=user,kunci=req.kunci_kiriman,aksi='kemasan-silo',
+                isian=isian,kerjakan=lambda:svc.pindahkan(db,user=user,**isian))
+        except (ValueError,Gudang2Error) as exc:
+            raise HTTPException(400,str(exc)) from None
+    after = None
+    try:
+        async with SessionLocal() as db:
+            after = await svc.rincian(db,req.jenis,req.sumber_stok)
+    except Exception:
+        log.exception('Saldo kemasan sesudah masuk silo belum terbaca')
+    return dict(ok=True,pesan=f"✓ {result['karung']} karung / {result['kg']:g} kg masuk Silo {result['silo']}.",
+        rincian_beras=dict(kg=result['kg'],karung=result['karung'],silo=result['silo'],setelah=after,
+            pemindahan=[dict(kode=c) for c in result['codes']]))
 
 
 class PenyesuaianPkLamaReq(BaseModel):

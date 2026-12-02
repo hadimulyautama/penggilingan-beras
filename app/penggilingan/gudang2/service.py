@@ -2782,6 +2782,8 @@ async def masukkan_stok_broken_pemilik_ke_silo(
 async def masukkan_hasil_samping_ke_silo(
     db: AsyncSession, *, user: User, jenis: str, jasa_id: int | None,
     nama_silo: str, berat_kg: float, commit: bool = True,
+    byproduct_stock_ids: list[int] | None = None,
+    hanya_curah: bool = False,
 ) -> dict:
     """Pindahkan stok Menir/Reject yang masih tersedia dari hasil sosoh ke silo."""
     jenis = (jenis or "").strip().lower()
@@ -2808,6 +2810,12 @@ async def masukkan_hasil_samping_ke_silo(
     from app.services.cakupan_fasilitas import KonteksGudang
     scope=KonteksGudang(role=user.role,default_warehouse_id=user.default_warehouse_id,id=user.id,stock_warehouse_filter=silo.warehouse_id)
     data = await saldo_sumber(db, jenis, jasa_id,user=scope)
+    if hanya_curah:
+        data['candidates'] = [(p, max(0,w-float(r.get('kemasan_pemilik',0))))
+                              for (p,w),r in zip(data['candidates'],data['sumber'])]
+    if byproduct_stock_ids is not None:
+        data['candidates'] = [(p, w) for p, w in data['candidates']
+                              if getattr(p, 'byproduct_stock_id', None) in byproduct_stock_ids]
     rencana = alokasikan(data, jenis, berat_kg)
 
     await kunci_silo(db, silo.id)
