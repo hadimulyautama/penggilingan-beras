@@ -54,17 +54,19 @@
 <h2>Barang yang benar-benar dikirim</h2>
 <p>Isi 0 untuk barang yang tidak dikembalikan. Pengajuan yang masih menunggu pemeriksaan ikut mengurangi sisa yang dapat diajukan.</p>
 {% for b in baris %}
-<div class="retur-asal__baris">
+<div class="retur-asal__baris"{% if b.barang_kemasan %} data-retur-bentuk{% endif %}>
 <div class="retur-asal__nama"><strong>{{ b.nama }}</strong><small>{{ b.pemilik }}</small>
+{% if b.barang_kemasan %}<label for="bentuk-{{ b.id }}">Bentuk barang yang diterima</label><select id="bentuk-{{ b.id }}" name="bentuk_{{ b.id }}" data-bentuk-pilihan><option value="kemasan"{% if b.bentuk=='kemasan' %} selected{% endif %}>Kemasan utuh · jumlah karung</option><option value="curah"{% if b.bentuk=='curah' %} selected{% endif %}>Terbuka / sebagian · bobot aktual</option></select><small>Barang kondisi baik yang kembali sebagian dicatat sebagai curah, tanpa membuat karung utuh. Retur tetap terikat pada item pengiriman ini. Lot produksi asal yang belum tercatat tidak ditebak.</small>{% endif %}
 {% if b.pilih_kemasan %}<label for="kemasan-{{ b.id }}">Jenis karung penerimaan (50 kg)</label><select id="kemasan-{{ b.id }}" name="kemasan_{{ b.id }}"><option value="">Pilih sesuai karung yang diterima</option>{% for m in kemasan_gabah %}<option value="{{ m.id }}" {% if b.kemasan_id == m.id %}selected{% endif %}>{{ m.nama }}</option>{% endfor %}</select><small>Jenis karung pengiriman lama tidak tercatat. Tanpa pilihan dan tara master yang sah, verifikasi ditahan.</small>{% endif %}
 <label for="catatan-item-{{ b.id }}">Catatan barang</label><input id="catatan-item-{{ b.id }}" name="catatan_item_{{ b.id }}" maxlength="200" value="{{ b.catatan }}"></div>
-<div><small>Dikirim</small>{{ kg(b.dikirim) }} {{ b.satuan }}{% if b.hitung_karung %}<small>{{ (b.karung_dikirim|string ~ ' karung') if b.karung_dikirim is not none else 'Karung asal belum tercatat' }}</small>{% endif %}</div>
-<div><small>Retur diterima sebelumnya</small>{{ kg(b.sebelumnya) }} {{ b.satuan }}{% if b.tertunda %}<small>Pengajuan lain: {{ kg(b.tertunda) }} {{ b.satuan }}</small>{% endif %}</div>
-<div><small>Sisa</small>{{ kg(b.sisa) }} {{ b.satuan }}</div>
-<label class="retur-asal__jumlah" for="retur-{{ b.id }}">Jumlah retur ({{ b.satuan }})
+<div><small>Dikirim</small>{{ kg(b.dikirim) }} {{ b.satuan }}{% if b.barang_kemasan %}<small>{{ kg(b.kg_dikirim) }} kg</small>{% endif %}{% if b.hitung_karung %}<small>{{ (b.karung_dikirim|string ~ ' karung') if b.karung_dikirim is not none else 'Karung asal belum tercatat' }}</small>{% endif %}</div>
+<div><small>Retur diterima sebelumnya</small>{{ kg(b.sebelumnya) }} {{ b.satuan }}{% if b.barang_kemasan %}<small>{{ kg(b.kg_sebelumnya) }} kg · termasuk curah</small>{% endif %}{% if b.tertunda or b.kg_tertunda %}<small>Pengajuan lain: {{ kg(b.kg_tertunda) }} kg</small>{% endif %}</div>
+<div><small>Sisa</small>{{ kg(b.sisa) }} {{ b.satuan }}{% if b.barang_kemasan %}<small>{{ kg(b.sisa_kg) }} kg</small>{% endif %}</div>
+<div class="retur-asal__jumlah"><div data-retur-kemasan><label for="retur-{{ b.id }}">Jumlah retur ({{ b.satuan }})</label>
 <input type="hidden" name="item_id" value="{{ b.id }}">
 <input id="retur-{{ b.id }}" name="jumlah" type="number" value="{{ b.jumlah }}" min="0" max="{{ b.sisa }}" step="{{ '1' if b.satuan == 'karung' else '0.01' }}" inputmode="{{ 'numeric' if b.satuan == 'karung' else 'decimal' }}" required>
-{% if b.hitung_karung %}<span>Jumlah karung fisik yang kembali</span><input name="karung_{{ b.id }}" aria-label="Jumlah karung {{ b.nama }}" type="number" min="0" max="{{ b.sisa_karung }}" step="1" value="{{ b.jumlah_karung }}" inputmode="numeric" required>{% endif %}</label>
+{% if b.hitung_karung %}<label>Jumlah karung fisik yang kembali<input name="karung_{{ b.id }}" aria-label="Jumlah karung {{ b.nama }}" type="number" min="0" max="{{ b.sisa_karung }}" step="1" value="{{ b.jumlah_karung }}" inputmode="numeric" required></label>{% endif %}</div>
+{% if b.barang_kemasan %}<div data-retur-curah><label for="aktual-{{ b.id }}">Bobot aktual retur (kg)</label><input id="aktual-{{ b.id }}" name="berat_aktual_{{ b.id }}" type="number" value="{{ b.berat_aktual }}" min="0" max="{{ b.sisa_kg }}" step="0.01" inputmode="decimal"><label for="wadah-{{ b.id }}">Karung fisik yang kembali</label><input id="wadah-{{ b.id }}" name="karung_{{ b.id }}" type="number" value="{{ b.jumlah_karung }}" min="0" max="{{ b.karung_dikirim or 0 }}" step="1" inputmode="numeric"><small>Karung fisik untuk pencocokan timbang saja. Stok dicatat sebagai curah dengan 0 karung utuh. Isi 0 bila tanpa karung. Hanya isian sesuai bentuk yang dipilih yang digunakan.</small></div>{% endif %}</div>
 </div>{% endfor %}
 <p><label for="catatan-retur">Catatan penerimaan</label><textarea id="catatan-retur" name="catatan" maxlength="500">{{ isian.get('catatan','') if isian is not none else rincian.catatan or '' if rincian else '' }}</textarea></p>
 {% if rincian %}<p><label for="alasan-koreksi">Alasan koreksi data</label><textarea id="alasan-koreksi" name="alasan" maxlength="500" required>{{ isian.get('alasan','') if isian is not none else '' }}</textarea></p>{% endif %}
@@ -84,5 +86,5 @@
 {% if snapshot.hasil and snapshot.hasil.koreksi_timbang %}<p>Koreksi Pos Timbang: {{ snapshot.hasil.koreksi_timbang.nama or 'Petugas tercatat di Pos Timbang' }} · {{ snapshot.hasil.koreksi_timbang.waktu }} · {{ snapshot.hasil.koreksi_timbang.alasan or '' }}</p>{% endif %}
 {% if snapshot.kode %}<p>Penerimaan {{ snapshot.kode }}</p>{% endif %}
 {% endif %}{% endfor %}</details>{% endfor %}</section>{% endif %}{% if not logs %}<section class="retur-asal__panel"><h2>Riwayat pemeriksaan</h2><p>Belum ada catatan pemeriksaan.</p></section>{% endif %}</div></div>
-<script src="/static/detail_kirim_retur.js?v=2" defer></script><script src="/static/retur-asal.js?v={{ VERSI }}" defer></script>
+<script src="/static/detail_kirim_retur.js?v=2" defer></script><script src="/static/retur-aktual.js?v={{ VERSI }}-1" defer></script><script src="/static/retur-asal.js?v={{ VERSI }}" defer></script>
 {% endblock %}

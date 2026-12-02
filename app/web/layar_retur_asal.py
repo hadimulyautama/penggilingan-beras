@@ -79,6 +79,11 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
             m = muatan.get(i.id)
             baris.append(dict(id=i.id, nama=nama.get(i.id, i.item_type),
                 pemilik=pemilik.get(i.jasa_id, 'Milik pabrik'), satuan='karung' if karung else 'kg',
+                barang_kemasan=karung,bentuk=layanan.bentuk_stok(m) if m else 'kemasan',
+                berat_aktual=m['berat_kg'] if m and layanan.bentuk_stok(m)=='curah' else '0',
+                kg_dikirim=Decimal(str(i.berat_kg)),kg_sebelumnya=terpakai[i.id]['diterima_kg'],
+                kg_tertunda=terpakai[i.id]['kg']-terpakai[i.id]['diterima_kg'],
+                sisa_kg=max(Decimal(str(i.berat_kg))-terpakai[i.id]['kg'],0),
                 dikirim=dikirim, sebelumnya=diterima, tertunda=lama-diterima, sisa=max(dikirim-lama, 0),
                 catatan=m.get('catatan_item', '') if m else '',
                 pilih_kemasan=i.item_type == 'gabah_langsung',
@@ -87,11 +92,13 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
                 sisa_karung=max(i.jumlah_karung-terpakai[i.id]['karung'],0) if i.jumlah_karung is not None else 100_000,
                 jumlah_karung=m['jumlah_karung'] if m else 0,
                 kemasan_id=m.get('packaging_material_id') if m else None,
-                jumlah=(m['jumlah_karung'] if karung else m['berat_kg']) if m else 0))
+                jumlah=(layanan.karung_stok(m) if karung else m['berat_kg']) if m else 0))
         if isian is not None:
             nilai=dict(zip(isian.getlist('item_id'),isian.getlist('jumlah')))
             for b in baris:
                 b.update(jumlah=nilai.get(str(b['id']),b['jumlah']),catatan=isian.get(f"catatan_item_{b['id']}",b['catatan']),jumlah_karung=isian.get(f"karung_{b['id']}",b['jumlah_karung']),kemasan_id=isian.get(f"kemasan_{b['id']}",b['kemasan_id']))
+                b.update(bentuk=isian.get(f"bentuk_{b['id']}",b['bentuk']),
+                         berat_aktual=isian.get(f"berat_aktual_{b['id']}",b['berat_aktual']))
         tickets = (await db.execute(text('''
             SELECT t.id,t.kode,t.nomor_polisi,t.status_tiket,t.berat_barang_kg
             FROM timbangan_transaksi t
@@ -148,6 +155,10 @@ async def simpan(request: Request, pengiriman_id: int, akun=Depends(butuh_akun))
         jumlah = {int(i): n for i, n in zip(ids, nilai)}
         if len(jumlah) != len(ids):
             raise ValueError('Identitas item berulang.')
+        bentuk={int(i):str(form.get(f'bentuk_{i}','kemasan')) for i in ids}
+        for i in ids:
+            if bentuk[int(i)]=='curah':
+                jumlah[int(i)]=str(form.get(f'berat_aktual_{i}','0'))
         async with SessionLocal() as db:
             rincian = await layanan.simpan(db, pengiriman_id=pengiriman_id,
                 tiket_id=int(form.get('tiket_id', '')), jumlah=jumlah,
@@ -155,6 +166,7 @@ async def simpan(request: Request, pengiriman_id: int, akun=Depends(butuh_akun))
                 alasan=form.get('alasan'), catatan=form.get('catatan'),
                 kemasan_item={int(i): form.get(f'kemasan_{i}') for i in ids},
                 karung_item={int(i): form.get(f'karung_{i}') for i in ids},
+                bentuk_item=bentuk,
                 catatan_item={int(i): str(form.get(f'catatan_item_{i}', '')) for i in ids})
             await periksa_dan_terima(db, rincian.id)
             await db.commit()

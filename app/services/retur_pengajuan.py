@@ -131,9 +131,10 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
                       *, bentuk_item=None):
     """Identitas/pemilik selalu dari item asal; klien hanya mengirim jumlah.
 
-    Barang jadi dihitung ukuran × karung seperti penerimaan lama. Bahan dan
-    curah tetap memakai kg. PK/gabah mencatat jumlah karung fisik yang kembali;
-    angka ini untuk toleransi, tidak menggantikan bobot rincian dalam kg.
+    Kemasan utuh dihitung ukuran × karung seperti penerimaan lama. Kemasan
+    terbuka/sebagian dipilih eksplisit sebagai curah berbobot aktual; wadah
+    fisiknya hanya untuk toleransi, bukan jumlah karung stok. PK/gabah tetap
+    mencatat kg dan karung fisik seperti sebelumnya.
     """
     if set(jumlah) - {i.id for i in items}:
         raise ValueError('Item bukan bagian dari pengiriman asal.')
@@ -159,6 +160,8 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
                 n = angka((karung_item or {}).get(item.id), 'Jumlah karung fisik', 100_000, '1')
                 if n != int(n):
                     raise ValueError('Jumlah karung fisik harus bulat.')
+                if n and (item.jumlah_karung is None or n > item.jumlah_karung):
+                    raise ValueError('Jumlah karung fisik melebihi pengiriman asal atau jumlah asal belum tercatat.')
                 count, berat = int(n), nilai
             else:
                 if nilai != int(nilai):
@@ -255,7 +258,7 @@ async def batalkan(db, *, identitas, pelaku, alasan):
 
 async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
                  pengajuan_id=None, alasan=None, catatan=None, catatan_item=None,
-                 kemasan_item=None, karung_item=None):
+                 kemasan_item=None, karung_item=None, bentuk_item=None):
     """Tidak commit: pengajuan dan pemeriksaan disimpan dalam transaksi pemanggil."""
     from app.models import User
     from app.peran import can_see_financials
@@ -291,7 +294,8 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
         rincian.outgoing_record_id = asal.id
         pengajuan_id = rincian.id
     items, terpakai = await sisa_asal(db, asal.id, kecuali=pengajuan_id)
-    muatan = await susun_muatan(db, items, terpakai, jumlah, kemasan_item, karung_item)
+    muatan = await susun_muatan(db, items, terpakai, jumlah, kemasan_item, karung_item,
+                              bentuk_item=bentuk_item)
     for m in muatan:
         note = (catatan_item or {}).get(m['outgoing_item_id'], '')
         if len(note) > 200:
