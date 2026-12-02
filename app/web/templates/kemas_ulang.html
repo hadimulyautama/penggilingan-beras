@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% import '_stok.html' as st with context %}{% set kg=st.kg %}
 {% block judul %}Kemas ulang{% endblock %}
 {% block isi %}
 {% set tujuan_stok = kembali_stok or ("/stok-produk-jasa" if pemilik != "Milik pabrik" else "/stok-produk") %}
@@ -23,6 +24,6 @@
 <p class="bantu" data-hasil role="status"></p>
 <a class="btn" data-selesai data-utuh href="{{ tujuan_stok }}" hidden>Kembali ke stok · sudah tercatat</a>
 {% if not opsi %}<p>Tidak ada stok bebas yang dapat dikemas ulang. Periksa reservasi pengiriman.</p>{% endif %}
-<details><summary>Riwayat kemas ulang · 20 catatan terbaru</summary><ul>{% for r,petugas,bahan,ukuran,merk in riwayat %}<li>#{{ r.id }} · {{ r.berat_asal_kg }} kg → {{ r.karung_baru }} karung · {{ bahan }} {{ ukuran }} kg · {{ merk or "Tanpa merek" }} · {{ r.berat_baru_kg }} kg · sisa {{ r.sisa_kg }} kg · {{ petugas }} · {{ r.waktu|jam }}{% if boleh_koreksi %} · <a data-utuh href="/koreksi-persediaan/kemas-ulang/{{ r.id }}">Ubah / Batalkan catatan</a>{% endif %}</li>{% else %}<li>Belum ada kemas ulang.</li>{% endfor %}</ul></details>
+<details><summary>Riwayat kemas ulang · 20 catatan terbaru</summary><ul>{% for r,petugas,bahan,ukuran,merk in riwayat %}<li>#{{ r.id }} · {{ kg(r.berat_asal_kg) }} kg → {{ r.karung_baru }} karung · {{ bahan }} {{ kg(ukuran) }} kg · {{ merk or "Tanpa merek" }} · {{ kg(r.berat_baru_kg) }} kg · sisa {{ kg(r.sisa_kg) }} kg · {{ petugas }} · {{ r.waktu|jam }}{% if boleh_koreksi %} · <a data-utuh href="/koreksi-persediaan/kemas-ulang/{{ r.id }}">Ubah / Batalkan catatan</a>{% endif %}</li>{% else %}<li>Belum ada kemas ulang.</li>{% endfor %}</ul></details>
 </section><script src="/static/kemas-ulang.js?v={{ VERSI }}" defer></script>
 {% endblock %}

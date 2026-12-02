@@ -159,12 +159,12 @@ async def test_http_csrf_preview_receipt_replay(pg,received):
     async with await _klien(pg,obj['uid'],'retur-koreksi-http') as client:
         response=await client.get(url);assert response.status_code==200
         doc=BeautifulSoup(response.text,'html.parser')
-        form={i['name']:i.get('value','') for i in doc.select('form input[name]')}
+        form={i['name']:i.get('value','') for i in doc.select('form[action$="/periksa"] input[name]')}
         form.update(aksi='batal',alasan='Pembatalan fixture melalui form native',catatan='Retur fixture dibatalkan')
         form['jumlah_'+str(obj['item'])]='0';form['_csrf']=csrf_cap(client)
         before=await _sidik(pg)
         assert (await client.post(url+'/periksa',data={k:v for k,v in form.items() if k!='_csrf'})).status_code==403
-        preview=await client.post(url+'/periksa',data=form);assert preview.status_code==200,preview.text[:200]
+        preview=await client.post(url+'/periksa',data=form);assert preview.status_code==200,[x.get_text() for x in BeautifulSoup(preview.text,'html.parser').select('[role=alert]')]
         assert await _sidik(pg)==before
         form.update(dasar=BeautifulSoup(preview.text,'html.parser').select_one('[name=dasar]')['value'],konfirmasi='ya')
         saved=await client.post(url+'/simpan',data=form,follow_redirects=False);assert saved.status_code==303,saved.text[:200]

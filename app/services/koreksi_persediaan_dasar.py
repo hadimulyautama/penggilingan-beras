@@ -35,9 +35,14 @@ def jumlah(value, *, bulat=False, nol=True):
         if not n.is_finite() or abs(n) > D('9999999999.99'):
             raise ValueError('Jumlah melampaui batas penyimpanan.')
         n = angka(value, 'Jumlah', nol=nol, presisi=0 if bulat else 2)
+        if bulat and n>2_147_483_647:raise ValueError('Jumlah melampaui batas lembar/karung.')
     except ArithmeticError as exc:
         raise ValueError('Jumlah tidak sah.') from exc
     return n
+
+
+def kg(value):
+    return f'{D(value):,.2f}'.replace(',','_').replace('.',',').replace('_','.')
 
 
 async def terakhir(db, jenis, ident):

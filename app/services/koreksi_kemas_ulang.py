@@ -125,8 +125,8 @@ async def rencana(db, ident, user, req, *, lock=False):
     return dict(ident=ident, actor_id=user.id, origin_id=origin.id, versi=last.id if last else origin.id,
         **clean, sebelum=before, sesudah=after, dampak=[
             f'Karung hasil: {cat.karung_baru} → {int(n)}',
-            f'Berat hasil: {D(cat.berat_baru_kg):.2f} → {kg:.2f} kg',
-            f'Sisa curah: {D(cat.sisa_kg):.2f} → {remainder:.2f} kg',
+            f'Berat hasil: {d.kg(cat.berat_baru_kg)} → {d.kg(kg)} kg',
+            f'Sisa curah: {d.kg(cat.sisa_kg)} → {d.kg(remainder)} kg',
             'Bahan asal dipulihkan; karung hasil dilepas dari saldo.' if clean['aksi']=='batal' else 'Jumlah bahan asal tetap; jumlah bahan = hasil + sisa curah.'])
 
 

@@ -93,7 +93,7 @@ async def ambil(db, ident, user, *, lock=False):
 async def penghalang(db, receipt, rincian, origin, last, current):
     if last and last.muatan['aksi']=='batal': return 'Penerimaan sudah dibatalkan. Tiket dan audit tetap disimpan; stok tidak dipulihkan dua kali.'
     if not origin: return 'Catatan lama belum mengikat semua stok hasil penerimaan. Jumlah dan pembatalan ditahan; catatan penjelasan masih dapat diperbaiki.'
-    expected = last.muatan['sesudah'] if last else origin.muatan['awal']
+    expected = last.muatan.get('dasar_fisik',last.muatan['sesudah']) if last else origin.muatan['awal']
     if current != expected: return 'Penerimaan, stok atau asal telah berubah. Rekonsiliasi pemakaian hilir dahulu.'
     for model,kind in ((FG,'barang'),(BP,'curah')):
         bound={x['stock_id'] for x in current['barang'] if x['stock_type']==kind}
@@ -293,11 +293,18 @@ async def rencana(db,ident,user,req,*,lock=False):
     after['penerimaan']['catatan']=clean['catatan'] or None
     after['pengajuan']['catatan']=clean['catatan'] or None
     if after==before:raise ValueError('Tidak ada perubahan pada penerimaan.')
-    impact=[f"Bobot rincian: {D(before['penerimaan']['berat_rincian_kg']):.2f} → {D(after['penerimaan']['berat_rincian_kg']):.2f} kg",
+    physical=None
+    if origin and not changed and clean['aksi']=='ubah':
+        # A note correction must never silently rebind altered stock. Keep
+        # the last verified physical state, changing only the two note fields.
+        physical=deepcopy(last.muatan.get('dasar_fisik',last.muatan['sesudah']) if last else origin.muatan['awal'])
+        physical['penerimaan']['catatan']=clean['catatan'] or None
+        physical['pengajuan']['catatan']=clean['catatan'] or None
+    impact=[f"Bobot rincian: {d.kg(before['penerimaan']['berat_rincian_kg'])} → {d.kg(after['penerimaan']['berat_rincian_kg'])} kg",
         'Catatan penerimaan diperbarui; tiket timbang dan pengiriman tidak ditulis.']
     if clean['aksi']=='batal':impact.append('Seluruh stok hasil penerimaan dilepas dalam satu transaksi. Tiket tetap terikat pada bukti ini dan tidak diterima ulang.')
     return dict(ident=ident,actor_id=user.id,origin_id=origin.id if origin else None,versi=last.id if last else origin.id if origin else 0,
-        **clean,sebelum=before,sesudah=after,tiket=tiket_stamp,dampak=impact)
+        **clean,sebelum=before,sesudah=after,dasar_fisik=physical,tiket=tiket_stamp,dampak=impact)
 
 
 async def simpan(db,ident,user,req,*,dasar,kunci):
@@ -347,4 +354,5 @@ async def simpan(db,ident,user,req,*,dasar,kunci):
     await db.flush()
     for row in (receipt,rincian):await db.refresh(row)
     plan['sesudah']=await cuplikan(db,receipt,rincian,origin.muatan['bindings']) if origin else dict(penerimaan=raw(receipt),pengajuan=raw(rincian),barang=[])
+    if plan['dasar_fisik'] is None:plan['dasar_fisik']=plan['sesudah']
     return await d.catat(db,JENIS,ident,user,plan,clean,dasar,key,M)
