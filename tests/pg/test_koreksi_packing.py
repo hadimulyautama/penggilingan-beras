@@ -145,3 +145,87 @@ async def test_post_missing_receipt_dan_noop(pg,kasus):
             assert r.status_code==404
         assert (await c.get(f'/koreksi-catatan/packing/{kasus["id"]}/koreksi?tersimpan=1234567')).status_code==404
     with pytest.raises(ValueError,match='Tidak ada perubahan'):await plan(pg,kasus,'10')
+
+async def test_curah_dua_desimal_dan_batal_tidak_mengembalikan_karung(pg,kasus):
+    k=dict(kasus)
+    async with pg() as db:
+        pr=await db.get(PolishingProcess,k['pid'])
+        await fg.catat_curah(db,user=await db.get(User,k['uid']),kode_pol=pr.kode_proses,jenis='medium')
+        row=await db.scalar(select(FG).where(FG.curah_kemas_ulang.is_(True)))
+        k['id']=row.id
+        sku=await db.get(ProductSku,k['sku'])
+        before=await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,warehouse_id=k['warehouse'])
+    for i,qty in enumerate(('8000.25','7999.99','0')):
+        req,p=await plan(pg,k,qty,'batal' if qty=='0' else 'ubah')
+        assert p['dampak']['karung_kosong_sebelum']==p['dampak']['karung_kosong_sesudah']
+        await save(pg,k,req,p,f'curah-native-{i:016d}')
+        async with pg() as db:
+            row=await db.get(FG,k['id']);assert row.jumlah_karung==0 and D(row.berat_total_kg)==D(qty)
+            assert await hitung_stok_kemasan(db,sku.packaging_material_id,sku.package_size_id,sku.brand_id,warehouse_id=k['warehouse'])==before
+
+@pytest.mark.parametrize('kind',['perintah','kemas-ulang','kepemilikan','transfer','silo'])
+async def test_native_pemakaian_hilir_menahan_save_setelah_preview(pg,kasus,kind):
+    k=kasus;req,p=await plan(pg,k,'8')
+    async with pg() as db:
+        u=await db.get(User,k['uid']);row=await db.get(FG,k['id']);pr=await db.get(PolishingProcess,k['pid'])
+        if kind=='perintah':
+            from tests.pg.kontak import pelanggan_kledo
+            from app.services import barang_keluar as bk
+            pel=pelanggan_kledo(nama_pelanggan='Pelanggan fixture');db.add(pel);await db.flush()
+            await bk.buat_perintah(db,user=u,pelanggan_id=pel.id,baris=[bk.BarisPerintah(tipe='finished_goods',sku_id=row.product_sku_id,std_id=row.rice_quality_standard_id,jumlah_karung=1)])
+        elif kind=='kemas-ulang':
+            from app.services import kemas_ulang
+            opts=await kemas_ulang.pilihan(db,k['sku'],row.rice_quality_standard_id,None,u.id)
+            o=next(x for x in opts if x['id']==row.id)
+            await kemas_ulang.simpan(db,user=u,sumber_id=row.id,kunci=o['kunci'],jumlah_asal=1,material='biasa',ukuran=25,merk='polos',jumlah_baru=1)
+        elif kind=='kepemilikan':
+            from app.services import kepemilikan
+            from app.models import Jasa
+            from tests.pg.kontak import pelanggan_kledo
+            pel=pelanggan_kledo(nama_pelanggan='Pemilik baru fixture');db.add(pel);await db.flush()
+            j=Jasa(kode='JAS-PACK-UJI',pelanggan_id=pel.id,status='berjalan');db.add(j);await db.flush()
+            await kepemilikan.initial(db,user=u,kind='barang',identity={'sku':row.product_sku_id,'std':row.rice_quality_standard_id},owners=[None],amount=D(1),customer=j.id,source_ids=[row.id],from_detail=True)
+        elif kind=='transfer':
+            from app.services import transfer_barang
+            from app.models import Warehouse
+            wh=await db.scalar(select(Warehouse).where(Warehouse.id!=k['warehouse'],Warehouse.aktif.is_(True)))
+            if not wh:
+                wh=Warehouse(nama_gudang='Gudang tujuan fixture',kode_fungsi='g1');db.add(wh);await db.flush()
+            await transfer_barang.minta(db,user=u,jenis='barang',id=str(row.id),tujuan_id=wh.id,jumlah=1,kunci_kiriman='packing-transfer-fixture',kabari=False)
+        else:
+            from app.models import Silo
+            from app.penggilingan.gudang2.service import masukkan_beras_ke_silo
+            silo=Silo(nama_silo='Koreksi tujuan',warehouse_id=k['warehouse'],jenis_isi='beras',status='kosong');db.add(silo);await db.flush();await db.commit()
+            await masukkan_beras_ke_silo(db,user=u,jenis='medium',kode_pol=pr.kode_proses,nama_silo='Koreksi tujuan',berat_kg=100)
+    before=await _sidik(pg)
+    with pytest.raises(ValueError):await save(pg,k,req,p,'packing-downstream-0000000000')
+    assert await _sidik(pg)==before
+
+async def test_pool_riwayat_ownership_aba_tetap_ditolak(pg,kasus):
+    # Native event shape, with values restored: guards must inspect immutable
+    # history, not only a byte-equal stock snapshot.
+    from app.services.peristiwa import catat
+    from app.services.kepemilikan import AWAL
+    async with pg() as db:
+        row=await db.get(FG,kasus['id'])
+        await catat(db,jenis=AWAL,pelaku_id=kasus['uid'],kunci_kiriman='fixture-ownership-aba',terapkan=False,
+            muatan={'kind':'barang','identity':{'sku':row.product_sku_id,'std':row.rice_quality_standard_id},'status':'dibatalkan'})
+        await db.commit()
+    with pytest.raises(ValueError,match='riwayat pindah'):await plan(pg,kasus,'8')
+
+async def test_company_cookie_asing_tidak_membaca_form_atau_menulis(pg,kasus,monkeypatch):
+    from tests.pg.test_ruang_perusahaan import siapkan,aktifkan,konfigurasi,B
+    from hmu_identitas.ruang_data import pasang_pagar
+    from hmu_identitas import token
+    from app.web import security
+    async with await _klien(pg,peran='admin') as c:
+        valid=c.cookies.get(security.NAMA_COOKIE)
+        room=await siapkan(pg);await aktifkan(pg,room);konfigurasi(monkeypatch,room);pasang_pagar(pg.kw['bind'],wajib=True)
+        url=f'/koreksi-catatan/packing/{kasus["id"]}'
+        assert (await c.get(url+'/koreksi')).status_code==200
+        aid,version=security.baca_token(valid)
+        foreign=token.buat_token(security._kunci(),akun_id=aid,versi=version,umur_detik=3600,ekstra={'company_id':room.company_id+1,'ruang_id':B})
+        c.cookies.clear();c.cookies.set(security.NAMA_COOKIE,foreign)
+        for method,path in [('GET',url+'/koreksi'),('POST',url+'/periksa'),('POST',url+'/simpan')]:
+            r=await c.request(method,path,follow_redirects=False)
+            assert r.status_code in (302,303,401,403)

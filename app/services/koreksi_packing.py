@@ -160,7 +160,7 @@ async def rencana(db, ident, user, req, *, lock=False):
         raise ValueError('Karung kosong milik pemilik ini di lokasi asal tidak mencukupi.')
     before = raw(row)
     after = dict(before, jumlah_karung=bags, berat_total_kg=format(weight.normalize(), 'f'))
-    return dict(stok_id=ident, actor_id=user.id, versi=last.id if last else origin.id,
+    return dict(stok_id=ident, actor_id=user.id, origin_id=origin.id, versi=last.id if last else origin.id,
         **clean, sebelum=before, sesudah=after,
         dampak=dict(bobot_delta=str(delta), karung_kosong_sebelum=available,
             karung_kosong_sesudah=available-used_delta,
@@ -202,5 +202,7 @@ async def batal_sah(db, rows):
     events = (await db.scalars(select(Peristiwa).where(Peristiwa.jenis == KOREKSI,
         Peristiwa.muatan['stok_id'].as_integer().in_(ids)).order_by(Peristiwa.id))).all()
     latest = {e.muatan['stok_id']:e for e in events}
+    origins = {e.muatan['stok_id']:e.id for e in (await db.scalars(select(Peristiwa).where(Peristiwa.jenis==ASAL, Peristiwa.muatan['stok_id'].as_integer().in_(ids)))).all()}
     return {r.id for r in rows if r.id in latest and latest[r.id].muatan['aksi']=='batal'
+        and origins.get(r.id)==latest[r.id].muatan.get('origin_id') and r.id in origins
         and r.jumlah_karung==0 and D(r.berat_total_kg)==0 and raw(r)==latest[r.id].muatan['sesudah']}
