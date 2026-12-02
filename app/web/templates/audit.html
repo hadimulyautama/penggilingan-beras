@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block judul %}Audit aktivitas{% endblock %}
+{% block isi %}
+
+{# ── Siapa mencatat apa, jam berapa ──
+   Laporan menjawab "berapa"; layar ini menjawab pertanyaan yang muncul
+   justru saat angkanya tidak masuk akal. #}
+
+{% if pesan %}<div class="nota nota--baik">{{ pesan }}</div>{% endif %}
+{% if err %}<div class="nota nota--buruk">{{ err }}</div>{% endif %}
+
+{% include '_laporan_audit_kontrol.html' %}
+
+<div class="hitungan">
+  {{ catatan|length }} dari {{ semua }} catatan{% if rentang == '48j' %} ·
+  {{ JAM_BATAS }} jam terakhir{% endif %}
+</div>
+
+{# ── Membatalkan ──
+   Hanya catatan PALING AKHIR, dan hanya bila masih di dalam batas.
+   Membatalkan dari tengah berarti angka sesudahnya dihitung dari keadaan
+   yang tak pernah ada. #}
+{% if pratinjau %}
+  <div class="benda benda--baru benda--diam" style="margin-bottom:12px">
+    <div>
+      <div class="benda__judul">
+        <span>Catatan terakhir</span>
+        <span class="benda__sub">{{ pratinjau.label }} · oleh {{ pratinjau.oleh }}</span>
+      </div>
+      <div class="benda__isi">{{ pratinjau.ringkas }}</div>
+      {% if pratinjau.didukung %}
+        <form method="post" action="/audit/batalkan" style="margin-top:9px">
+          <input type="hidden" name="_csrf" value="{{ CSRF }}">
+          <input type="hidden" name="rentang" value="{{ rentang }}">
+          <input type="hidden" name="kelompok" value="{{ kelompok }}">
+          <input type="hidden" name="cari" value="{{ cari }}">
+          {# `log_id` BUKAN hiasan: tanpa ia, POST mencari "aksi terakhir"
+             sekali lagi saat mengeksekusi, dan bila ada catatan lain masuk
+             antara membaca dan menekan — di pos yang sibuk itu biasa — yang
+             dibatalkan adalah catatan itu. Orang membaca satu kalimat lalu
+             membatalkan kalimat lain, tanpa satu pun tanda. Ini yang dijaga
+             `undo.undo_last(log_id=…)`; versi tanpa `log_id` sempat hidup di
+             produksi sampai penyatuan 23 September 2026. #}
+          <input type="hidden" name="log_id" value="{{ pratinjau.log_id }}">
+          <button class="btn btn--bahaya" type="submit">Batalkan catatan ini</button>
+        </form>
+      {% else %}
+        <div class="nota" role="status">Terkunci: {{ pratinjau.terkunci or 'Jenis tindakan ini belum mendukung pembatalan otomatis. Mintakan koreksi kepada Admin.' }}</div>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% if LAPORAN_NAV and catatan %}<div class="audit-table-wrap"><table class="audit-table">
+  <thead><tr><th scope="col">Waktu / nomor</th><th scope="col">Aktivitas</th><th scope="col">Rincian</th><th scope="col">Pelaksana / status</th></tr></thead>
+  <tbody>{% for c in catatan %}<tr>
+    <td>{{ c.waktu|jam('%d %b %H.%M') }}<small>#{{ c.id }}</small></td>
+    <td>{{ c.label }}</td><td>{{ c.ringkas }}{% if c.koreksi_url %}<br><a data-utuh href="{{ c.koreksi_url }}">Ubah / Batalkan catatan</a>{% endif %}</td>
+    <td>{{ c.oleh }}{% if c.dibatalkan %}<small>Sudah dibatalkan · jejak dipertahankan</small>{% endif %}{% if not c.muda %}<small>Lewat {{ JAM_BATAS }} jam — terkunci</small>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>{% endif %}
+<div class="grup daftar-standar{{ ' audit-mobile' if LAPORAN_NAV and catatan }}" style="gap:7px">
+  {% for c in catatan %}
+    <div class="audit daftar-standar__baris audit--{{ 'tua' if not c.muda else 'muda' }}">
+      <div class="audit__atas">
+        <span class="audit__jenis">{{ c.label }}</span>
+        <span>#{{ c.id }} · {{ c.waktu | jam('%d %b %H.%M') }}</span>
+      </div>
+      <div class="audit__teks">{{ c.ringkas }}{% if c.koreksi_url %}<br><a data-utuh href="{{ c.koreksi_url }}">Ubah / Batalkan catatan</a>{% endif %}</div>
+      <div class="audit__kaki">
+        <span>{{ c.oleh }}</span>
+        {% if c.dibatalkan %}<span>Sudah dibatalkan · jejak dipertahankan</span>{% endif %}
+        {% if not c.muda %}
+          <span class="kunci-tua">🔒 lewat {{ JAM_BATAS }} jam — terkunci</span>
+        {% endif %}
+      </div>
+    </div>
+  {% else %}
+    <div class="kosong">
+      <div>
+        <h2>Tak ada catatan yang cocok</h2>
+        <p class="bantu">Coba longgarkan saringannya, atau kosongkan pencarian.</p>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+{% endblock %}

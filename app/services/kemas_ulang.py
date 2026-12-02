@@ -84,15 +84,21 @@ async def simpan(db, *, user, sumber_id, kunci, jumlah_asal, material, ukuran, m
     cat=KemasUlang(kunci=kunci,sidik=payload,sumber_id=row.id,sku_asal_id=sku.id,sku_baru_id=baru.id,jasa_id=row.jasa_id,warehouse_id=wid,warehouse_kemasan_asal_id=row.warehouse_kemasan_id or wid,
         karung_dibuka=dibuka,karung_lama_dihitung=dibuka if row.kemasan_mengurangi_stok else 0,
         berat_asal_kg=total,karung_baru=jumlah_baru,berat_baru_kg=berat_baru,sisa_kg=sisa,petugas_id=user.id,waktu=now)
+    from app.services.kepemilikan import raw
+    sebelum=raw(row)
     row.jumlah_karung-=dibuka;row.berat_total_kg=D(row.berat_total_kg)-total
     def masuk(sku_id,kg,jumlah,curah):
-        db.add(FinishedGoodsStock(product_sku_id=sku_id,rice_quality_standard_id=row.rice_quality_standard_id,
+        stock=FinishedGoodsStock(product_sku_id=sku_id,rice_quality_standard_id=row.rice_quality_standard_id,
             source_type=row.source_type,source_id=row.source_id,jumlah_karung=jumlah,berat_total_kg=kg,
             warehouse_id=wid,warehouse_kemasan_id=wid,waktu=now,input_by=user.id,jasa_id=row.jasa_id,hpp_per_kg=row.hpp_per_kg,
-            curah_kemas_ulang=curah,kemasan_mengurangi_stok=not curah))
-    masuk(baru.id,berat_baru,jumlah_baru,False)
-    if sisa:masuk(sku.id,sisa,0,True)
+            curah_kemas_ulang=curah,kemasan_mengurangi_stok=not curah)
+        db.add(stock)
+        return stock
+    hasil_stock=masuk(baru.id,berat_baru,jumlah_baru,False)
+    sisa_stock=masuk(sku.id,sisa,0,True) if sisa else None
     db.add(cat);await db.flush()
+    from app.services.koreksi_kemas_ulang import catat_asal
+    await catat_asal(db,cat,row,sebelum,hasil_stock,sisa_stock,user)
     await log_activity(db,table_name='kemas_ulang',record_id=cat.id,action='INSERT',changed_by=user.id,
         new_value=f'Batch #{row.id}: {total} kg → {jumlah_baru} karung / {berat_baru} kg; sisa curah {sisa} kg; jasa_id={row.jasa_id}',gudang='g2')
     await db.commit()

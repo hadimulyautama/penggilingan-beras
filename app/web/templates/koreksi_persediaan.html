@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block judul %}{{ judul }}{% endblock %}
+{% block isi %}
+<article style="max-width:760px;margin:auto;padding:16px;overflow-wrap:anywhere" data-editor-perintah data-packing-editor data-preview="{{ '1' if plan else '0' }}">
+<p><a data-utuh href="{{ kembali }}">← Kembali</a></p>
+<h1>{{ judul }}</h1><p>Ubah atau batalkan salah input. Bukti asal dan jejak audit tetap disimpan.</p>
+{% if petunjuk %}<p>{{ petunjuk }}</p>{% endif %}
+{% if pesan_gagal %}<p role="alert" tabindex="-1" autofocus>{{ pesan_gagal }} Isian belum disimpan.</p>{% endif %}
+{% if receipt %}<p role="status">{{ 'Pembatalan' if receipt.muatan.aksi=='batal' else 'Perubahan' }} tersimpan · bukti #{{ receipt.id }}. Jangan mengulang pencatatan yang sama.</p><p><a data-utuh href="/koreksi-persediaan/{{ jenis }}/{{ ident }}">Periksa kondisi terbaru</a></p>
+{% elif alasan_terkunci %}<p role="status">{{ alasan_terkunci }}</p>
+{% elif not plan %}
+<form method="post" action="/koreksi-persediaan/{{ jenis }}/{{ ident }}/periksa" style="display:grid;gap:12px">
+<input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kunci" value="{{ form.kunci }}">
+<label>Tindakan<select class="fld" name="aksi"><option value="ubah" {% if form.aksi=='ubah' %}selected{% endif %}>Ubah catatan</option><option value="batal" {% if form.aksi=='batal' %}selected{% endif %}>Batalkan catatan</option></select></label>
+{% for field in fields %}<label>{{ field.label }}{% if field.type=='text' %}<textarea class="fld" name="{{ field.name }}" maxlength="500" rows="3">{{ form.get(field.name,'') }}</textarea>{% else %}<input class="fld" name="{{ field.name }}" type="number" min="0" step="{{ field.step }}" value="{{ form.get(field.name,'') }}" required>{% endif %}</label>{% endfor %}
+<p>Untuk Batalkan catatan, isi semua jumlah 0. Jenis, sumber, pemilik dan lokasi tidak diubah.</p>
+<label>Alasan (wajib)<textarea class="fld" name="alasan" minlength="5" maxlength="2000" rows="3" required>{{ form.alasan }}</textarea></label>
+<button class="btn" type="submit">Periksa dampak</button><a data-utuh data-packing-discard href="{{ kembali }}">Tutup tanpa menyimpan</a></form>
+{% else %}
+<section aria-label="Dampak koreksi"><h2>Periksa perubahan</h2><ul>{% for x in plan.dampak %}<li>{{ x }}</li>{% endfor %}</ul><p>Alasan: {{ plan.alasan }}</p>
+<p>Ini koreksi catatan, bukan pemindahan atau pengembalian fisik barang. Tidak ada transaksi lain yang dibatalkan.</p>
+<form method="post" action="/koreksi-persediaan/{{ jenis }}/{{ ident }}/simpan" style="display:grid;gap:12px">
+<input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kunci" value="{{ form.kunci }}"><input type="hidden" name="dasar" value="{{ dasar }}">
+{% for key in ['aksi','alasan'] %}<input type="hidden" name="{{ key }}" value="{{ form[key] }}">{% endfor %}
+{% for field in fields %}<input type="hidden" name="{{ field.name }}" value="{{ form[field.name] }}">{% endfor %}
+<label><input type="checkbox" name="konfirmasi" value="ya" required> Saya menyetujui dampak {{ 'pembatalan' if plan.aksi=='batal' else 'koreksi' }} ini.</label>
+<button class="btn" type="submit">{{ 'Batalkan catatan' if plan.aksi=='batal' else 'Simpan perubahan' }}</button><a data-utuh data-packing-discard href="{{ kembali }}">Tutup tanpa menyimpan</a></form></section>
+{% endif %}
+<section><h2>Riwayat koreksi</h2>{% for event in riwayat %}<details><summary>{{ event.waktu|jam('%d/%m/%Y %H:%M') }} · {{ event.muatan.aksi|title }} · #{{ event.id }}</summary><ul>{% for x in event.muatan.dampak %}<li>{{ x }}</li>{% endfor %}</ul><p>{{ event.muatan.alasan }}</p></details>{% else %}<p>Belum ada koreksi pada catatan ini.</p>{% endfor %}</section>
+</article>
+{% endblock %}
+{% block kaki %}<script src="/static/koreksi-packing.js?v={{ VERSI }}" defer></script>{% endblock %}

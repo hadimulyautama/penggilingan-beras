@@ -704,6 +704,8 @@ from app.web.pengemasan_otomatis import router as pengemasan_otomatis_router
 app.include_router(pengemasan_otomatis_router)
 from app.web.koreksi_packing import router as koreksi_packing_router
 app.include_router(koreksi_packing_router)
+from app.web.koreksi_persediaan import router as koreksi_persediaan_router
+app.include_router(koreksi_persediaan_router)
 
 
 from app.web.spesifikasi_beras import router as spesifikasi_beras_router

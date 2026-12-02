@@ -48,7 +48,7 @@ async def halaman(request:Request,sku_id:int,std_id:int|None=None,jasa_id:int|No
     from app.services.stok import nama_produk
     nama=f'{std.nama if std else nama_produk(sku.kategori)} · {brand.nama if brand else "Tanpa merek"} · {mat.nama} {size.ukuran_kg} kg'
     return await render_laci(request,'kemas_ulang.html',layar='stok_produk_jasa' if jasa_id else 'stok_produk',nama_produk=nama,pemilik=pemilik,
-        opsi=opsi,kemasan=kemasan,riwayat=hist,
+        opsi=opsi,kemasan=kemasan,riwayat=hist,boleh_koreksi=can_see_financials(akun.user),
         kembali=kembali_aman(request.query_params.get('kembali_stok', '')) or ('/stok-produk-jasa' if jasa_id else '/stok-produk'),
         kembali_stok=kembali_aman(request.query_params.get('kembali_stok', '')))
 

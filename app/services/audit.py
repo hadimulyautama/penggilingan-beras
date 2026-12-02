@@ -70,6 +70,7 @@ class Catatan:
     #: Jenis tindakannya memang didukung undo. Muda saja tak cukup.
     bisa_batal: bool
     dibatalkan: bool = False
+    koreksi_url: str | None = None
 
 
 async def daftar(
@@ -137,5 +138,8 @@ async def daftar(
             oleh=nama.get(log.changed_by or 0) or "—",
             muda=muda, bisa_batal=muda and log.table_name in _UNDOABLE and log.dibatalkan_pada is None,
             dibatalkan=log.dibatalkan_pada is not None,
+            koreksi_url=(f'/koreksi-persediaan/pembelian-karung/{log.record_id}' if log.table_name == 'packaging_purchases'
+                else f'/koreksi-persediaan/kemas-ulang/{log.record_id}' if log.table_name == 'kemas_ulang'
+                else f'/koreksi-persediaan/retur-pelanggan/{log.record_id}' if log.table_name == 'customer_returns' else None),
         ))
     return keluar, semua
