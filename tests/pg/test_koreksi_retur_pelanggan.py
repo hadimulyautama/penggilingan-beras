@@ -94,7 +94,11 @@ async def save(pg,obj,req,plan,key):
 async def update_fixture_ticket(pg,obj,kg):
     # Authoritative TF fixture; application correction only reads this data.
     async with pg() as db:
-        await db.execute(text('UPDATE timbangan_transaksi SET timbang2_kg=9000-:kg,berat_barang_kg=:kg WHERE id=:id'),{'kg':D(kg),'id':obj['tiket'][0]})
+        # Explicit numeric binding: the integer literal in 9000-:kg would
+        # otherwise infer an int4 parameter and truncate a Decimal fixture.
+        await db.execute(text('UPDATE timbangan_transaksi SET timbang2_kg=9000-CAST(:kg AS NUMERIC),berat_barang_kg=CAST(:kg AS NUMERIC) WHERE id=:id'),{'kg':D(kg),'id':obj['tiket'][0]})
+        actual=await db.scalar(text('SELECT berat_barang_kg FROM timbangan_transaksi WHERE id=:id'),{'id':obj['tiket'][0]})
+        assert D(actual)==D(kg)
         await db.execute(text("INSERT INTO timbangan_audit (aksi,entitas,entitas_id,akun_nama,ringkasan) VALUES ('KOREKSI','transaksi','RTP-UJI-A','Petugas fixture','Koreksi fixture timbang')"))
         await db.commit()
 
