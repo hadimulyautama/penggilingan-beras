@@ -28,14 +28,18 @@ async def purchase(pg, sosoh):
         return dict(id=result.purchase.id, uid=user.id, kind='pembelian-karung')
 
 
-@pytest.fixture(params=[False,True])
-async def repack(pg, sosoh_jasa, request):
+async def make_repack(pg, sosoh_jasa, jasa=False):
     from app.services import kemas_ulang
-    req, sku, std = await awal(pg, sosoh_jasa, request.param)
+    req, sku, std = await awal(pg, sosoh_jasa, jasa)
     async with pg() as db:
         user = await db.get(User,sosoh_jasa['user']); user.role='admin'; await db.commit()
         row = await kemas_ulang.simpan(db,user=user,**req)
         return dict(id=row.id, uid=user.id, source=row.sumber_id, kind='kemas-ulang', owner=row.jasa_id)
+
+
+@pytest.fixture
+async def repack(pg, sosoh_jasa):
+    return await make_repack(pg, sosoh_jasa)
 
 
 async def plan(pg, svc, obj, number='80', action='ubah'):
@@ -76,8 +80,9 @@ async def test_purchase_bukan_alokasi_dan_legacy_tanpa_bukti(pg,purchase):
     assert await _sidik(pg)==before
 
 
-async def test_repack_dua_koreksi_batal_neraca(pg,repack):
-    obj=repack
+@pytest.mark.parametrize('jasa',[False,True])
+async def test_repack_dua_koreksi_batal_neraca(pg,sosoh_jasa,jasa):
+    obj=await make_repack(pg,sosoh_jasa,jasa)
     async with pg() as db:
         row=await db.get(FG,obj['source']); initial_kg=D(row.berat_total_kg)+100
         source_sku=await db.get(ProductSku,row.product_sku_id)
