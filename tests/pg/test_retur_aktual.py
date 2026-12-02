@@ -378,3 +378,61 @@ async def test_partial_writer_rejects_wrong_database_company_or_room(pg,original
     async with pg() as db:
         assert await db.scalar(select(func.count()).select_from(CustomerReturn))==0
         assert await db.scalar(select(func.count()).select_from(ReturRincian))==0
+
+
+async def test_recovery_disables_new_partial_writer_without_touching_existing_mass(pg,original,monkeypatch):
+    monkeypatch.setattr(native,'RETUR_AKTUAL_AKTIF',False)
+    with pytest.raises(ValueError,match='sementara tidak tersedia'):
+        await propose_actual(pg,original)
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(ReturRincian))==0
+        assert await db.scalar(select(func.count()).select_from(CustomerReturn))==0
+
+
+async def test_recovery_holds_pending_v2_then_forward_worker_receives_once(pg,original,monkeypatch):
+    from app.services.retur_pekerja import sekali
+    obj=original;rid=await propose_actual(pg,obj)
+    monkeypatch.setattr(native,'RETUR_AKTUAL_AKTIF',False)
+    with pytest.raises(ValueError,match='sementara tidak tersedia'):
+        await accept(pg,rid)
+    await sekali()
+    async with pg() as db:
+        assert (await db.get(ReturRincian,rid)).customer_return_id is None
+        assert await db.scalar(select(func.count()).select_from(CustomerReturn))==0
+    monkeypatch.setattr(native,'RETUR_AKTUAL_AKTIF',True)
+    await sekali();await sekali()
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(CustomerReturn))==1
+        assert await db.scalar(select(func.sum(FG.berat_total_kg)).where(FG.source_type=='retur'))==D('20.00')
+
+
+async def test_recovery_preserves_v2_reads_and_notes_but_blocks_physical_correction(pg,original,monkeypatch):
+    obj=await receive(pg,original)
+    monkeypatch.setattr(native,'RETUR_AKTUAL_AKTIF',False)
+    async with pg() as db:
+        data=await correction.data(db,obj['id'],await db.get(User,obj['uid']))
+        assert not data['boleh_batal'] and [x['name'] for x in data['fields']]==['catatan']
+        with pytest.raises(ValueError,match='sementara tidak tersedia'):
+            await correction.rencana(db,obj['id'],await db.get(User,obj['uid']),
+                dict(aksi='batal',alasan='Tidak boleh mengubah fisik saat pemulihan',catatan=''))
+        from app.services.retur_detail_timbang import baca
+        view=await baca(db,obj['tiket'][0])
+        assert view['muatan'][0]['satuan']=='kg' and D(view['total_rincian_kg'])==D('20.00')
+    req,plan=await req_plan(pg,obj,note='Penjelasan fixture saat pemulihan')
+    await save(pg,obj,req,plan,'recovery-note-0000000000000000')
+    async with pg() as db:
+        assert (await db.get(FG,obj['stock'])).berat_total_kg==D('20.00')
+        assert (await db.get(OutgoingItem,obj['iid'])).berat_kg==D('50.00')
+
+
+async def test_recovery_keeps_legacy_intact_returns_enabled(pg,original,monkeypatch):
+    obj=original;await selesai(pg,obj,50)
+    monkeypatch.setattr(native,'RETUR_AKTUAL_AKTIF',False)
+    async with pg() as db:
+        row=await native.simpan(db,pengiriman_id=obj['oid'],tiket_id=obj['tiket'][0],
+            jumlah={obj['iid']:'1'},pelaku_id=obj['uid'])
+        await db.commit();rid=row.id
+    assert await accept(pg,rid)
+    async with pg() as db:
+        stock=await db.scalar(select(FG).where(FG.source_type=='retur'))
+        assert stock.berat_total_kg==D('50.00') and stock.jumlah_karung==1 and not stock.curah_kemas_ulang

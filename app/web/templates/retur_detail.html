@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import '_detail_kirim_tabs.html' as dt with context %}
-{% import '_stok.html' as st with context %}{% set kg=st.kg %}
+{% import '_stok.html' as st with context %}{% set kg=st.kg_rinci %}
 {% block judul %}Detail retur {{ retur.kode }}{% endblock %}
 {% block isi %}<link rel="stylesheet" href="/static/pengiriman-retur.css?v={{ VERSI }}"><style>@import url('/static/riwayat.css?v={{ VERSI }}');@import url('/static/detail_kirim_retur.css?v=2');</style>
 <div class="riwayat-detail" data-detail-tab>

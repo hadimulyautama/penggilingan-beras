@@ -96,6 +96,10 @@ async def ambil(db, ident, user, *, lock=False):
 async def penghalang(db, receipt, rincian, origin, last, current):
     if last and last.muatan['aksi']=='batal': return 'Penerimaan sudah dibatalkan. Tiket dan audit tetap disimpan; stok tidak dipulihkan dua kali.'
     if not origin: return 'Catatan lama belum mengikat semua stok hasil penerimaan. Jumlah dan pembatalan ditahan; catatan penjelasan masih dapat diperbaiki.'
+    if not native.RETUR_AKTUAL_AKTIF and any(
+            x['stock_type']=='barang' and (x.get('stok') or {}).get('curah_kemas_ulang')
+            for x in current['barang']):
+        return native.PESAN_AKTUAL_NONAKTIF
     expected = last.muatan.get('dasar_fisik',last.muatan['sesudah']) if last else origin.muatan['awal']
     if current != expected: return 'Penerimaan, stok atau asal telah berubah. Rekonsiliasi pemakaian hilir dahulu.'
     for model,kind in ((FG,'barang'),(BP,'curah')):

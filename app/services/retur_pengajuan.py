@@ -15,6 +15,12 @@ from app.penggilingan.inventory.models import ReturPemeriksaanLog, ReturRincian
 from app.services.retur import angka
 from app.services.retur_pemeriksaan import BarisBobot, periksa_bobot
 
+# Code-only recovery switch. The tested recovery commit turns off v2 stock
+# writers while keeping v2 readers and every legacy return path available.
+RETUR_AKTUAL_AKTIF = True
+PESAN_AKTUAL_NONAKTIF = ('Retur sebagian barang kemasan sementara tidak tersedia. '
+                        'Data yang sudah diterima tetap dapat dibaca.')
+
 
 def bentuk_stok(muatan):
     """Legacy is intact packaging; v2 explicitly separates physical bags.
@@ -143,6 +149,8 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
         bentuk = (bentuk_item or {}).get(item.id, 'kemasan')
         if bentuk not in ('kemasan', 'curah') or (bentuk == 'curah' and item.item_type != 'finished_goods'):
             raise ValueError('Bentuk penerimaan retur tidak sah untuk barang asal.')
+        if bentuk == 'curah' and not RETUR_AKTUAL_AKTIF:
+            raise ValueError(PESAN_AKTUAL_NONAKTIF)
         nilai = angka(jumlah.get(item.id, '0'), 'Jumlah retur', 1_000_000, '.01')
         if nilai == 0:
             continue
@@ -293,6 +301,8 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
         sebelum = cuplikan(rincian)
         rincian.outgoing_record_id = asal.id
         pengajuan_id = rincian.id
+    if rincian and not RETUR_AKTUAL_AKTIF and any(bentuk_stok(m)=='curah' for m in rincian.muatan):
+        raise ValueError(PESAN_AKTUAL_NONAKTIF)
     if rincian and any(bentuk_stok(m)=='curah' and
             m['outgoing_item_id'] not in (bentuk_item or {}) for m in rincian.muatan):
         raise ValueError('Formulir lama belum memuat bobot aktual. Buka ulang pengajuan sebelum mengubah rincian.')

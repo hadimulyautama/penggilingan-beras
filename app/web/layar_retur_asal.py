@@ -139,7 +139,9 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
         gagal=getattr(request.state,'retur_gagal',None) or request.query_params.get('gagal'), pesan=request.query_params.get('pesan'),
         isian=isian,
         tiket_terpilih=isian.get('tiket_id') if isian is not None else rincian.timbangan_transaksi_id if rincian else request.query_params.get('tiket'),
-        terkunci=bool(rincian and (rincian.customer_return_id or rincian.status_pemeriksaan == 'dibatalkan')))
+        aktual_aktif=layanan.RETUR_AKTUAL_AKTIF,
+        terkunci=bool(rincian and (rincian.customer_return_id or rincian.status_pemeriksaan == 'dibatalkan'
+            or (not layanan.RETUR_AKTUAL_AKTIF and any(layanan.bentuk_stok(m)=='curah' for m in rincian.muatan)))))
 
 
 @router.post('/barang-keluar/{pengiriman_id}/retur')
