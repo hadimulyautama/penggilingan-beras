@@ -17,7 +17,7 @@ from app.services.retur_pemeriksaan import BarisBobot, periksa_bobot
 
 # Code-only recovery switch. The tested recovery commit turns off v2 stock
 # writers while keeping v2 readers and every legacy return path available.
-RETUR_AKTUAL_AKTIF = True
+RETUR_AKTUAL_AKTIF = False
 PESAN_AKTUAL_NONAKTIF = ('Retur sebagian barang kemasan sementara tidak tersedia. '
                         'Data yang sudah diterima tetap dapat dibaca.')
 
