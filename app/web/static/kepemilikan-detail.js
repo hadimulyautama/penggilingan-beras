@@ -43,11 +43,11 @@ function ownerPicker(){
    const options=append?rows:[];if(!append&&data.factory&&(!q||'pabrik'.includes(q.toLocaleLowerCase('id-ID'))))options.push({value:'pabrik',label:'Pabrik'});
    const seen=new Set(options.map(x=>x.value));for(const row of data.items)if(!seen.has(row.value)){options.push(row);seen.add(row.value);}
    rows=options;page=data.page;pages=data.pages;loaded=true;loading=false;draw();live.textContent=data.total+' pelanggan'+(q?' sesuai pencarian':' tersedia')+(data.total===0?' — tidak ada pelanggan aktif yang cocok.':'');
-  }catch(e){if(version!==generation||!field.isConnected)return;live.textContent='Daftar pelanggan gagal dimuat. Pilihan dan isian tetap tersimpan.';footer.replaceChildren(button('Coba lagi',()=>load(q,next,append)));}
+  }catch(e){if(version!==generation||!field.isConnected)return;live.textContent='Daftar pelanggan gagal dimuat. Pilihan dan isian tetap tersimpan.';footer.replaceChildren(button('Coba lagi',()=>{input.focus();load(q,next,append);}));}
   finally{if(version===generation){loading=false;list.removeAttribute('aria-busy');}}
  }
  function open(){popup.hidden=false;input.setAttribute('aria-expanded','true');if(!loaded&&!loading)load(draft.target_query||'');}
- input.onfocus=open;
+ input.onfocus=()=>{if(popup.hidden)open();};
  input.oninput=()=>{draft.destination='';draft.target_label='';draft.target_query=input.value;edited();valid();loaded=false;++generation;loading=false;clearTimeout(timer);popup.hidden=false;input.setAttribute('aria-expanded','true');rows=[];draw();live.textContent='Menyiapkan pencarian pelanggan…';timer=setTimeout(()=>{if(field.isConnected)load(input.value.trim());},180);};
  input.onkeydown=async e=>{
   if(e.key==='Escape'){e.preventDefault();close();return;}
