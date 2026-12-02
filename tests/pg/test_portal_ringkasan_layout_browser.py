@@ -177,16 +177,26 @@ async def test_other_processes_and_PWA_css_upgrade_rollback(pg, portal, alur, tm
             for tab in await page.locator('.portal-proses-tabs [role=tab]').all():
                 await tab.click()
                 await expect(page.locator('#' + await tab.get_attribute('aria-controls'))).to_be_visible()
-          for kind in ('giling', 'sosoh', 'transfer'):
-            path = f'/pelanggan/riwayat-{kind}/{portal.process[0][kind]}'
-            assert (await page.goto(origin + path, wait_until='load')).status == 200
-            await settled(page)
-            assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
-            for card in await page.locator('.proses-detail__statistik > *').all():
-                assert await card.evaluate('n=>n.getBoundingClientRect().height') < 260
           assert not [c for c in calls if c[0] == 'POST' and c[1] != '/pelanggan/monitoring/aktivitas']
         finally:
           (tmp_path / 'pwa-layout.json').write_text(json.dumps(records, indent=2))
           await context.close()
           await engine.close()
+    assert await _sidik(pg) == before
+
+
+async def test_completed_history_layout(pg, portal):
+    # `alur` intentionally reopens processes for the active-screen tests.
+    # The original portal fixture contains completed records for history.
+    before = await _sidik(pg)
+    async with client(portal.accounts[0]) as own:
+      async with browser(own, 390) as page:
+        for kind in ('giling', 'sosoh', 'transfer'):
+            path = f'/pelanggan/riwayat-{kind}/{portal.process[0][kind]}'
+            response = await page.goto('https://uji' + path, wait_until='load')
+            assert response.status == 200, path
+            await settled(page)
+            assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
+            for card in await page.locator('.proses-detail__statistik > *').all():
+                assert await card.evaluate('n=>n.getBoundingClientRect().height') < 260
     assert await _sidik(pg) == before
