@@ -93,7 +93,7 @@ async def test_two_corrections_cancel_and_retry_keep_mass_and_claims(pg,original
     for i,weight in enumerate(('19.99','18.01')):
         await update_fixture_ticket(pg,obj,weight)
         req,plan=await req_plan(pg,obj,number=weight)
-        key=f'actual-return-correction-{i:020d}'
+        key=f'actual-edit-{i:020d}'
         eid=await save(pg,obj,req,plan,key)
         assert await save(pg,obj,req,plan,key)==eid
         async with pg() as db:
@@ -104,8 +104,8 @@ async def test_two_corrections_cancel_and_retry_keep_mass_and_claims(pg,original
             _,used=await native.sisa_asal(db,obj['oid'])
             assert used[obj['iid']]['kg']==D(weight)
     req,plan=await req_plan(pg,obj,number='0',action='batal')
-    eid=await save(pg,obj,req,plan,'actual-return-cancel-0000000000000')
-    assert await save(pg,obj,req,plan,'actual-return-cancel-0000000000000')==eid
+    eid=await save(pg,obj,req,plan,'actual-cancel-0000000000000000')
+    assert await save(pg,obj,req,plan,'actual-cancel-0000000000000000')==eid
     assert await accept(pg,obj['rid'])==obj['id']
     async with pg() as db:
         assert (await db.get(FG,obj['stock'])).berat_total_kg==0
