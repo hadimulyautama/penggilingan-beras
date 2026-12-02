@@ -108,6 +108,7 @@ jobs:
               files=sorted(set(Path('tests/pg').rglob('test_*.py')) | set(Path('tests/pg').rglob('*_test.py')))
               paths=[str(p) for p in files[int(profil[-1])::8]]
           Path('bukti').mkdir(exist_ok=True)
+          Path(os.environ['KARUNG_OUT']).mkdir(parents=True,exist_ok=True)
           Path('bukti/berkas-'+profil+'.txt').write_text('\n'.join(paths)+'\n')
           raise SystemExit(subprocess.call([sys.executable,'-m','pytest',*paths,'-vv','-o','verbosity_assertions=0','-o','faulthandler_timeout=120','-m','not dua_aplikasi','--junitxml=bukti/satu-aplikasi.xml']))
           PYTHON

@@ -93,7 +93,7 @@ async def test_tindakan_utama_dan_daftar_shared_sesuai_peran(pg, siap, width, pe
         await expect(page.locator('#tp-coba-lagi')).not_to_be_visible()
         if admin:
             await expect(page.locator('#tb-buka')).to_be_visible()
-            await expect(page.locator('#tb-buka')).to_have_text('Perintah Transfer')
+            await expect(page.locator('#tb-buka')).to_have_text('Perintah transfer')
             await expect(page.locator('#tp-minta-konteks')).not_to_be_visible()
         else:
             await expect(page.locator('#tb-buka')).not_to_be_visible()
@@ -250,16 +250,18 @@ async def test_refresh_tidak_mengulang_post_atau_mengganti_nonce_draft_permohona
         assert posts[0]['sumber_id'] == str(factory_id)
 
 
-async def test_permintaan_pk_lama_tetap_dimulai_dari_detail_sumber(pg, pabrik):
+async def test_permintaan_pk_lama_tetap_dimulai_dari_detail_sumber(pg, antar_pabrik):
+    pabrik=antar_pabrik
     async with browser_app(pg, gudang='Gudang 2') as (page, _, _):
         await page.goto(BASE + '/stok?tab=bahan')
         await page.locator('a[href^="/stok/pk/detail"][href*="LOT-MINTA-01"]:visible').first.click()
-        await page.get_by_role('link', name='Minta lot ini', exact=True).click()
-        await expect(page.locator('#lembar')).to_be_visible()
-        await page.locator('#f_jumlah_karung').fill('23')
-        await page.locator('#f_berat_curah_kg').fill('2')
-        await page.get_by_role('button', name='Minta PK', exact=True).click()
-        await expect(page.locator('#lembar')).not_to_be_visible()
+        await page.get_by_role('link', name='Minta lot', exact=True).click()
+        await expect(page.locator('#tb-form')).to_be_visible()
+        await expect(page.locator('#tb-barang')).to_contain_text(pabrik['lot'])
+        await page.locator('#tb-form [name=karung_pk]').fill('23')
+        await page.locator('#tb-form [name=curah_pk]').fill('2')
+        await page.locator('#tb-simpan').click()
+        await expect(page.locator('#tb-panel')).not_to_be_visible()
         await page.goto(BASE + '/transfer-bertahap')
         await expect(page.locator('#pk-daftar')).to_contain_text('1.152 kg')
         await expect(page.locator('#pk-daftar')).to_contain_text('Menunggu Admin')

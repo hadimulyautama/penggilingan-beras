@@ -69,7 +69,7 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,antar_pabrik,mon
  pabrik=antar_pabrik  # master perusahaan/pabrik/gudang sah, tanpa melemahkan guard lokasi
  OUT.mkdir(parents=True,exist_ok=True)
  async with pg() as db:
-  silo=await db.scalar(select(Silo).where(Silo.nama_silo=='Silo A'));silo.kapasitas_ton=10;await db.commit()
+  silo=await db.scalar(select(Silo).where(Silo.nama_silo=='Silo A'));silo.kapasitas_ton=10;tujuan_value='gudang:'+str(silo.warehouse_id) if tujuan=='ditumpuk' else 'silo:'+str(silo.id);await db.commit()
  async with await _klien(pg,peran='operator',gudang='Gudang 2') as c2,await _klien(pg,peran='operator',gudang='Gudang 1') as c1,await _klien(pg,peran='admin') as ca:
   async with pg() as db:akun=await db.scalar(select(Akun).order_by(Akun.id.desc()).offset(1).limit(1));username=akun.username
   async with aplikasi(pg,monkeypatch) as (pf,tf),async_playwright() as pw:
@@ -102,7 +102,7 @@ async def test_operator_admin_sebagian_silo_dan_selisih_asli(pg,antar_pabrik,mon
     await buka(admin,pf+'/transfer-bertahap')
     await tekan(admin.locator(f'#pk-daftar [data-catatan="{rid}"]:visible').first)
     form=admin.locator('#pk-form');await expect(form).to_be_visible()
-    await form.locator('[name=berat]').fill('6000');await form.locator('[name=tujuan]').select_option(tujuan)
+    await form.locator('[name=berat]').fill('6000');await form.locator('[name=tujuan]').select_option(tujuan_value)
     await tekan(form.get_by_role('button',name='Setujui 1 permintaan',exact=True))
     await expect(form).not_to_be_visible();await expect(admin.locator('#pk-pesan')).to_have_text('Permintaan dipilih telah disetujui.')
     scenario=[]

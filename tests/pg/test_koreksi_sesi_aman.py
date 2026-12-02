@@ -161,7 +161,7 @@ async def test_penghalang_transfer_memuat_kode_jumlah_status_dan_tautan(pg,pabri
     async with c:
         r = await c.get(f'/riwayat-giling/{p.id}')
     assert r.status_code == 200
-    assert '/riwayat-transfer/' in r.text and '100.0 kg' in r.text and 'terkirim' in r.text
+    assert '/riwayat-transfer/' in r.text and '100,00 kg' in r.text and 'terkirim' in r.text
     assert 'Tidak ada pekerjaan hilir yang dibatalkan otomatis' in r.text
 
 

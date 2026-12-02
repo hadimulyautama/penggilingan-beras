@@ -41,7 +41,9 @@ async def test_penerimaan_tepat_sekali_silo_proses_pemilik(pg,sosoh,jasa):
             move=await db.scalar(select(HasilSampingKeSilo).where(HasilSampingKeSilo.byproduct_stock_id==rid))
             assert move.polishing_process_id is None and move.berat_kg==998
             assert await g2.hitung_stok_silo(db,silo.id)==998
-            assert next(k for k in await stok.stok_produk(db,jasa_id=owner) if k.jenis==kode).sisa_kg==0
+            # Kartu saldo nol dapat dihilangkan; sumber dan mutasi tetap utuh.
+            assert sum(k.sisa_kg for k in await stok.stok_produk(db,jasa_id=owner) if k.jenis==kode)==0
+            assert raw.berat_kg==move.berat_kg==998
             with pytest.raises(g2.Gudang2Error):
                 await g2.masukkan_hasil_samping_ke_silo(db,user=u,jenis=kode,jasa_id=owner,nama_silo='C',berat_kg=1)
             await db.rollback()

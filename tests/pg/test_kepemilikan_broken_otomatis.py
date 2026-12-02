@@ -109,7 +109,7 @@ async def test_tahan_dan_rollback_seluruh_operasi(pg,world,monkeypatch,failure):
         assert await db.scalar(select(func.count()).select_from(Peristiwa))==0
 
 
-async def test_http_knop_dan_status_simpan(pg,world):
+async def test_http_tautan_fifo_dan_kompatibilitas_sumber_otomatis(pg,world):
     from tests.pg.test_riwayat_giling import _klien
     from tests.pg.formulir import cap_formulir
     from bs4 import BeautifulSoup
@@ -118,9 +118,10 @@ async def test_http_knop_dan_status_simpan(pg,world):
         html=await client.get('/stok-produk/detail?jenis=broken')
         assert html.status_code==200
         doc=BeautifulSoup(html.text,'html.parser')
-        link=doc.select_one(f'a[href^="/stok/sumber/{auto.KIND}/{p}"]');assert link and 'Pindah kepemilikan' in link.text
-        assert 'tindakan=pindah' in link['href']
-        page=await client.get(link['href']);assert page.status_code==200
+        link=doc.select_one('a[data-pindah-kepemilikan]');assert link and link['href'].startswith('/stok/pindah/')
+        assert (await client.get(link['href'])).status_code==200
+        # Tautan proses historis tetap sah walau kartu kini membuka FIFO.
+        page=await client.get(f'/stok/sumber/{auto.KIND}/{p}?tindakan=pindah');assert page.status_code==200
         endpoint=f'/api/stok-sumber/{auto.KIND}/{p}'
         ctx=(await client.get(endpoint)).json();assert ctx['can_transfer']
         people=await client.get(endpoint+'/pelanggan?q=Pelanggan');assert people.status_code==200 and people.json()['items']

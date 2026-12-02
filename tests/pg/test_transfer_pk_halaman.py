@@ -9,6 +9,7 @@ from app.models import User, PermintaanPk, InternalTransfer, PengirimanPk, Silo
 from app.services import pengiriman_pk as s, permintaan_pk as m, transfer
 from tests.pg.test_pengiriman_pk_bertahap import siap, lot_lain
 from tests.pg.test_permintaan_empat_langkah import pabrik
+from tests.pg.test_transfer_pk_multilokasi import antar_pabrik
 from tests.pg.test_riwayat_giling import _klien
 
 pytestmark = pytest.mark.asyncio
@@ -214,17 +215,19 @@ async def test_penutupan_sisa_terlihat_di_status_ditutup_dan_alasan_tidak_hilang
         assert await transfer.saldo_pk(db, siap['proses_id']) == 6000
 
 
-async def test_permintaan_tetap_dari_detail_bahan_baku(pg, pabrik):
+async def test_permintaan_tetap_dari_detail_bahan_baku(pg, antar_pabrik):
+    pabrik=antar_pabrik
     from playwright.async_api import expect
     async with browser_app(pg, gudang='Gudang 2') as (page, _, _):
         await page.goto(BASE + '/stok?tab=bahan')
         await page.locator('a[href^="/stok/pk/detail"][href*="LOT-MINTA-01"]:visible').first.click()
-        await page.get_by_role('link', name='Minta lot ini', exact=True).click()
-        await expect(page.locator('#lembar')).to_be_visible()
-        await page.locator('#f_jumlah_karung').fill('23')
-        await page.locator('#f_berat_curah_kg').fill('2')
-        await page.get_by_role('button', name='Minta PK', exact=True).click()
-        await expect(page.locator('#lembar')).not_to_be_visible()
+        await page.get_by_role('link', name='Minta lot', exact=True).click()
+        await expect(page.locator('#tb-form')).to_be_visible()
+        await expect(page.locator('#tb-barang')).to_contain_text(pabrik['lot'])
+        await page.locator('#tb-form [name=karung_pk]').fill('23')
+        await page.locator('#tb-form [name=curah_pk]').fill('2')
+        await page.locator('#tb-simpan').click()
+        await expect(page.locator('#tb-panel')).not_to_be_visible()
         await page.goto(BASE + '/transfer-bertahap')
         await expect(page.locator('#pk-daftar')).to_contain_text('1.152 kg')
         await expect(page.locator('#pk-daftar')).to_contain_text('Menunggu Admin')
@@ -249,7 +252,7 @@ async def test_daftar_responsif_sidebar_tema_dan_cetak(pg, siap, width):
         Path('tmp').mkdir(exist_ok=True)
         await page.screenshot(path=f'tmp/transfer-pk-daftar-{width}.png', full_page=True)
         await page.get_by_role('button', name='Panduan', exact=True).click()
-        await expect(page.locator('#pk-panduan')).to_contain_text('Minta lot ini')
+        await expect(page.locator('#pk-panduan')).to_contain_text('Minta lot')
         await page.locator('#pk-panduan [data-tutup]').click()
         await page.evaluate('()=>{document.body.classList.remove("terik");window.cetakan=0;window.print=()=>window.cetakan++}')
         await page.get_by_role('button', name='Cetak', exact=True).click()

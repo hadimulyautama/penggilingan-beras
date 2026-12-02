@@ -221,10 +221,10 @@ async def test_tautan_pindah_produk_detail_membawa_konteks(pg,lengkap):
     origin='/stok?tab=produk&pemilik=jasa&pelanggan_id='+str(lengkap['pelanggan_id'])+'&gudang=g2'
     async with await _klien(pg,peran='superadmin') as c:
         r=await c.get('/stok-produk-jasa/detail',params={'jenis':'medium','pelanggan_id':lengkap['pelanggan_id'],'kembali_stok':origin})
-        hrefs=[unescape(h) for h in re.findall(r'href="([^"]+)"',r.text) if h.startswith('/stok/sumber/')]
+        hrefs=[unescape(h) for h in re.findall(r'href="([^"]+)"',r.text) if h.startswith('/stok/pindah/')]
         assert hrefs
         for h in hrefs:
-            assert urlsplit(h).path.startswith('/stok/sumber/')
+            assert urlsplit(h).path.startswith('/stok/pindah/')
             detail_url=parse_qs(urlsplit(h).query)['kembali_stok'][0]
             assert parse_qs(urlsplit(detail_url).query)['kembali_stok']==[origin]
             assert (await c.get(h)).status_code==200

@@ -103,9 +103,15 @@ async def test_persetujuan_memperhitungkan_sisa_persetujuan_lain(pg,lokasi):
 
 async def test_operator_tujuan_tidak_bisa_mencatat_atau_menyetujui(pg,lokasi):
     w=lokasi
-    # Barang jasa di gudang lain tetap tertutup bagi operator penerima.
-    with pytest.raises(PermissionError):await minta(pg,w,'barang',w['source'],10,user=w['penerima'])
-    rid=await minta(pg,w,'barang',w['source'],10)
+    # v604: operator tujuan boleh meminta barang jasa dalam perusahaan sama;
+    # permintaan tidak menyetujui atau memindahkan stok.
+    rid=await minta(pg,w,'barang',w['source'],10,user=w['penerima'])
+    async with pg() as db:
+        req=await db.get(PermintaanTransferBarang,rid)
+        assert req.status=='diminta' and req.diminta_oleh==w['penerima']
+        assert (await db.get(FinishedGoodsStock,w['source'])).jumlah_karung==100
+        assert await db.scalar(select(func.count()).select_from(TransferBarang))==0
+        with pytest.raises(PermissionError):await s.setujui_banyak(db,user=await db.get(User,w['penerima']),items=[dict(permintaan_id=rid,berat_kg='10')])
     async with pg() as db:
         with pytest.raises(PermissionError):await s.setujui_banyak(db,user=await db.get(User,w['operator']),items=[dict(permintaan_id=rid,berat_kg='10')])
     await approve(pg,w,rid,10)
@@ -185,7 +191,7 @@ async def test_operator_meminta_admin_menyetujui_operator_mencatat_dengan_satuan
         code='PKP-KOR-01' if kind=='karung' else 'Baris stok #'+str(w[field])
         source=page.locator('#tb-sumber article').filter(has_text=code)
         await source.get_by_role('button',name='Pilih sumber ini').click()
-        await expect(page.locator('#tb-jumlah-label')).to_have_text('Jumlah diminta ('+unit+')')
+        await expect(page.locator('#tb-jumlah-label')).to_have_text(('Jumlah sak / karung' if unit=='karung' else 'Berat curah' if unit=='kg' else 'Jumlah')+' ('+unit+')')
         await expect(page.locator('#tb-asal')).to_contain_text('Pabrik Asal')
         await page.locator('#tb-form [name=jumlah]').fill(n)
         await expect(page.locator('#tb-form [name=gudang]')).to_have_value(str(w['target']))

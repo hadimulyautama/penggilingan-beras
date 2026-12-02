@@ -49,7 +49,7 @@ async def test_bagian_asal_jasa_yang_sudah_pabrik_terlihat_dan_bisa_diminta(pg,w
    bad=await c.get('/api/actions/pratinjau-unit-transfer-pk/minta',params={'kode_proses':code})
    assert bad.status_code==403,bad.text
    bad=await c.post('/api/actions/minta-pk-g1',json={'kode_proses':code,'berat':100},headers={'X-CSRF-Token':cap_formulir(c)})
-   assert bad.status_code==400 and 'milik pabrik' in bad.text,bad.text
+   assert bad.status_code==400 and ('milik pabrik' if code=='LOT-PK-001' else 'perusahaan yang sama') in bad.text,bad.text
   over=await c.post('/api/actions/minta-pk-g1',json={'kode_proses':item['value'],'berat':401},headers={'X-CSRF-Token':cap_formulir(c)})
   assert over.status_code==400 and '400' in over.text,over.text
   async with pg() as db:assert await sidik(db)==before
