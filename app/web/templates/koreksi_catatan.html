@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from '_stok.html' import kg_rinci as kg with context %}
 {% block judul %}{{ 'Rincian packing / curah' if catatan.hanya_baca else 'Catatan terkait koreksi' }}{% endblock %}
 {% block isi %}
 <h1>{{ catatan.kode }}</h1>

@@ -1,4 +1,5 @@
 {% if catatan_penghalang %}
+{% from '_stok.html' import kg_rinci as kg with context %}
 <section aria-label="Catatan penghalang koreksi">
   <h3>Periksa catatan hilir terlebih dahulu</h3>
   <ul>{% for c in catatan_penghalang %}<li><a href="{{ c.url }}">{{ c.kode }}</a>{% if c.hanya_baca %} · hanya baca; koreksi/batal belum tersedia{% endif %} · {{ kg(c.jumlah) }} kg · {{ c.status }}</li>{% endfor %}</ul>
