@@ -310,3 +310,14 @@ body.portal-customer .portal-sidebar .portal-brand{border:0;box-shadow:none;bord
 .portal-customer .portal-content .pelanggan-kosong{padding:14px;margin:0;line-height:1.6}
 .portal-customer .portal-content .pelanggan-detail [role=tabpanel]{min-width:0}
 @media(max-width:600px){.portal-customer .portal-content .pelanggan-hero-proses{padding:12px}.portal-customer .portal-content .portal-panel-tabs{margin-block:10px 12px}.portal-customer .portal-content .portal-panel-tabs [role=tab]{padding-inline:12px}}
+
+/* Proyeksi pelanggan memiliki jumlah kartu berbeda dari ringkasan operator.
+   Jangan mewarisi tiga kolom/subgrid operator setelah CSS native diimpor. */
+.portal-customer .pelanggan-detail .proses-detail__statistik{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));grid-template-rows:none;align-items:start;gap:12px}
+.portal-customer .pelanggan-detail .proses-detail__statistik>.riwayat-detail__card,
+.portal-customer .pelanggan-detail .proses-detail__statistik>.pelanggan-rasio-hasil{min-width:0;margin:0;grid-row:auto}
+.portal-customer .pelanggan-detail .proses-detail__statistik .riwayat-detail__card{display:grid;grid-template-rows:none;grid-row:auto;align-content:start;gap:6px;padding:16px}
+.portal-customer .pelanggan-detail .proses-detail__statistik span{max-width:none;font-size:13px;line-height:1.5}
+.portal-customer .pelanggan-detail .proses-detail__statistik strong{margin:0;text-align:left;font-size:20px;line-height:1.4}
+.portal-customer .pelanggan-detail .proses-detail__statistik .pelanggan-rasio-hasil>article{border:0;border-radius:0;box-shadow:none;margin:0}
+@media(max-width:700px){.portal-customer .pelanggan-detail .proses-detail__statistik{grid-template-columns:minmax(0,1fr)}}
