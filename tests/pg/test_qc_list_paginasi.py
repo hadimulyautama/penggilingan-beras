@@ -21,7 +21,7 @@ async def seed(pg,d,n=65):
     async with pg() as db:
         uid=await db.scalar(select(User.id).order_by(User.id));stamp=now_local();ids=[]
         for i in range(n):
-            proc=PolishingProcess(kode_proses=f'QC-PAG-{i:04}',waktu_mulai=stamp,status='proses',created_by=uid,warehouse_id=d['gudang']['g2'])
+            proc=PolishingProcess(kode_proses=f'QC-PAG-{i:04}',waktu_mulai=stamp,status='proses',created_by=uid)
             db.add(proc);await db.flush();ids.append(proc.id)
             for j in range(2 if i%5==0 else 1):
                 db.add(SampelQcSosoh(polishing_process_id=proc.id,jenis='medium',waktu_sampel=stamp,dicatat_pada=stamp,pengambil_id=uid))
@@ -63,7 +63,7 @@ async def test_native_sizes_total_order_filter_scope_and_limit(pg,lengkap,size):
         # Detail retains all samples; size applies to processes, never rounds.
         r=await c.get(PATH+'/QC-PAG-0000?daftar_batas=10&daftar_halaman=2&daftar_cari=QC-PAG',headers={'X-Pindah':'1'})
         assert r.status_code==200
-        dom=BeautifulSoup(r.text,'html.parser');assert len(dom.select('[data-qc-sosoh] .qc-sampel'))>=0
+        dom=BeautifulSoup(r.text,'html.parser');assert '2 sampel' in dom.select_one('.rhs-header').get_text()
         href=dom.select_one('.rhs-back')['href'];assert 'batas=10' in href and 'halaman=2' in href and 'posisi_qc=' in href
       async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as c:
         assert (await c.get(PATH+'?batas=100')).status_code==403
