@@ -255,3 +255,20 @@ async def test_count_and_rows_share_snapshot_with_concurrent_commit(pg,lengkap,m
         assert int(dom.select_one('[data-dl-row]')['data-dl-row'])==inserted[0]
     async with pg() as db:
         assert await db.scalar(text('SHOW transaction_isolation'))=='read committed'
+
+async def test_search_draft_typed_during_read_is_not_overwritten(pg,lengkap):
+    await seed(pg,lengkap,45)
+    state=kondisi(hold_replace=True,replace_seen=asyncio.Event(),replace_release=asyncio.Event())
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as client:
+      async with browser_app(pg,client,390,state) as (page,origin):
+        await page.goto(origin+PATH+'?batas=20',wait_until='load');await expect(page.locator('[data-dl-row]')).to_have_count(20)
+        field=page.get_by_role('searchbox',name='Cari kode proses')
+        await field.fill('TB-ZERO-UJI');await field.press('Enter');await asyncio.wait_for(state['replace_seen'].wait(),8)
+        await field.fill('QC-PAG-0000')
+        state['hold_replace']=False;state['replace_release'].set()
+        await expect(page.locator('[data-dl-range]')).to_have_text('0 proses')
+        await expect(field).to_have_value('QC-PAG-0000')
+        await expect(page.locator('[data-dl-state]')).to_contain_text('belum diterapkan')
+        await field.press('Enter');await expect(page.locator('[data-dl-row]')).to_have_count(1)
+        await expect(field).to_have_value('QC-PAG-0000')
+        assert not state['posts']

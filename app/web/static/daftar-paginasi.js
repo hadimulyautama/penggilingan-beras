@@ -23,22 +23,22 @@
   const resize=window.ResizeObserver?new ResizeObserver(move):null;resize?.observe(root);resize?.observe(row);
   const events=['pointerdown','touchstart','wheel','keydown'],intent=()=>stopPosition();events.forEach(e=>document.addEventListener(e,intent,{capture:true,passive:true}));stopPosition=()=>{active=false;cancelAnimationFrame(frame);resize?.disconnect();events.forEach(e=>document.removeEventListener(e,intent,true));};move();
  }
- function patch(next){
+ function patch(next,preserveCari){
   const old=Array.from(root.querySelectorAll('[data-dl-row],[data-dl-empty]')),fresh=Array.from(next.querySelectorAll('[data-dl-row],[data-dl-empty]'));
   if(!fresh.length)throw Error('Isi daftar belum lengkap. Coba lagi.');
   const marker=document.createComment('daftar');if(old.length)old[0].before(marker);else footer().before(marker);
   old.forEach(x=>x.remove());marker.replaceWith(...fresh.map(x=>document.importNode(x,true)));
   const f=footer(),nf=next.querySelector('[data-dl-footer]'),form=f.querySelector('[data-dl-size-form]'),newForm=nf.querySelector('[data-dl-size-form]');
   form.querySelector('select').value=newForm.querySelector('select').value;form.querySelectorAll('input[type=hidden]').forEach(x=>x.remove());for(const x of newForm.querySelectorAll('input[type=hidden]'))form.append(x.cloneNode(true));newForm.replaceWith(form);f.replaceChildren(...nf.childNodes);
-  for(const name of ['cari','batas'])filter.elements[name].value=next.querySelector('[data-dl-filter]').elements[name].value;
-  for(const key of ['dlSize','dlPage','dlTotal'])root.dataset[key]=next.dataset[key];baseline=fields();
+  const freshFilter=next.querySelector('[data-dl-filter]');filter.elements.batas.value=freshFilter.elements.batas.value;if(!preserveCari)filter.elements.cari.value=freshFilter.elements.cari.value;
+  for(const key of ['dlSize','dlPage','dlTotal'])root.dataset[key]=next.dataset[key];baseline=new URLSearchParams(new FormData(freshFilter)).toString();
  }
- async function read(url,push=true){if(document.querySelector('dialog[open]'))return;stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController(),focused=root.contains(document.activeElement)?document.activeElement:null;controller=active;lastURL=target;
+ async function read(url,push=true){if(document.querySelector('dialog[open]'))return;stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController(),focused=root.contains(document.activeElement)?document.activeElement:null;controller=active;lastURL=target;const draftAtStart=fields(),hadDraft=draftAtStart!==baseline,targetCari=(new URL(target,location.href).searchParams.get('cari')||'').trim().slice(0,120);
   if(push&&location.pathname+location.search!==target)history.pushState({pindah:1},'',target);
   currentRowsHidden(true);pager(false);footer().querySelector('[data-dl-range]').textContent='Jumlah proses belum tersedia';const navLabel=footer().querySelector('[data-dl-nav] span');if(navLabel)navLabel.textContent='Membaca halaman…';state.textContent='Memuat daftar QC…';retry.hidden=true;root.setAttribute('aria-busy','true');const timer=setTimeout(()=>active.abort(),25000);
   try{const {doc,next}=await fetchPage(target,active.signal);if(!alive(n,target))return;
    if(window.PINDAH?.selaraskanChrome&&!PINDAH.selaraskanChrome(doc))throw Error('Konteks navigasi berubah. Muat ulang halaman.');
-   patch(next);pager(true);state.textContent='Daftar selesai dibaca.';if(focused&&document.activeElement===document.body){const target=focused.isConnected?focused:state;if(target===state)state.tabIndex=-1;target.focus({preventScroll:true});}setupMore();restore();if(window.PINDAH){PINDAH.lupakan();PINDAH.lupakanSentuhan();}
+   patch(next,fields()!==draftAtStart||hadDraft&&filter.elements.cari.value.trim().slice(0,120)!==targetCari);pager(true);state.textContent=fields()===baseline?'Daftar selesai dibaca.':'Daftar selesai dibaca. Terapkan pencarian yang belum diterapkan untuk mengubah hasil.';if(focused&&document.activeElement===document.body){const target=focused.isConnected?focused:state;if(target===state)state.tabIndex=-1;target.focus({preventScroll:true});}setupMore();restore();if(window.PINDAH){PINDAH.lupakan();PINDAH.lupakanSentuhan();}
   }catch(e){if(alive(n,target)){state.textContent=e.name==='AbortError'?'Pembacaan terlalu lama. Coba lagi.':e.message;retry.hidden=false;}}
   finally{clearTimeout(timer);if(alive(n,target)){root.setAttribute('aria-busy','false');controller=null;}}
  }
@@ -67,7 +67,7 @@
  }
  root.addEventListener('submit',e=>{const form=e.target.closest('[data-dl-filter],[data-dl-size-form]');if(!form)return;e.preventDefault();if(document.querySelector('dialog[open]'))return;if(form.matches('[data-dl-size-form]')&&fields()!==baseline){state.textContent='Terapkan pencarian terlebih dahulu.';return;}const u=new URL(form.action,location.href);u.search=new URLSearchParams(new FormData(form)).toString();read(u);});
  root.addEventListener('change',e=>{if(e.target.matches('[data-dl-size-form] select')&&typeof e.target.form.requestSubmit==='function')e.target.form.requestSubmit();});
- root.addEventListener('click',e=>{const a=e.target.closest('[data-dl-nav] a');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;e.preventDefault();e.stopPropagation();if(a.getAttribute('aria-disabled')!=='true')read(a.href);});
+ root.addEventListener('click',e=>{const a=e.target.closest('[data-dl-nav] a');if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;e.preventDefault();e.stopPropagation();if(fields()!==baseline){state.textContent='Terapkan pencarian terlebih dahulu.';return;}if(a.getAttribute('aria-disabled')!=='true')read(a.href);});
  retry.addEventListener('click',()=>read(lastURL,false));
  function mode(){if(root.getAttribute('aria-busy')==='true')return;if(!phone.matches&&root.classList.contains('dl-infinite'))read(location.href,false);else setupMore();}
  phone.addEventListener('change',mode);
