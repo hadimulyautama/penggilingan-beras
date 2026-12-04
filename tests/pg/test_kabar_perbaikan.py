@@ -127,7 +127,8 @@ async def test_limit_sql_mengikuti_ukuran_tanpa_mengambil_semua_arsip(pg,orang):
     def sql(conn,cursor,statement,parameters,context,executemany):
         if 'FROM notifications' in statement and 'ORDER BY notifications.created_at DESC' in statement:
             value=getattr(context.compiled.statement,'_limit_clause',None)
-            limits.append(value.value if value is not None else None)
+            name=context.compiled.bind_names.get(value) if value is not None else None
+            limits.append(context.compiled_parameters[0].get(name) if name else None)
     engine=pg.kw['bind'].sync_engine;event.listen(engine,'before_cursor_execute',sql)
     try:
         async with await _klien(pg,orang['admin']) as c:
