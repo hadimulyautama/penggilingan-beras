@@ -147,3 +147,42 @@ async def test_buka_kabar_transfer_membuka_detail_kanonis_tanpa_menulis_transfer
     async with pg() as db:
         assert (await db.get(PermintaanTransferBarang,rid)).status=='diminta'
         assert await db.scalar(select(func.count()).select_from(TransferBarang))==0
+
+
+async def test_kunjungan_kabar_berulang_melepas_listener_dan_fetch_lama(pg,orang):
+    for i in range(55):await _tulis(pg,tipe='uji_lifecycle',pesan=f'LIFECYCLE-{i}',untuk='admin')
+    state=kondisi()
+    async with browser_app(pg,orang['admin'],390,state) as (page,origin):
+        # Ukur sumber daya browser yang benar-benar terpasang. Tanpa GC
+        # paksa atau membaca nama fungsi implementasi.
+        await page.add_init_script("""(()=>{
+          const add=document.addEventListener.bind(document),remove=document.removeEventListener.bind(document);
+          const listeners=new Set();window._auditScroll=listeners;
+          document.addEventListener=function(type,fn,opts){if(type==='scroll')listeners.add(fn);return add(type,fn,opts);};
+          document.removeEventListener=function(type,fn,opts){if(type==='scroll')listeners.delete(fn);return remove(type,fn,opts);};
+        })();""")
+        await page.goto(origin+'/kabar',wait_until='load')
+        await expect(page.locator('[data-kabar-id]')).to_have_count(20)
+        await page.wait_for_function('window._auditScroll.size===1')
+        await page.evaluate('window._auditLifecycleDocument=document.documentElement')
+        for size in [10,50,20]:
+            await page.get_by_label('Jumlah kabar per halaman').select_option(str(size))
+            await page.wait_for_url(lambda u:f'batas={size}' in u)
+            await expect(page.locator('[data-kabar-id]')).to_have_count(size)
+            await page.wait_for_function('window._auditScroll.size===1')
+        # Keluar pada saat kelompok berikutnya masih ditahan juga harus
+        # melepas pendengar tanpa membutuhkan scroll lagi pada halaman lama.
+        state['hold_older']=True
+        await page.locator('[data-kb-load]').scroll_into_view_if_needed()
+        await asyncio.wait_for(state['held'].wait(),6)
+        await page.get_by_role('button',name='Buka menu',exact=True).click()
+        await page.locator('#laci a[href="/"]').first.click()
+        await page.wait_for_url(origin+'/')
+        await page.wait_for_function('window._auditScroll.size===0')
+        state['hold_older']=False;state['release'].set()
+        await page.locator('header.bar a[href="/kabar"]').click()
+        await page.wait_for_url(origin+'/kabar')
+        await expect(page.locator('[data-kabar-id]')).to_have_count(20)
+        await page.wait_for_function('window._auditScroll.size===1')
+        assert await page.evaluate('document.documentElement===window._auditLifecycleDocument')
+        assert not state['posts']

@@ -80,13 +80,17 @@
   }
   const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&scrolled&&!failed)baca();},{rootMargin:'120px 0px'});
   function gulir(){
-   if(berubah()){observer.disconnect();controller?.abort();return;}
+   if(berubah()){cleanup();return;}
    scrolled=true;const r=more.getBoundingClientRect();if(r.top<innerHeight+120&&r.bottom>0&&!failed)baca();
   }
   function coba(){failed=false;baca();}
   root.classList.add('kb-infinite');root.querySelector('[data-kb-size-unit]').textContent='kabar per muat';
   document.addEventListener('scroll',gulir,{passive:true,capture:true});button.addEventListener('click',coba);
-  cleanup=()=>{active=false;controller?.abort();observer.disconnect();document.removeEventListener('scroll',gulir,true);button.removeEventListener('click',coba);};
+  // PINDAH mengganti isi tanpa pagehide. Lepaskan seluruh sumber hidup
+  // ketika root dicabut, sekalipun pengguna belum menggulir lagi.
+  const lifetime=new MutationObserver(()=>{if(!root.isConnected)cleanup();});
+  lifetime.observe(root.closest('.bingkai')||document.body,{childList:true,subtree:true});
+  cleanup=()=>{active=false;controller?.abort();observer.disconnect();lifetime.disconnect();document.removeEventListener('scroll',gulir,true);button.removeEventListener('click',coba);};
   siap();observer.observe(more);
  }
  root.addEventListener('kabar:siap',pasang);
