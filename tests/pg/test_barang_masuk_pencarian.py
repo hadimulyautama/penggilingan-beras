@@ -34,14 +34,14 @@ async def test_lintas_tahun_halaman_bobot_tersimpan_dan_literal(pg,lengkap):
  ids=await seed(pg)
  async with pg() as db:
   d=await service.daftar(db,g1=True,g2=True,admin=True,status='diterima')
-  assert d['jumlah']>=80 and len(d['riwayat'])==25 and d['halaman_akhir']>=4
+  assert d['jumlah']>=80 and len(d['riwayat'])==20 and d['halaman_akhir']>=4
   for q,expected in [('  tb-cari-0000  ',1),('ad 0001 zz',1),('100%_Uji',1),('tidak cocok',0)]:
    r=await service.daftar(db,g1=True,g2=True,admin=True,status='diterima',cari=q)
    assert r['jumlah']==expected,(q,r['jumlah'])
   r=await service.daftar(db,g1=True,g2=True,admin=True,status='diterima',cari='TB-CARI-0000')
   assert r['riwayat'][0]['berat_diterima']==1000 and r['riwayat'][0]['catatan'][0]['status']=='selesai'
   r=await service.daftar(db,g1=True,g2=True,admin=True,status='diterima',cari='Tani',halaman=2)
-  assert len(r['riwayat'])==25 and r['jumlah']==79
+  assert len(r['riwayat'])==20 and r['jumlah']==79
   assert 'Nama 100%_Uji' in r['nama_saring']
  async with await _klien(pg,role='superadmin') as c:
   s=soup(await c.get('/barang-masuk?status=diterima&cari=TB-CARI&gudang=g1&jenis=gabah_kering&halaman=2'))
@@ -49,7 +49,7 @@ async def test_lintas_tahun_halaman_bobot_tersimpan_dan_literal(pg,lengkap):
   assert len(tabs)==3 and tabs[1].get('aria-current')=='page'
   assert not any(a.select('.pil__jml') for a in tabs)
   assert tabs[2]['href']=='/riwayat-retur-supplier'
-  assert len(rows(s))==25 and '80 hasil' in s.get_text() and 'Halaman 2 dari 4' in s.get_text()
+  assert len(rows(s))==20 and '80 hasil' in s.get_text() and 'Halaman 2 dari 4' in s.get_text()
   assert not s.select('[data-saring-kerja]') and not s.select('script[src*="saring-kerja"]')
   href=s.select_one('.bm-halaman a')['href'];q=parse_qs(urlsplit(href).query)
   assert q['cari']==['TB-CARI'] and q['gudang']==['g1'] and q['jenis']==['gabah_kering']
@@ -163,7 +163,7 @@ async def test_5000_tiket_hanya_satu_halaman_dan_rencana_query(pg,lengkap):
   try:
    started=time.perf_counter();a=await service.daftar(db,g1=True,g2=True,admin=True,status='diterima',cari='Nama Mirip',halaman=2);elapsed=time.perf_counter()-started
   finally:event.remove(engine,'before_cursor_execute',capture)
-  assert a['jumlah']==4999 and len(a['riwayat'])==25 and a['halaman_akhir']==200
+  assert a['jumlah']==4999 and len(a['riwayat'])==20 and a['halaman_akhir']==250
   b=await service.daftar(db,g1=True,g2=True,admin=True,status='diterima',cari=' pihak lama dicari ')
   assert b['jumlah']==1 and b['riwayat'][0]['kode']=='TB-BESAR-1'
   assert sum('LIMIT' in q.upper() for q in queries)>=1 and len(queries)<20

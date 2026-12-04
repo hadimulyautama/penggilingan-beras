@@ -393,7 +393,7 @@
   const source=document.querySelector('[data-bm-page]'),node=source?.querySelector('script[data-bm-detail-catalog]');
   if(!node||source.dataset.bmContext!==context||source.dataset.bmCap!==cap)return null;
   let data;try{data=JSON.parse(node.textContent);}catch(_){return null;}
-  if(data?.versi!==1||data.penyandian!=='isi-1'||data.konteks!==context||data.cap!==cap||!Array.isArray(data.targets)||!data.targets.length||data.targets.length>25||typeof data.html!=='string'||data.html.length>524288)return null;
+  if(data?.versi!==1||data.penyandian!=='isi-1'||data.konteks!==context||data.cap!==cap||!Array.isArray(data.targets)||!data.targets.length||data.targets.length>100||typeof data.html!=='string'||data.html.length>524288)return null;
   const target=data.targets.find(t=>t?.alamat===pilihan.alamat&&typeof t.stamp==='string'&&t.stamp.startsWith(context+'|'));
   if(!target)return null;
   const u=new URL(target.alamat,location.href);

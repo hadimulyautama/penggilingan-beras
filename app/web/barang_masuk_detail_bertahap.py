@@ -88,7 +88,7 @@ async def katalog(request, akun, targets, *, navigasi):
             native = Request({**request.scope, 'path': url.path, 'raw_path': url.path.encode(),
                               'query_string': url.query.encode(), 'state': dict(request.scope.get('state', {}))})
             entries.append(dict(alamat=target, stamp=penanda(native, akun)))
-        assert 0 < len(entries) <= 25
+        assert 0 < len(entries) <= 100
         path = '/barang-masuk/0'
         native = Request({**request.scope, 'path': path, 'raw_path': path.encode(), 'query_string': b'',
                           'state': {**request.scope.get('state', {}), 'frame_kerangka_langsung': True,

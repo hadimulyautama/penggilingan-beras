@@ -39,6 +39,7 @@ def selesai(response, unavailable=False):
 
 
 async def kerangka(request, akun, konteks):
+    from app.services.barang_masuk_daftar import ukuran_diterima
     from app.services.kelompok_kerja import JENIS_BARANG
     from app.web.halaman_bertahap import penanda
     from app.web.layar_pekerjaan import tautan
@@ -53,6 +54,7 @@ async def kerangka(request, akun, konteks):
         jumlah=None, total_belum=None, total_diterima=None,
         menunggu=[], riwayat=[], meta_tiket={}, nama_saring=[],
         pelanggan_saring='', halaman=1, halaman_akhir=1,
+        batas=ukuran_diterima(request.query_params.get('batas')) if p['status']=='diterima' else 25,
         href=lambda **q: tautan(request, '/barang-masuk', **q),
         buka='', nilai='', BM_STAMP=penanda(request, akun, 'barang-masuk'),
         BM_DATA_URL='/api/halaman-bertahap/barang-masuk' +

@@ -9,6 +9,13 @@ from app.penggilingan.gudang1.services import timbang_link as timbang
 from app.services import barang_masuk as masuk, berjalan, penerimaan_historis
 
 UKURAN_HALAMAN = 25
+UKURAN_DITERIMA = (10, 20, 50, 100)
+
+
+def ukuran_diterima(nilai=None):
+    try: nilai = int(nilai)
+    except (ValueError, TypeError): return 20
+    return nilai if nilai in UKURAN_DITERIMA else 20
 
 
 def _jenis_sql():
@@ -103,7 +110,7 @@ def _pola(q):
 
 
 async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', pid=None,
-                 cari='', pemasok='', halaman=1, user=None):
+                 cari='', pemasok='', halaman=1, user=None, batas=None):
     from app.services import setelan
     tol=await setelan.toleransi_nota_persen(db)
     p = dict(tol_persen=tol,jenis=jenis,pemilik=pemilik,gudang=gudang,pid=pid,
@@ -122,10 +129,11 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
     names = list((await db.scalars(text(base + ' SELECT DISTINCT nama FROM dasar WHERE '+_filter()+' ORDER BY nama'),p)).all())
     where = _filter() + " AND (:pemasok='' OR nama=:pemasok) AND cari ILIKE :cari ESCAPE '\\'"
     count = await db.scalar(text(base + ' SELECT count(*) FROM dasar WHERE '+where),p)
-    last=max(1,(count+UKURAN_HALAMAN-1)//UKURAN_HALAMAN)
+    ukuran=ukuran_diterima(batas) if status=='diterima' else UKURAN_HALAMAN
+    last=max(1,(count+ukuran-1)//ukuran)
     try: page=min(last,max(1,int(halaman)))
     except (ValueError,TypeError): page=1
-    p.update(limit=UKURAN_HALAMAN,offset=(page-1)*UKURAN_HALAMAN)
+    p.update(limit=ukuran,offset=(page-1)*ukuran)
     order="(status_tiket='TERBUKA') DESC,tanggal DESC,id DESC" if status=='belum' else 'id DESC'
     rows=(await db.execute(text(base+' SELECT * FROM dasar WHERE '+where+' ORDER BY '+order+' LIMIT :limit OFFSET :offset'),p)).all()
     cards=[];history=[];meta={}
@@ -156,4 +164,4 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
         for c in cards:c.gudang=meta.get(c.kode,{}).get('gudang',c.gudang)
     return dict(menunggu=cards,riwayat=history,meta_tiket=meta,nama_saring=names,
                 total_belum=totals['belum'],total_diterima=totals['diterima'],
-                jumlah=count,halaman=page,halaman_akhir=last)
+                jumlah=count,halaman=page,halaman_akhir=last,batas=ukuran)

@@ -31,16 +31,20 @@ async def halaman(request, akun):
             d=await barang_masuk_daftar.daftar(db,
                 g1=await _is_gabah_operator(akun.user),g2=await _is_g2_operator(akun.user),admin=can_see_financials(akun.user),
                 status=status,jenis=jenis,pemilik=pemilik,gudang=gudang,pid=pid,cari=cari,pemasok=pemasok,
-                halaman=request.query_params.get('halaman','1'),user=akun.user)
+                halaman=request.query_params.get('halaman','1'),user=akun.user,
+                batas=request.query_params.get('batas'))
     except SQLAlchemyError:
         log.exception('Pembacaan daftar Barang Masuk gagal')
         gagal=True
         d=dict(menunggu=[],riwayat=[],meta_tiket={},nama_saring=[],jumlah=None,
-               total_belum=None,total_diterima=None,halaman=1,halaman_akhir=1)
+               total_belum=None,total_diterima=None,halaman=1,halaman_akhir=1,
+               batas=barang_masuk_daftar.ukuran_diterima(request.query_params.get('batas')) if status=='diterima' else 25)
     q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai')}
     q.update(status=status,cari=cari)
     konteks='/barang-masuk?'+urlencode(q)
-    def detail(tid):return '/barang-masuk/'+str(tid)+'?'+urlencode(dict(kembali_kerja=konteks))
+    def detail(tid):
+        kembali=konteks+('&' if '?' in konteks else '?')+'posisi_tiket='+str(tid) if status=='diterima' else konteks
+        return '/barang-masuk/'+str(tid)+'?'+urlencode(dict(kembali_kerja=kembali))
     from app.web.barang_masuk_detail_bertahap import katalog
     # Gunakan hanya hasil halaman yang telah digate reader native. Tiket
     # produk tanpa sumber aktif bisa beralih menjadi arsip: jangan ditebak.

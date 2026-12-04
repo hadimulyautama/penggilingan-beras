@@ -9,3 +9,6 @@
 [data-bm-page] [hidden]{display:none!important}
 [data-bm-page][aria-busy=true]{opacity:1}
 [data-bm-results][aria-busy=true]{opacity:.85}
+
+.bm-pagination,.bm-page-links,.bm-pagination form{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.bm-pagination{margin-block:20px}.bm-pagination label{display:flex;align-items:center;gap:8px}.bm-pagination select{min-height:44px;font-size:16px;width:auto}.bm-pagination [data-bm-more]{width:100%}
+@media(max-width:650px){.bm-infinite .bm-page-links{display:none}.bm-pagination form{width:100%}}
