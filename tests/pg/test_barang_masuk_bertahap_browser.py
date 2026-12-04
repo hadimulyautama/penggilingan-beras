@@ -1,8 +1,12 @@
-"""Native browser/ASGI acceptance; no listener, fake actor or external harness."""
+"""Native browser/ASGI acceptance; owned loopback SSE, no external services."""
 import asyncio
 import json
 import os
 import re
+import socket
+import uvicorn
+from starlette.responses import Response
+from app.main import app as native_app
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,84 +28,100 @@ BASE = 'https://uji'
 @asynccontextmanager
 async def peramban(client, width):
     """Browser supplies Sec-Fetch; ASGI and native fixture supply all data."""
+    global BASE
     gates, posts, errors = {}, [], []
     transport = dict(gates=gates, posts=posts, errors=errors, gets=[], completed={}, corrupt_context=False, fail_asset=False)
     pending = set()
     closing = False
-    async with async_playwright() as pw:
-        engine = os.environ.get('UJI_BROWSER', os.environ.get('OWNER_BROWSER', 'chromium'))
-        assert engine in {'chromium', 'webkit'}
-        browser = await getattr(pw, engine).launch()
-        context = await browser.new_context(viewport={'width': width, 'height': 900},
-                                            service_workers='block', reduced_motion='reduce')
-        await context.add_cookies([dict(name=x.name, value=x.value, url=BASE) for x in client.cookies.jar])
-        page = await context.new_page()
-        page.on('pageerror', lambda error: errors.append(str(error)))
-        async def route(route):
-            request = route.request
-            u = urlsplit(request.url)
-            if closing or u.netloc != 'uji':
-                await route.abort()
-                return
-            if u.path == '/api/aliran':
-                # Respons SSE yang berbentuk benar. 204 tiruan dapat memicu
-                # pageerror CORS WebKit saat reload; jangan menyaring galat
-                # browser aktif untuk menutup artefak transport itu.
-                await route.fulfill(status=200, content_type='text/event-stream',
-                                    headers={'Cache-Control':'no-store'},
-                                    body=': fixture heartbeat\n\n')
-                return
-            if request.method != 'GET':
-                posts.append(u.path)
-            else:
-                transport['gets'].append(u.path)
-            if u.path == '/static/barang-masuk-pencarian.js' and transport['fail_asset']:
-                await route.fulfill(status=503, body='Fixture asset unavailable')
-                return
-            headers = await request.all_headers()
-            job = asyncio.create_task(client.request(request.method,
-                u.path + ('?' + u.query if u.query else ''), content=request.post_data_buffer,
-                headers={k: v for k, v in headers.items() if k in {
-                    'content-type', 'x-csrf-token', 'x-pindah', 'x-kerangka-halaman',
-                    'x-barang-masuk-cari', 'accept', 'sec-fetch-mode', 'sec-fetch-dest',
-                    'sec-fetch-site', 'sec-fetch-user'}}))
-            pending.add(job)
-            gate = None
+    async def stream(scope,receive,send):
+        if scope['type']=='http' and scope['path']=='/api/aliran':
+            return await native_app(scope,receive,send)
+        return await Response(status_code=503)(scope,receive,send)
+    sock=socket.socket();sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+    sock.bind(('127.0.0.1',int(os.environ.get('FIXTURE_HTTP_PORT','0'))));sock.listen(64);sock.setblocking(False)
+    BASE='http://127.0.0.1:'+str(sock.getsockname()[1])
+    worker=uvicorn.Server(uvicorn.Config(stream,log_level='error',lifespan='off',timeout_graceful_shutdown=3))
+    worker_task=asyncio.create_task(worker.serve(sockets=[sock]))
+    try:
+        for _ in range(400):
+            if worker.started:break
+            assert not worker_task.done();await asyncio.sleep(.01)
+        assert worker.started
+        async with async_playwright() as pw:
+            engine = os.environ.get('UJI_BROWSER', os.environ.get('OWNER_BROWSER', 'chromium'))
+            assert engine in {'chromium', 'webkit'}
+            browser = await getattr(pw, engine).launch()
+            context = await browser.new_context(viewport={'width': width, 'height': 900},
+                                                service_workers='block', reduced_motion='reduce')
+            await context.add_cookies([dict(name=x.name, value=x.value, url=BASE) for x in client.cookies.jar])
+            page = await context.new_page()
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            async def route(route):
+                request = route.request
+                u = urlsplit(request.url)
+                if closing or u.netloc != urlsplit(BASE).netloc:
+                    await route.abort()
+                    return
+                if u.path == '/api/aliran':
+                    # Streaming HTTP native pada origin yang sama. Respons SSE
+                    # tiruan lewat route.fulfill dapat memicu CORS WebKit ketika
+                    # reload. Galat browser aktif tetap diperiksa tanpa filter.
+                    await route.continue_()
+                    return
+                if request.method != 'GET':
+                    posts.append(u.path)
+                else:
+                    transport['gets'].append(u.path)
+                if u.path == '/static/barang-masuk-pencarian.js' and transport['fail_asset']:
+                    await route.fulfill(status=503, body='Fixture asset unavailable')
+                    return
+                headers = await request.all_headers()
+                job = asyncio.create_task(client.request(request.method,
+                    u.path + ('?' + u.query if u.query else ''), content=request.post_data_buffer,
+                    headers={k: v for k, v in headers.items() if k in {
+                        'content-type', 'x-csrf-token', 'x-pindah', 'x-kerangka-halaman',
+                        'x-barang-masuk-cari', 'accept', 'sec-fetch-mode', 'sec-fetch-dest',
+                        'sec-fetch-site', 'sec-fetch-user'}}))
+                pending.add(job)
+                gate = None
+                try:
+                    response = await asyncio.wait_for(asyncio.shield(job), 60)
+                    gate = gates.pop(u.path, None)
+                    if gate:
+                        gate[0].set()
+                        await gate[1].wait()
+                    body = response.content
+                    if u.path == '/barang-masuk' and transport['corrupt_context']:
+                        transport['corrupt_context'] = False
+                        # Negative response-provenance control, not fake business
+                        # data or a claim that two warehouses are two companies.
+                        body = re.sub(rb'data-bm-context="[^"]+"', b'data-bm-context="stale-response"', body, count=1)
+                    await route.fulfill(status=response.status_code, body=body,
+                        headers={k: v for k, v in response.headers.items() if k.lower() not in {
+                            'content-length', 'content-encoding', 'transfer-encoding', 'set-cookie'}})
+                except BrowserError:
+                    if not (gate or closing or request.failure):
+                        raise
+                finally:
+                    pending.discard(job)
+                    completed = transport['completed'].get(u.path)
+                    if gate and completed:
+                        completed.set()
+            await context.route('**/*', route)
             try:
-                response = await asyncio.wait_for(asyncio.shield(job), 60)
-                gate = gates.pop(u.path, None)
-                if gate:
-                    gate[0].set()
-                    await gate[1].wait()
-                body = response.content
-                if u.path == '/barang-masuk' and transport['corrupt_context']:
-                    transport['corrupt_context'] = False
-                    # Negative response-provenance control, not fake business
-                    # data or a claim that two warehouses are two companies.
-                    body = re.sub(rb'data-bm-context="[^"]+"', b'data-bm-context="stale-response"', body, count=1)
-                await route.fulfill(status=response.status_code, body=body,
-                    headers={k: v for k, v in response.headers.items() if k.lower() not in {
-                        'content-length', 'content-encoding', 'transfer-encoding', 'set-cookie'}})
-            except BrowserError:
-                if not (gate or closing or request.failure):
-                    raise
+                yield page, transport
             finally:
-                pending.discard(job)
-                completed = transport['completed'].get(u.path)
-                if gate and completed:
-                    completed.set()
-        await context.route('**/*', route)
-        try:
-            yield page, transport
-        finally:
-            closing = True
-            for entered, release in list(gates.values()):
-                release.set()
-            if pending:
-                await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), 65)
-            await context.close()
-            await browser.close()
-
+                closing = True
+                for entered, release in list(gates.values()):
+                    release.set()
+                if pending:
+                    await asyncio.wait_for(asyncio.gather(*pending, return_exceptions=True), 65)
+                await context.close()
+                await browser.close()
+    finally:
+        worker.should_exit=True
+        await asyncio.wait_for(worker_task,12)
+        sock.close()
 
 @pytest.mark.parametrize('role,warehouse', [(P.OPERATOR, 'g1'), (P.OPERATOR, 'g2'), (P.ADMIN, None)])
 @pytest.mark.parametrize('width', [390, 1280])
