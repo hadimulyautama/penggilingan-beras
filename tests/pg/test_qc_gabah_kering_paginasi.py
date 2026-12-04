@@ -271,3 +271,39 @@ async def test_snapshot_total_batch_and_all_readings_stay_coherent(pg,lengkap,mo
         r=await c.get(PATH+'?batas=20&cari=GK-PAG',headers={'X-Pindah':'1'});root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
         assert root['data-dl-total']=='22' and int(root.select_one('[data-dl-row]')['data-dl-row'])==inserted[0]
     async with pg() as db:assert await db.scalar(text('SHOW transaction_isolation'))=='read committed'
+
+async def test_scope_is_applied_before_count_and_page(pg,lengkap):
+    ids=await seed(pg,lengkap,3)
+    async with pg() as db:
+        other_warehouse=await db.get(PurchaseBatch,ids[0]);other_warehouse.warehouse_id=lengkap['gudang']['g2']
+        other_category=await db.get(PurchaseBatch,ids[1]);other_category.kondisi_gabah='basah'
+        await db.commit()
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as c:
+        r=await c.get(PATH+'?batas=10&cari=GK-PAG',headers={'X-Pindah':'1'});assert r.status_code==200
+        root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
+        assert root['data-dl-total']=='1' and [int(x['data-dl-row']) for x in root.select('[data-dl-row]')]==ids[2:]
+        assert 'GK-PAG-0001' not in root.get_text() and 'GK-PAG-0002' not in root.get_text()
+        assert (await c.get(PATH+'/GK-PAG-0002')).status_code==404
+        assert (await c.get(PATH+'/GK-PAG-0001')).status_code==404
+
+async def test_company_session_cannot_read_page_count_or_detail(pg,lengkap,monkeypatch):
+    from tests.pg.test_ruang_perusahaan import siapkan,aktifkan,konfigurasi,B
+    from hmu_identitas.ruang_data import pasang_pagar
+    from hmu_identitas import token
+    from app.web import security
+    await seed(pg,lengkap,2)
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as c:
+        old=c.cookies.get(security.NAMA_COOKIE)
+        ruang=await siapkan(pg);await aktifkan(pg,ruang);konfigurasi(monkeypatch,ruang)
+        async with pg() as db:pasang_pagar(db.bind,wajib=True)
+        response=await c.get(PATH+'?batas=10',headers={'X-Pindah':'1'});assert response.status_code==200
+        assert BeautifulSoup(response.text,'html.parser').select_one('[data-daftar-page]')['data-dl-total']=='2'
+        aid,versi=security.baca_token(old)
+        foreign=token.buat_token(security._kunci(),akun_id=aid,versi=versi,umur_detik=3600,ekstra={'company_id':ruang.company_id+1,'ruang_id':B})
+        c.cookies.set(security.NAMA_COOKIE,foreign)
+        for path in (PATH+'?batas=100&cari=GK-PAG',PATH+'/GK-PAG-0000','/api/halaman-bertahap/qc-gabah-kering'):
+            r=await c.get(path,follow_redirects=False)
+            assert r.status_code in (302,303,401) and 'GK-PAG-' not in r.text
+        c.cookies.set(security.NAMA_COOKIE,old)
+        r=await c.get(PATH+'?batas=10',headers={'X-Pindah':'1'});assert r.status_code==200
+        assert len(BeautifulSoup(r.text,'html.parser').select('[data-dl-row]'))==2
