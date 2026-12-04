@@ -16,6 +16,8 @@ PATH='/riwayat-qc/gabah-basah'
 async def seed(pg,d,n=65,rounds=5):
     async with pg() as db:
         uid=await db.scalar(select(User.id).order_by(User.id));sid=await db.scalar(select(Supplier.id).order_by(Supplier.id));stamp=now_local();ids=[]
+        if sid is None:
+            supplier=Supplier(nama_supplier='(UJI) Kelompok QC GABAH');db.add(supplier);await db.flush();sid=supplier.id
         for i in range(n):
             batch=PurchaseBatch(kode_batch=f'GB-PAG-{i:04}',supplier_id=sid,berat_total_kg=10000,kondisi_gabah='basah',tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=uid,status_batch='baru',warehouse_id=d['gudang']['g1'],kadar_air_awal_persen=20,sumber_berat='manual',no_polisi_truk='UJI PAG 123')
             db.add(batch);await db.flush();ids.append(batch.id)
