@@ -77,7 +77,7 @@ async def kerangka(request, akun, kind, *, navigasi=None):
     if getattr(request.state,'frame_kerangka_langsung',False):
         html=response.body.decode()
         for name,code,tag in aset():
-            if name=='daftar-paginasi.css' and config['jenis']!='beras-hasil-sosoh':continue
+            if name=='daftar-paginasi.css' and config['jenis'] not in ('beras-hasil-sosoh','gabah-basah'):continue
             pattern=(r'<link rel="stylesheet" href="/static/'+re.escape(name)+r'\?[^"<>]+">' if tag=='style'
                 else r'<script src="/static/'+re.escape(name)+r'\?[^"<>]+" defer></script>')
             html,count=re.subn(pattern,lambda _: '<'+tag+' data-qc-aset-native="'+name+'">'+code+'</'+tag+'>',html)

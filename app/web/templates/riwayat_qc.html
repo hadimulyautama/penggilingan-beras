@@ -7,15 +7,18 @@
 {% from '_riwayat_qc_alat.html' import alat, panduan_qc with context %}
 <link rel="stylesheet" href="/static/riwayat-sosoh-desain.css?v={{ VERSI }}">
 <link rel="stylesheet" href="/static/riwayat-qc-desain.css?v={{ VERSI }}">
-<main class="riwayat-detail rhs rqd rqd-list" data-riwayat-qc>
+<main class="riwayat-detail rhs rqd rqd-list" data-riwayat-qc{% if DL %} data-daftar-page data-dl-label="batch" data-dl-context="{{ DL.konteks }}" data-dl-cap="{{ DL.cap }}" data-dl-size="{{ dl_size }}" data-dl-page="{{ dl_page }}" data-dl-total="{{ dl_total }}"{% endif %}>
 {% if not LAPORAN_NAV %}{{ alat() }}{% endif %}
 <div data-rqd-category-slot></div>
-<section class="riwayat-detail__card"><div class="rhs-mass"><div><span>Lot atau proses</span><strong>{{ rows|length }}</strong></div><div><span>Pencatatan QC</span><strong>{{ jumlah_putaran.n }}</strong></div></div></section>
+{% if DL %}<link rel="stylesheet" href="/static/daftar-paginasi.css?v={{ VERSI }}">
+<form method="get" action="{{ request.url.path }}" data-dl-filter role="search"><input type="hidden" name="batas" value="{{ dl_size }}">{% for k,v in request.query_params.items() if k not in ['batas','cari','halaman','buka','nilai','posisi_qc'] %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<label>Cari kode batch <input class="fld" type="search" name="cari" maxlength="120" value="{{ dl_cari }}"></label><button class="btn" type="submit">Cari</button></form>
+<div data-dl-state role="status"></div><button type="button" class="btn" data-dl-retry hidden>Coba lagi</button>{% endif %}
+<section class="riwayat-detail__card"{% if DL %} data-dl-summary{% endif %}><div class="rhs-mass"><div><span>{{ 'Batch ditampilkan' if DL else 'Lot atau proses' }}</span><strong{% if DL %} data-dl-item-count{% endif %}>{{ rows|length }}</strong></div><div><span>{{ 'Pencatatan QC ditampilkan' if DL else 'Pencatatan QC' }}</span><strong{% if DL %} data-dl-child-count{% endif %}>{{ jumlah_putaran.n }}</strong></div></div></section>
 <section>
 
   {% if catatan_kosong %}
     <div class="kosong riwayat-empty"><div><h2>Belum ada catatan QC</h2><p class="bantu">{{ catatan_kosong }}</p></div></div>
-  {% elif not rows %}
+  {% elif not rows and not DL %}
     <div class="kosong riwayat-empty"><div><h2>Belum ada catatan QC</h2><p class="bantu">Catatan QC yang disimpan akan muncul di halaman ini.</p></div></div>
   {% else %}
     <div class="tabel-standar tabel-standar--grid" style="--tabel-kolom:minmax(180px,1.2fr) minmax(160px,1fr) minmax(115px,.8fr) minmax(220px,1.5fr) 100px 24px">
@@ -24,8 +27,8 @@
           <span>Batch / proses · waktu</span><span>Asal bahan</span><span>Nomor polisi</span><span>Rata-rata QC</span><span>Putaran QC</span><span aria-hidden="true"></span>
         </div>
       {% for row in rows %}
-        <div class="tabel-standar__item">
-          <a class="tabel-standar__baris" href="/riwayat-qc/{{ jenis }}/{{ row.ref|urlencode }}" aria-label="Detail QC {{ row.ref }}">
+        <div class="tabel-standar__item"{% if DL %} data-dl-row="{{ row.id }}" data-dl-order="{{ row.urutan }}" data-dl-units="{{ row.rounds|length }}"{% endif %}>
+          <a class="tabel-standar__baris" href="{{ qc_detail_href(row.ref,row.id) if DL else '/riwayat-qc/' ~ jenis ~ '/' ~ row.ref|urlencode }}" aria-label="Detail QC {{ row.ref }}">
             <span data-sel="utama"><strong class="tabel-standar__kode">{{ row.ref }}</strong>{% if row.terakhir %}<small class="tabel-standar__sekunder">{{ row.terakhir|jam("%d/%m/%Y · %H:%M") }}</small>{% endif %}</span>
             <span data-sel="tambahan">{{ row.asal or '—' }}</span>
             <span data-sel="tambahan">{{ row.plat or '—' }}</span>
@@ -43,11 +46,12 @@
             <span class="tabel-standar__panah" aria-hidden="true">›</span>
           </a>
         </div>
-      {% endfor %}
+      {% else %}{% if DL %}<div class="tabel-standar__item" data-dl-empty><p>{{ 'Tidak ada batch yang sesuai pencarian.' if dl_cari else 'Belum ada catatan QC.' }}</p></div>{% endif %}{% endfor %}
       </div>
     </div>
   {% endif %}
 </section>
+{% if DL %}{% include '_daftar_paginasi.html' %}<script src="/static/daftar-paginasi.js?v={{ VERSI }}" defer></script>{% endif %}
 {{ panduan_qc() }}
 </main>
 <script src="/static/riwayat-qc-desain.js?v={{ VERSI }}"></script>

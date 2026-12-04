@@ -1,8 +1,9 @@
+{% set dl_unit = dl_label|default('proses',true) %}
 <footer class="dl-pagination" data-dl-footer>
- <span data-dl-range>{% if dl_total %}{{ (dl_page-1)*dl_size+1 }}–{{ [dl_page*dl_size,dl_total]|min }} dari {{ dl_total }} proses{% else %}0 proses{% endif %}</span>
+ <span data-dl-range>{% if dl_total %}{{ (dl_page-1)*dl_size+1 }}–{{ [dl_page*dl_size,dl_total]|min }} dari {{ dl_total }} {{ dl_unit }}{% else %}0 {{ dl_unit }}{% endif %}</span>
  <form method="get" action="{{ request.url.path }}" data-dl-size-form>
  {% for k,v in request.query_params.items() if k not in ['halaman','batas','buka','nilai','posisi_qc'] %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
- <label>Jumlah proses <span data-dl-unit>per halaman</span><select class="fld" name="batas" aria-label="Jumlah proses per halaman">{% for size in [10,20,50,100] %}<option value="{{ size }}"{{ ' selected' if size==dl_size }}>{{ size }}</option>{% endfor %}</select></label><button class="btn" type="submit" data-dl-apply>Terapkan</button></form>
+ <label>Jumlah {{ dl_unit }} <span data-dl-unit>per halaman</span><select class="fld" name="batas" aria-label="Jumlah {{ dl_unit }} per halaman">{% for size in [10,20,50,100] %}<option value="{{ size }}"{{ ' selected' if size==dl_size }}>{{ size }}</option>{% endfor %}</select></label><button class="btn" type="submit" data-dl-apply>Terapkan</button></form>
  <nav aria-label="Halaman daftar QC" data-dl-nav>{% if dl_page>1 %}<a class="btn" data-dl-prev href="{{ dl_href(halaman=dl_page-1) }}">Sebelumnya</a>{% endif %}<span>Halaman {{ dl_page }} dari {{ dl_pages }}</span>{% if dl_page<dl_pages %}<a class="btn" data-dl-next href="{{ dl_href(halaman=dl_page+1) }}">Berikutnya</a>{% endif %}</nav>
  <div data-dl-more hidden><span role="status" data-dl-more-state></span><button class="btn" type="button" data-dl-more-button>Muat lagi</button></div>
 </footer>

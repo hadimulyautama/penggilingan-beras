@@ -3,6 +3,7 @@
 (function(){'use strict';
  const root=document.querySelector('[data-daftar-page]');
  if(!root||root.dataset.dlReady||!root.dataset.dlContext||!root.dataset.dlCap)return;
+ const noun=root.dataset.dlLabel||'proses';
  const path=location.pathname,context=root.dataset.dlContext,cap=root.dataset.dlCap,version=document.documentElement.dataset.versi;
  const sesi=()=>document.getElementById('formulir-sesi')?.dataset.token||'',token=sesi();
  const filter=root.querySelector('[data-dl-filter]'),state=root.querySelector('[data-dl-state]'),retry=root.querySelector('[data-dl-retry]');
@@ -10,7 +11,7 @@
  root.dataset.dlReady='1';
  const phone=matchMedia('(max-width:650px)'),rows=()=>Array.from(root.querySelectorAll('[data-dl-row]'));
  let generation=0,controller,stopMore=()=>{},stopPosition=()=>{},lastURL=location.pathname+location.search;
- const fields=()=>new URLSearchParams(new FormData(filter)).toString();let baseline=fields();
+ const serialized=form=>{const q=new URLSearchParams(new FormData(form));q.sort();return q.toString();};const fields=()=>serialized(filter);let baseline=fields();
  function address(value){const u=new URL(value,location.href);if(u.origin!==location.origin||u.pathname!==path)throw Error('Tujuan daftar berubah. Muat ulang halaman.');return u.pathname+u.search;}
  function footer(){return root.querySelector('[data-dl-footer]');}
  function alive(n,url){return root.isConnected&&document.querySelector('[data-daftar-page]')===root&&generation===n&&location.pathname+location.search===url&&sesi()===token;}
@@ -30,12 +31,12 @@
   old.forEach(x=>x.remove());marker.replaceWith(...fresh.map(x=>document.importNode(x,true)));
   const f=footer(),nf=next.querySelector('[data-dl-footer]'),form=f.querySelector('[data-dl-size-form]'),newForm=nf.querySelector('[data-dl-size-form]');
   form.querySelector('select').value=newForm.querySelector('select').value;form.querySelectorAll('input[type=hidden]').forEach(x=>x.remove());for(const x of newForm.querySelectorAll('input[type=hidden]'))form.append(x.cloneNode(true));newForm.replaceWith(form);f.replaceChildren(...nf.childNodes);
-  const freshFilter=next.querySelector('[data-dl-filter]');filter.elements.batas.value=freshFilter.elements.batas.value;if(!preserveCari)filter.elements.cari.value=freshFilter.elements.cari.value;
-  for(const key of ['dlSize','dlPage','dlTotal'])root.dataset[key]=next.dataset[key];baseline=new URLSearchParams(new FormData(freshFilter)).toString();
+  const freshFilter=next.querySelector('[data-dl-filter]');filter.querySelectorAll('input[type=hidden]').forEach(x=>x.remove());for(const x of freshFilter.querySelectorAll('input[type=hidden]'))filter.append(x.cloneNode(true));if(!preserveCari)filter.elements.cari.value=freshFilter.elements.cari.value;
+  for(const key of ['dlSize','dlPage','dlTotal'])root.dataset[key]=next.dataset[key];baseline=serialized(freshFilter);const summary=root.querySelector('[data-dl-summary]'),freshSummary=next.querySelector('[data-dl-summary]');if(summary&&freshSummary)summary.replaceChildren(...Array.from(freshSummary.childNodes,n=>n.cloneNode(true)));
  }
  async function read(url,push=true){if(document.querySelector('dialog[open]'))return;stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController(),focused=root.contains(document.activeElement)?document.activeElement:null;controller=active;lastURL=target;const draftAtStart=fields(),hadDraft=draftAtStart!==baseline,targetCari=(new URL(target,location.href).searchParams.get('cari')||'').trim().slice(0,120);
   if(push&&location.pathname+location.search!==target)history.pushState({pindah:1},'',target);
-  currentRowsHidden(true);pager(false);footer().querySelector('[data-dl-range]').textContent='Jumlah proses belum tersedia';const navLabel=footer().querySelector('[data-dl-nav] span');if(navLabel)navLabel.textContent='Membaca halaman…';state.textContent='Memuat daftar QC…';retry.hidden=true;root.setAttribute('aria-busy','true');const timer=setTimeout(()=>active.abort(),25000);
+  currentRowsHidden(true);pager(false);footer().querySelector('[data-dl-range]').textContent='Jumlah '+noun+' belum tersedia';const navLabel=footer().querySelector('[data-dl-nav] span');if(navLabel)navLabel.textContent='Membaca halaman…';state.textContent='Memuat daftar QC…';retry.hidden=true;root.setAttribute('aria-busy','true');const timer=setTimeout(()=>active.abort(),25000);
   try{const {doc,next}=await fetchPage(target,active.signal);if(!alive(n,target))return;
    if(window.PINDAH?.selaraskanChrome&&!PINDAH.selaraskanChrome(doc))throw Error('Konteks navigasi berubah. Muat ulang halaman.');
    patch(next,fields()!==draftAtStart||hadDraft&&filter.elements.cari.value.trim().slice(0,120)!==targetCari);pager(true);state.textContent=fields()===baseline?'Daftar selesai dibaca.':'Daftar selesai dibaca. Terapkan pencarian yang belum diterapkan untuk mengubah hasil.';if(focused&&document.activeElement===document.body){const target=focused.isConnected?focused:state;if(target===state)state.tabIndex=-1;target.focus({preventScroll:true});}setupMore();restore();if(window.PINDAH){PINDAH.lupakan();PINDAH.lupakanSentuhan();}
@@ -50,13 +51,13 @@
   function obsolete(){return !active||!root.isConnected||location.pathname+location.search!==url||sesi()!==token;}
   function ready(){button.hidden=!href;button.disabled=busy;if(!href)message.textContent='Semua hasil sudah ditampilkan.';}
   async function moreRows(){if(obsolete()||busy||!href||!phone.matches||fields()!==baseline||document.querySelector('dialog[open]'))return;
-   busy=true;failed=false;button.disabled=true;message.textContent='Memuat proses berikutnya…';fetcher=new AbortController();const timer=setTimeout(()=>fetcher.abort(),25000);
+   busy=true;failed=false;button.disabled=true;message.textContent='Memuat '+noun+' berikutnya…';fetcher=new AbortController();const timer=setTimeout(()=>fetcher.abort(),25000);
    try{const {next}=await fetchPage(href,fetcher.signal);if(obsolete())return;
     if(Number(next.dataset.dlTotal)!==total||Number(next.dataset.dlSize)!==size||Number(next.dataset.dlPage)!==page+1)throw Error('Daftar berubah. Muat ulang untuk melanjutkan.');
     const fresh=Array.from(next.querySelectorAll('[data-dl-row]')),last=rows().at(-1),keys=fresh.map(x=>x.dataset.dlOrder),ids=fresh.map(x=>x.dataset.dlRow);
     if(!last||!ids.length||ids.length>size||new Set(ids).size!==ids.length||ids.some((id,i)=>!/^\d+$/.test(id)||seen.has(id)||!keys[i]||keys[i]>=last.dataset.dlOrder||i&&keys[i]>=keys[i-1])||seen.size+ids.length>total-first+1)throw Error('Urutan daftar berubah. Muat ulang untuk melanjutkan.');
     for(const row of fresh){seen.add(row.dataset.dlRow);last.parentElement.append(document.importNode(row,true));}
-    page++;href=next.querySelector('[data-dl-next]')?.getAttribute('href');f.querySelector('[data-dl-range]').textContent=first+'–'+(first+seen.size-1)+' dari '+total+' proses';message.textContent=ids.length+' proses ditambahkan.';button.textContent='Muat lagi';
+    page++;href=next.querySelector('[data-dl-next]')?.getAttribute('href');f.querySelector('[data-dl-range]').textContent=first+'–'+(first+seen.size-1)+' dari '+total+' '+noun;message.textContent=ids.length+' '+noun+' ditambahkan.';const count=root.querySelector('[data-dl-item-count]'),units=root.querySelector('[data-dl-child-count]');if(count)count.textContent=String(seen.size);if(units)units.textContent=String(rows().reduce((sum,row)=>sum+Number(row.dataset.dlUnits||0),0));button.textContent='Muat lagi';
    }catch(e){if(!obsolete()){failed=true;message.textContent=e.name==='AbortError'?'Pembacaan terlalu lama. Coba lagi.':e.message;button.textContent='Coba lagi';}}
    finally{clearTimeout(timer);busy=false;if(!obsolete())ready();}
   }

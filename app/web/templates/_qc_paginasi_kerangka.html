@@ -1,0 +1,6 @@
+{% macro filter(path,unit) %}
+<form method="get" action="{{ path }}" data-dl-filter role="search"><input type="hidden" name="batas" value="20"><label>Cari kode {{ unit }} <input class="fld" type="search" name="cari" maxlength="120" value="" disabled aria-describedby="qc-baca-status"></label><button class="btn" type="submit" disabled>Cari</button></form>
+{% endmacro %}
+{% macro footer(path,unit) %}
+<footer class="dl-pagination" data-dl-footer><span data-dl-range>Jumlah {{ unit }} belum tersedia</span><form method="get" action="{{ path }}" data-dl-size-form><label>Jumlah {{ unit }} <span data-dl-unit>per halaman</span><select class="fld" name="batas" aria-label="Jumlah {{ unit }} per halaman" disabled aria-describedby="qc-baca-status">{% for size in [10,20,50,100] %}<option value="{{ size }}"{{ ' selected' if size==20 }}>{{ size }}</option>{% endfor %}</select></label><button class="btn" type="submit" data-dl-apply disabled>Terapkan</button></form><nav aria-label="Halaman daftar QC" data-dl-nav></nav><div data-dl-more hidden></div></footer>
+{% endmacro %}

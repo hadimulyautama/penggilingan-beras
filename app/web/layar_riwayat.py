@@ -785,6 +785,13 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     grouped: dict[str, dict] = {}
     qc_detail = {}
+    paged=jenis=='gabah-basah' and referensi is None and not is_customer_read(request)
+    page_data={};batch_meta={}
+    if paged:
+        from app.web.paginasi_daftar import ukuran,nomor,metadata
+        size=ukuran(request.query_params.get('batas'));page=nomor(request.query_params.get('halaman'))
+        cari=request.query_params.get('cari','').strip()[:120]
+
 
     def tambah(ref: str, waktu, nomor: int | None, detail: list[tuple[str, str]],
                *, asal: str | None = None, plat: str | None = None, qc_pk=None,
@@ -803,6 +810,8 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     catatan_kosong = None
     async with SessionLocal() as db:
+        if paged:
+            await db.connection(execution_options={"isolation_level":"REPEATABLE READ"})
         if jenis in ("gabah-basah", "gabah-kering"):
             kondisi = "basah" if jenis == "gabah-basah" else "kering"
             # Batas daftar berlaku pada batch, bukan baris pengukuran. Semua
@@ -813,9 +822,30 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                 .where(batas_qc(baca_user,PurchaseBatch),PurchaseBatch.kondisi_gabah == kondisi,
                        PurchaseBatch.dibatalkan_pada.is_(None),
                        PurchaseBatch.id.in_(request.state.portal_scope.ids(PurchaseBatch)) if is_customer_read(request) else True)
-                .group_by(PurchaseBatch.id)
-                .order_by(func.max(PurchaseBatchQcSample.created_at).desc(), PurchaseBatch.id.desc())
-                .limit(200))
+                .group_by(PurchaseBatch.id))
+            if paged:
+                if cari:
+                    pola='%'+cari.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+                    batch_terbaru=batch_terbaru.where(PurchaseBatch.kode_batch.ilike(pola,escape='\\'))
+                total=await db.scalar(select(func.count()).select_from(batch_terbaru.subquery()))
+                pages=max(1,(total+size-1)//size);page=min(page,pages)
+                # Preserve the display's latest-sample tie-break, then batch ID.
+                # Only these identities are enriched by the native reader below.
+                identities=(await db.execute(batch_terbaru.add_columns(PurchaseBatch.kode_batch,
+                    func.max(PurchaseBatchQcSample.created_at).label('stamp'),func.max(PurchaseBatchQcSample.id).label('event_id'))
+                    .order_by(func.max(PurchaseBatchQcSample.created_at).desc(),func.max(PurchaseBatchQcSample.id).desc(),PurchaseBatch.id.desc())
+                    .limit(size).offset((page-1)*size))).all()
+                batch_meta={row.kode_batch:dict(id=row.id,urutan=row.stamp.isoformat()+'|'+str(row.event_id).zfill(20)+'|'+str(row.id).zfill(20),rank=i) for i,row in enumerate(identities)}
+                batch_terbaru=select(PurchaseBatch.id).where(PurchaseBatch.id.in_([row.id for row in identities]))
+                def page_href(**changes):
+                    q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai','posisi_qc')}
+                    q.update(batas=size,cari=cari);q.update(changes)
+                    return '/riwayat-qc/gabah-basah?'+urlencode(q)
+                def detail_href(ref,id):
+                    return '/riwayat-qc/gabah-basah/'+ref+'?'+urlencode(dict(kembali_qc=page_href(halaman=page,posisi_qc=id)))
+                page_data=dict(DL=metadata(request),dl_label='batch',dl_size=size,dl_page=page,dl_total=total,dl_pages=pages,dl_cari=cari,dl_href=page_href,qc_detail_href=detail_href)
+            else:
+                batch_terbaru=batch_terbaru.order_by(func.max(PurchaseBatchQcSample.created_at).desc(),PurchaseBatch.id.desc()).limit(200)
             hasil = (await db.execute(
                 select(PurchaseBatch, PurchaseBatchQc, PurchaseBatchQcSample,
                        Supplier.nama_supplier, User.nama)
@@ -1007,9 +1037,12 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                                  k=rows[0], jenis=jenis, penilaian=rows[0]["penilaian"],
                                  qc_detail=qc_detail, **konteks(request, jenis, rows[0]))
 
+    if paged:
+        for row in rows:row.update(batch_meta[row['ref']])
+        rows.sort(key=lambda row:row['rank'])
     return await render_laci(request, "riwayat_qc.html", judul=judul,
                              rows=rows, catatan_kosong=catatan_kosong,
-                             jenis=jenis)
+                             jenis=jenis,**page_data)
 
 
 async def _gagal_koreksi(request, akun, detail, id_, form, pesan):
