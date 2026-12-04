@@ -13,7 +13,7 @@ async def seed_pending(pg,n=65):
     async with pg() as db:
         ids=[]
         for i in range(n):
-            tid=await _tiket(db,f'TB-CARI-BELUM-{i:04}','GABAH_KERING_MASUK',pihak='Nama antrean uji')
+            tid=await _tiket(db,f'TB-CARI-BELUM-{i:04}','GABAH_KERING',pihak='Nama antrean uji')
             ids.append(tid)
             # Priority deliberately conflicts with ID, including date ties.
             if i%3==0:
