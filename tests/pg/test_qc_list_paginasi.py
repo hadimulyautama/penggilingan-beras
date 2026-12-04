@@ -27,14 +27,6 @@ async def seed(pg,d,n=65):
                 db.add(SampelQcSosoh(polishing_process_id=proc.id,jenis='medium',waktu_sampel=stamp,dicatat_pada=stamp,pengambil_id=uid))
         await db.commit();return list(reversed(ids))
 
-async def test_baseline_fixed_200(pg,lengkap):
-    ids=await seed(pg,lengkap,205)
-    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
-        r=await c.get(PATH,headers={'X-Pindah':'1'});assert r.status_code==200
-        dom=BeautifulSoup(r.text,'html.parser');links=dom.select('section.riwayat-detail__card h2 a[href^="'+PATH+'/"]')
-        assert len(links)==200 and not dom.select('[data-dl-size-form]')
-        (Path(os.environ['PHASE_OUT'])/'baseline.json').write_text(json.dumps({'seed_processes':205,'returned_processes':len(links),'fixed_limit':200,'server_size_control':False,'http_status':r.status_code}))
-
 @pytest.mark.parametrize('size',[10,20,50,100])
 async def test_native_sizes_total_order_filter_scope_and_limit(pg,lengkap,size):
     n=205 if size==100 else 105
