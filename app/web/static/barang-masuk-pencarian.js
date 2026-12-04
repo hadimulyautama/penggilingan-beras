@@ -101,7 +101,7 @@
    const catalog=root.querySelector('script[data-bm-detail-catalog]'),freshCatalog=next.querySelector('script[data-bm-detail-catalog]');catalog?.remove();if(freshCatalog)root.prepend(freshCatalog.cloneNode(true));
    pending=null;baseline=nilaiIsian();lastDraft=baseline;error.hidden=true;aturCetak(true);tandaiPilihan();status.textContent='Daftar penerimaan selesai dibaca.';
    siapkanMore();
-   const posisi=new URLSearchParams(location.search).get('posisi_tiket');if(/^[1-9]\d{0,9}$/.test(posisi||'')){const row=root.querySelector('[data-bm-ticket="'+posisi+'"]');if(row)requestAnimationFrame(()=>row.scrollIntoView({block:'center'}));}
+   pulihkanPosisi();
    if(window.PINDAH){PINDAH.lupakan();PINDAH.lupakanSentuhan();}pulihkanFokus(root,focus);if(holder&&scroll!=null)holder.scrollTop=scroll;
   }
   function tampilkanGagal(e,n,url){if(!masihBerlaku(n,url))return;pending=null;error.hidden=false;status.textContent=e.name==='AbortError'?'Pembacaan terlalu lama. Coba lagi tanpa mengirim pencatatan.':e.message;tampilkanTabel('error',url);aturCetak(false);tandaiPilihan();}
@@ -130,6 +130,15 @@
    finally{clearTimeout(timer);if(masihBerlaku(n,target)){controller=null;result.setAttribute('aria-busy','false');}}
   }
   function lanjutkanHasil(){if(!pending||sedangMengisi())return;const p=pending;pending=null;try{pasangHasil(p.doc,p.n,p.url);}catch(e){tampilkanGagal(e,p.n,p.url);}}
+  function pulihkanPosisi(){
+   const url=location.pathname+location.search,posisi=new URLSearchParams(location.search).get('posisi_tiket');
+   if(!/^[1-9]\d{0,9}$/.test(posisi||''))return;
+   // Tunggu pemasangan/scroll native PINDAH selesai, termasuk HTML siap
+   // pakai yang tidak melewati pasangHasil setelah kembali dari detail.
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(root.isConnected&&location.pathname+location.search===url)root.querySelector('[data-bm-ticket="'+posisi+'"]')?.scrollIntoView({block:'center'});
+   }));
+  }
   function aturHalaman(next){
    const old=root.querySelector('[data-bm-pagination]'),fresh=next.querySelector('[data-bm-pagination]');if(!old||!fresh)throw Error('Kontrol halaman belum lengkap.');
    const form=old.querySelector('[data-bm-size-form]'),newForm=fresh.querySelector('[data-bm-size-form]');
@@ -216,7 +225,7 @@
   root.addEventListener('focusout',()=>requestAnimationFrame(lanjutkanHasil));
   root.querySelector('[data-bm-retry]').addEventListener('click',()=>{if(nilaiIsian()!==lastDraft&&lastDraft){status.textContent='Isian pilihan berubah. Tekan Cari atau Terapkan filter agar pilihan terbaru digunakan.';return;}baca(lastURL);});
   if(window.PADIFLOW_MASUK){PADIFLOW_MASUK(root.querySelector('.bm-kepala'));filter?.addEventListener('close',pulihkanPilihanSetelahTutup);}tandaiPilihan();
-  if(root.hasAttribute('data-bm-shell'))baca(root.dataset.bmUrl,true,false);else{aturCetak(!root.querySelector('[data-bm-error]:not([hidden])'));siapkanMore();}
+  if(root.hasAttribute('data-bm-shell'))baca(root.dataset.bmUrl,true,false);else{aturCetak(!root.querySelector('[data-bm-error]:not([hidden])'));siapkanMore();pulihkanPosisi();}
  }
  pasang(document.querySelector('[data-bm-page]'));
 })();
