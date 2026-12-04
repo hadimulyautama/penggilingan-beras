@@ -66,7 +66,7 @@ async def browser_app(pg,client,width,state):
                 # kegagalan layar, sama dengan harness HTTP native repo.
                 assert not errors,errors
             finally:
-                for name in ('release','initial_release','replace_release'):
+                for name in ('release','initial_release','replace_release','position_release'):
                     if name in state:state[name].set()
                 await ctx.close();await browser.close()
     finally:
@@ -167,12 +167,13 @@ async def test_kembali_dari_kelompok_tambahan_dan_resize_ke_desktop(pg,lengkap):
         await expect(page.locator('[data-bm-ticket]')).to_have_count(40)
         row=page.locator('[data-bm-ticket]').nth(25);tid=await row.get_attribute('data-bm-ticket')
         await row.click();await page.wait_for_url(lambda u:'/barang-masuk/'+tid+'?' in u)
-        position_seen,position_release=asyncio.Event(),asyncio.Event()
+        position_seen,position_release=asyncio.Event(),asyncio.Event();state['position_release']=position_release
         async def late_position(route):
-            headers={k:v for k,v in (await route.request.all_headers()).items() if k.lower() not in ('if-none-match','if-modified-since')}
-            response=await route.fetch(headers=headers);assert response.status==200
+            # Sajikan byte aset kandidat exact setelah gate; route.fetch
+            # memakai proxy launch dan bukan jalur HTTP browser localhost.
+            body=(Path(__file__).resolve().parents[2]/'app/web/static/penerimaan-posisi.js').read_bytes()
             position_seen.set();await asyncio.wait_for(position_release.wait(),12)
-            await route.fulfill(response=response)
+            await route.fulfill(status=200,content_type='application/javascript',body=body)
         await page.evaluate("document.addEventListener('load',e=>{if(e.target.tagName==='SCRIPT'&&e.target.src.includes('/penerimaan-posisi.js'))window._latePositionLoaded=true;},true)")
         await page.route('**/static/penerimaan-posisi.js*',late_position)
         await page.locator('a.bar__balik').click()
