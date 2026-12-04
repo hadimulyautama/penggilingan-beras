@@ -3,7 +3,7 @@
  <form method="get" action="/barang-masuk" data-bm-size-form>
   {% for key,value in request.query_params.items() if key not in ['halaman','batas','buka','nilai','posisi_tiket'] %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   {% if not request.query_params.get('status') %}<input type="hidden" name="status" value="diterima">{% endif %}
-  <label>Jumlah tiket per halaman <select name="batas" aria-label="Jumlah tiket per halaman">{% for size in [10,20,50,100] %}<option value="{{ size }}"{% if size==batas %} selected{% endif %}>{{ size }}</option>{% endfor %}</select></label><button type="submit" data-bm-size-submit>Terapkan</button>
+  <label>Jumlah tiket <span data-bm-size-unit>per halaman</span> <select name="batas" aria-label="Jumlah tiket per halaman">{% for size in [10,20,50,100] %}<option value="{{ size }}"{% if size==batas %} selected{% endif %}>{{ size }}</option>{% endfor %}</select></label><button type="submit" data-bm-size-submit>Terapkan</button>
  </form>
  <nav data-bm-nav class="bm-page-links bm-halaman" aria-label="Halaman penerimaan">
  {% if not bm_loading and not gagal %}{% if halaman>1 %}<a class="btn btn--kecil" href="{{ href(halaman=halaman-1,batas=batas) }}" data-bm-prev>Sebelumnya</a>{% endif %}<span>Halaman {{ halaman }} dari {{ halaman_akhir }}</span>{% if halaman<halaman_akhir %}<a class="btn btn--kecil" href="{{ href(halaman=halaman+1,batas=batas) }}" data-bm-next>Berikutnya</a>{% endif %}{% endif %}

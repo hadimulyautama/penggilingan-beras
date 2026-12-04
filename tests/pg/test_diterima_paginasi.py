@@ -116,6 +116,7 @@ async def test_diterima_browser_kerangka_pagination_retry_stale_back(pg,lengkap,
         await page.evaluate('window._before=document.querySelector(".bar");window._side=document.querySelector("#laci")')
         state['hold_initial']=False;state['initial_release'].set()
         await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await expect(page.locator('[data-bm-size-unit]')).to_have_text('per muat' if width<700 else 'per halaman')
         if width<700:
             state['fail_older']=True
             await page.locator('[data-bm-more]').scroll_into_view_if_needed()

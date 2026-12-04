@@ -158,7 +158,7 @@
   root.addEventListener('change',e=>{if(e.target.matches('[data-bm-size-form] select'))e.target.form.requestSubmit();});
   function siapkanMore(){
    stopMore();const footer=root.querySelector('[data-bm-pagination]'),form=footer?.querySelector('[data-bm-size-form]');
-   if(form&&typeof form.requestSubmit==='function')form.querySelector('[data-bm-size-submit]').hidden=true;
+   if(form){form.querySelector('[data-bm-size-unit]').textContent=matchMedia('(max-width:650px)').matches?'per muat':'per halaman';if(typeof form.requestSubmit==='function')form.querySelector('[data-bm-size-submit]').hidden=true;}
    if(root.dataset.bmStatus!=='diterima'||root.hasAttribute('data-bm-shell')||!window.IntersectionObserver||!matchMedia('(max-width:650px)').matches)return;
    const more=footer?.querySelector('[data-bm-more]'),button=more?.querySelector('[data-bm-more-button]'),message=more?.querySelector('[data-bm-more-status]');
    if(!more||!button||!message)return;
