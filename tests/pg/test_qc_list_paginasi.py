@@ -224,3 +224,31 @@ async def test_native_read_does_not_change_process_samples_or_audit(pg,lengkap):
       for query in ['?batas=10','?batas=20&halaman=2','?batas=100&halaman=999','?batas=50&cari=QC-PAG-0000','?cari=none']:
         r=await c.get(PATH+query,headers={'X-Pindah':'1'});assert r.status_code==200
       assert await snapshot()==before
+
+async def test_count_and_rows_share_snapshot_with_concurrent_commit(pg,lengkap,monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    ids=await seed(pg,lengkap,21)
+    async with pg() as db:uid=await db.scalar(select(User.id).order_by(User.id))
+    original=AsyncSession.scalar;inserted=[]
+    async def intercept(db,statement,*a,**kw):
+        result=await original(db,statement,*a,**kw)
+        sql=str(statement)
+        if not inserted and 'count(*)' in sql and 'sampel_qc_sosoh' in sql and 'GROUP BY' in sql:
+            stamp=now_local()
+            async with pg() as other:
+                p=PolishingProcess(kode_proses='QC-PAG-NEW-COMMIT',waktu_mulai=stamp,status='proses',created_by=uid)
+                other.add(p);await other.flush()
+                other.add(SampelQcSosoh(polishing_process_id=p.id,jenis='medium',waktu_sampel=stamp,dicatat_pada=stamp,pengambil_id=uid))
+                await other.commit();inserted.append(p.id)
+        return result
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
+        monkeypatch.setattr(AsyncSession,'scalar',intercept)
+        r=await c.get(PATH+'?batas=20&cari=QC-PAG',headers={'X-Pindah':'1'})
+        assert r.status_code==200 and len(inserted)==1
+        dom=BeautifulSoup(r.text,'html.parser');assert dom.select_one('[data-daftar-page]')['data-dl-total']=='21'
+        assert [int(x['data-dl-row']) for x in dom.select('[data-dl-row]')]==ids[:20]
+        r=await c.get(PATH+'?batas=20&cari=QC-PAG',headers={'X-Pindah':'1'})
+        dom=BeautifulSoup(r.text,'html.parser');assert dom.select_one('[data-daftar-page]')['data-dl-total']=='22'
+        assert int(dom.select_one('[data-dl-row]')['data-dl-row'])==inserted[0]
+    async with pg() as db:
+        assert await db.scalar(text('SHOW transaction_isolation'))=='read committed'

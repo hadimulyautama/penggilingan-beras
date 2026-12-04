@@ -20,6 +20,10 @@ async def halaman(request, referensi=None):
     lingkup = (PolishingProcess.id.in_(request.state.portal_scope.ids(PolishingProcess))
                if is_customer_read(request) else batas(request.state.akun.user,PolishingProcess))
     async with SessionLocal() as db:
+        if internal and referensi is None:
+            # Hanya transaksi baca daftar ini. Count dan baris memakai
+            # snapshot sama; opsi koneksi dikembalikan saat sesi ditutup.
+            await db.connection(execution_options={"isolation_level":"REPEATABLE READ"})
         if referensi is not None:
             proc = await db.scalar(select(PolishingProcess).where(
                 PolishingProcess.kode_proses == referensi, lingkup))
