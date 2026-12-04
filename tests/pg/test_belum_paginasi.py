@@ -106,3 +106,50 @@ async def test_belum_browser_kerangka_pagination_retry_stale_back(pg,lengkap,wid
 
 
 
+
+async def test_belum_kembali_dari_kelompok_tambahan_dan_resize_ke_desktop(pg,lengkap):
+    await seed_pending(pg,65);state=kondisi(block_sw=True)
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as client:
+      async with browser_app(pg,client,390,state) as (page,origin):
+        await page.goto(origin+'/barang-masuk?status=belum&cari=TB-CARI&batas=20',wait_until='load')
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await page.locator('[data-bm-more]').scroll_into_view_if_needed()
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(40)
+        row=page.locator('[data-bm-ticket]').nth(25);tid=await row.get_attribute('data-bm-ticket')
+        await row.locator('summary').click()
+        await row.get_by_role('link',name='Detail tiket & penerimaan',exact=True).click();await page.wait_for_url(lambda u:'/barang-masuk/'+tid+'?' in u)
+        position_seen,position_release=asyncio.Event(),asyncio.Event();state['position_release']=position_release
+        async def late_position(route):
+            # Sajikan byte aset kandidat exact setelah gate; route.fetch
+            # memakai proxy launch dan bukan jalur HTTP browser localhost.
+            body=(Path(__file__).resolve().parents[2]/'app/web/static/penerimaan-posisi.js').read_bytes()
+            position_seen.set();await asyncio.wait_for(position_release.wait(),12)
+            await route.fulfill(status=200,content_type='application/javascript',body=body)
+        await page.evaluate("document.addEventListener('load',e=>{if(e.target.tagName==='SCRIPT'&&e.target.src.includes('/penerimaan-posisi.js'))window._latePositionLoaded=true;},true)")
+        await page.route('**/static/penerimaan-posisi.js*',late_position)
+        await page.locator('a.bar__balik').click()
+        await asyncio.wait_for(position_seen.wait(),8)
+        await expect(page.locator('[data-bm-ticket="'+tid+'"]')).to_be_in_viewport()
+        position_release.set()
+        await page.wait_for_function('window._latePositionLoaded===true')
+        await page.wait_for_url(lambda u:'posisi_tiket='+tid in u and 'halaman=2' in u)
+        await expect(page.locator('[data-bm-ticket="'+tid+'"]')).to_be_in_viewport()
+        await page.set_viewport_size(dict(width=1440,height=850))
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await expect(page.locator('[data-bm-prev]')).to_be_visible()
+        assert not state['posts']
+
+
+
+@pytest.mark.parametrize('role,wh',[('admin',None),('operator','g2')])
+async def test_pending_native_role_mixed_categories(pg,lengkap,role,wh):
+    async with await _klien(pg,role=role,gudang_id=lengkap['gudang'].get(wh)) as c:
+        r=await c.get('/barang-masuk?status=belum&cari=TRX-391&batas=10',headers={'X-Barang-Masuk-Cari':'1'})
+        assert r.status_code==200
+        dom=BeautifulSoup(r.text,'html.parser');rows=dom.select('[data-bm-ticket]')
+        assert len(rows)==(5 if role=='admin' else 1)
+        assert len({x['data-bm-ticket'] for x in rows})==len(rows)
+        assert all(x.select_one('summary') for x in rows)
+        ids={int(x['data-bm-ticket']) for x in rows}
+        assert lengkap['tiket']['BERAS_PK'] in ids
+        assert (lengkap['tiket']['GABAH_KERING'] in ids)==(role=='admin')
