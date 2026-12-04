@@ -13,7 +13,7 @@ from app.web.qc_warna import NilaiQC, paragraf, warnai_tabel
 
 from app.web.portal.scope import is_customer_read
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
 from io import BytesIO
 from urllib.parse import urlencode
@@ -755,7 +755,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                              akun=Depends(butuh_akun), referensi: str | None = None):
     """Ringkasan QC dan detail satu batch/proses dengan gerbang yang sama.
 
-    Daftar gabah internal dipaginasi per batch; reader legacy dibatasi 200
+    Daftar gabah/PK hasil giling internal dipaginasi per batch/proses; reader legacy dibatasi 200
     batch/proses, bukan putaran pembentuk rata-rata.
     Detail disaring di basis data dan tetap dapat membuka batch/proses lama.
     """
@@ -786,12 +786,52 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     grouped: dict[str, dict] = {}
     qc_detail = {}
-    paged=jenis in ('gabah-basah','gabah-kering') and referensi is None and not is_customer_read(request)
-    page_data={};batch_meta={}
+    paged=jenis in ('gabah-basah','gabah-kering','pk-hasil-giling') and referensi is None and not is_customer_read(request)
+    page_data={};item_meta={}
     if paged:
         from app.web.paginasi_daftar import ukuran,nomor,metadata
         size=ukuran(request.query_params.get('batas'));page=nomor(request.query_params.get('halaman'))
         cari=request.query_params.get('cari','').strip()[:120]
+
+
+    async def pilih_entitas(db,stmt,model,kode,waktu,event_id):
+        # Pagination memilih induk berizin saja. Rumus QC dan seluruh relasi
+        # anak tetap dibaca oleh cabang native, bukan dihitung ulang di sini.
+        nonlocal page_data,item_meta
+        if cari:
+            pola='%'+cari.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+            stmt=stmt.where(kode.ilike(pola,escape='\\'))
+        total=await db.scalar(select(func.count()).select_from(stmt.subquery()))
+        pages=max(1,(total+size-1)//size);current=min(page,pages)
+        query=stmt.add_columns(kode.label('ref'),func.max(waktu).label('stamp'),func.max(event_id).label('event_id'))
+        if jenis=='pk-hasil-giling':
+            from sqlalchemy.orm import aliased
+            log=aliased(MillingQcLog)
+            first_event=(select(log.id).where(log.milling_process_id==model.id)
+                .order_by(log.waktu,log.id).limit(1).correlate(model).scalar_subquery())
+            # Native menyusun putaran PK dari yang tertua, lalu stable-sort
+            # proses menurut waktu terakhir. Pertahankan tie tampilan itu.
+            query=query.add_columns(func.min(waktu).label('first_stamp'),first_event.label('first_event')).order_by(
+                func.max(waktu).desc(),func.min(waktu),first_event,model.id)
+        else:
+            query=query.order_by(func.max(waktu).desc(),func.max(event_id).desc(),model.id.desc())
+        identities=(await db.execute(query.limit(size).offset((current-1)*size))).all()
+        def order_key(row):
+            if jenis!='pk-hasil-giling':
+                return row.stamp.isoformat()+'|'+str(row.event_id).zfill(20)+'|'+str(row.id).zfill(20)
+            def micros(value):
+                return (value.astimezone(ZoneInfo('UTC'))-datetime(1,1,1,tzinfo=ZoneInfo('UTC')))//timedelta(microseconds=1)
+            # Semua segmen turun sebagai string, termasuk segmen SQL naik.
+            return '|'.join(str(n).zfill(20) for n in (micros(row.stamp),10**20-1-micros(row.first_stamp),10**20-1-row.first_event,10**20-1-row.id))
+        item_meta={row.ref:dict(id=row.id,urutan=order_key(row),rank=i) for i,row in enumerate(identities)}
+        def page_href(**changes):
+            q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai','posisi_qc')}
+            q.update(batas=size,cari=cari);q.update(changes)
+            return '/riwayat-qc/'+jenis+'?'+urlencode(q)
+        def detail_href(ref,id):
+            return '/riwayat-qc/'+jenis+'/'+ref+'?'+urlencode(dict(kembali_qc=page_href(halaman=current,posisi_qc=id)))
+        page_data=dict(DL=metadata(request),dl_label='proses' if jenis=='pk-hasil-giling' else 'batch',dl_size=size,dl_page=current,dl_total=total,dl_pages=pages,dl_cari=cari,dl_href=page_href,qc_detail_href=detail_href)
+        return select(model.id).where(model.id.in_([row.id for row in identities]))
 
 
     def tambah(ref: str, waktu, nomor: int | None, detail: list[tuple[str, str]],
@@ -825,26 +865,8 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                        PurchaseBatch.id.in_(request.state.portal_scope.ids(PurchaseBatch)) if is_customer_read(request) else True)
                 .group_by(PurchaseBatch.id))
             if paged:
-                if cari:
-                    pola='%'+cari.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-                    batch_terbaru=batch_terbaru.where(PurchaseBatch.kode_batch.ilike(pola,escape='\\'))
-                total=await db.scalar(select(func.count()).select_from(batch_terbaru.subquery()))
-                pages=max(1,(total+size-1)//size);page=min(page,pages)
-                # Preserve the display's latest-sample tie-break, then batch ID.
-                # Only these identities are enriched by the native reader below.
-                identities=(await db.execute(batch_terbaru.add_columns(PurchaseBatch.kode_batch,
-                    func.max(PurchaseBatchQcSample.created_at).label('stamp'),func.max(PurchaseBatchQcSample.id).label('event_id'))
-                    .order_by(func.max(PurchaseBatchQcSample.created_at).desc(),func.max(PurchaseBatchQcSample.id).desc(),PurchaseBatch.id.desc())
-                    .limit(size).offset((page-1)*size))).all()
-                batch_meta={row.kode_batch:dict(id=row.id,urutan=row.stamp.isoformat()+'|'+str(row.event_id).zfill(20)+'|'+str(row.id).zfill(20),rank=i) for i,row in enumerate(identities)}
-                batch_terbaru=select(PurchaseBatch.id).where(PurchaseBatch.id.in_([row.id for row in identities]))
-                def page_href(**changes):
-                    q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai','posisi_qc')}
-                    q.update(batas=size,cari=cari);q.update(changes)
-                    return '/riwayat-qc/'+jenis+'?'+urlencode(q)
-                def detail_href(ref,id):
-                    return '/riwayat-qc/'+jenis+'/'+ref+'?'+urlencode(dict(kembali_qc=page_href(halaman=page,posisi_qc=id)))
-                page_data=dict(DL=metadata(request),dl_label='batch',dl_size=size,dl_page=page,dl_total=total,dl_pages=pages,dl_cari=cari,dl_href=page_href,qc_detail_href=detail_href)
+                batch_terbaru=await pilih_entitas(db,batch_terbaru,PurchaseBatch,PurchaseBatch.kode_batch,
+                    PurchaseBatchQcSample.created_at,PurchaseBatchQcSample.id)
             else:
                 batch_terbaru=batch_terbaru.order_by(func.max(PurchaseBatchQcSample.created_at).desc(),PurchaseBatch.id.desc()).limit(200)
             hasil = (await db.execute(
@@ -938,11 +960,15 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                              f"Supplier: {nama_supplier}" if nama_supplier else None),
                        plat=batch.no_polisi_truk, qc_pk=qc)
         elif jenis == "pk-hasil-giling":
-            proses_terbaru = (select(MillingQcLog.milling_process_id)
-                .join(MillingProcess,MillingProcess.id==MillingQcLog.milling_process_id)
-                .where(batas_qc(baca_user,MillingProcess),MillingQcLog.milling_process_id.in_(request.state.portal_scope.ids(MillingProcess)) if is_customer_read(request) else True)
-                .group_by(MillingQcLog.milling_process_id)
-                .order_by(func.max(MillingQcLog.waktu).desc()).limit(200))
+            proses_terbaru = (select(MillingProcess.id)
+                .join(MillingQcLog,MillingQcLog.milling_process_id==MillingProcess.id)
+                .where(batas_qc(baca_user,MillingProcess),MillingProcess.id.in_(request.state.portal_scope.ids(MillingProcess)) if is_customer_read(request) else True)
+                .group_by(MillingProcess.id))
+            if paged:
+                proses_terbaru=await pilih_entitas(db,proses_terbaru,MillingProcess,MillingProcess.kode_proses,
+                    MillingQcLog.waktu,MillingQcLog.id)
+            else:
+                proses_terbaru=proses_terbaru.order_by(func.max(MillingQcLog.waktu).desc()).limit(200)
             hasil = (await db.execute(
                 select(MillingProcess, MillingQcLog, User.nama)
                 .join(MillingQcLog, MillingQcLog.milling_process_id == MillingProcess.id)
@@ -1039,7 +1065,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                                  qc_detail=qc_detail, **konteks(request, jenis, rows[0]))
 
     if paged:
-        for row in rows:row.update(batch_meta[row['ref']])
+        for row in rows:row.update(item_meta[row['ref']])
         rows.sort(key=lambda row:row['rank'])
     return await render_laci(request, "riwayat_qc.html", judul=judul,
                              rows=rows, catatan_kosong=catatan_kosong,

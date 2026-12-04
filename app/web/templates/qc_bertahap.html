@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="/static/riwayat-sosoh-desain.css?v={{ VERSI }}">
 <link rel="stylesheet" href="/static/riwayat-qc-desain.css?v={{ VERSI }}">
 {% import '_qc_paginasi_kerangka.html' as pg with context %}
-{% if jenis in ['beras-hasil-sosoh','gabah-basah','gabah-kering'] %}<link rel="stylesheet" href="/static/daftar-paginasi.css?v={{ VERSI }}">{% endif %}
+{% set unit = 'proses' if jenis=='pk-hasil-giling' else 'batch' %}
+{% if jenis in ['beras-hasil-sosoh','gabah-basah','gabah-kering','pk-hasil-giling'] %}<link rel="stylesheet" href="/static/daftar-paginasi.css?v={{ VERSI }}">{% endif %}
 <main class="riwayat-detail rhs rqd{% if jenis!='beras-hasil-sosoh' %} rqd-list{% endif %}" data-halaman-bertahap data-kind="{{ SHELL.kind }}" data-qc-label="{{ judul }}" data-stamp="{{ SHELL.stamp }}" data-url="{{ SHELL.data_url }}">
  <div data-rqd-category-slot></div>
  {% if jenis=='beras-hasil-sosoh' %}
@@ -14,14 +15,14 @@
   <section class="riwayat-detail__card" data-qc-rice-frame><h2>Proses dan sampel QC</h2><p class="bantu" data-qc-rice-columns>Kode proses · Sampel · Menunggu hasil QC · Status proses</p><div data-qc-rice-body data-shell-table-wrap aria-busy="true"><p>Catatan QC sedang dibaca.</p></div></section>
   {{ pg.footer('/riwayat-qc/beras-hasil-sosoh','proses') }}
  {% else %}
-  {% if jenis in ['gabah-basah','gabah-kering'] %}{{ pg.filter('/riwayat-qc/' ~ jenis,'batch') }}{% endif %}
-  <section class="riwayat-detail__card" data-qc-summary{% if jenis in ['gabah-basah','gabah-kering'] %} data-dl-summary{% endif %}><div class="rhs-mass"><div><span>{{ 'Batch ditampilkan' if jenis in ['gabah-basah','gabah-kering'] else 'Lot atau proses' }}</span><strong{% if jenis in ['gabah-basah','gabah-kering'] %} data-dl-item-count{% endif %}>—</strong></div><div><span>{{ 'Pencatatan QC ditampilkan' if jenis in ['gabah-basah','gabah-kering'] else 'Pencatatan QC' }}</span><strong{% if jenis in ['gabah-basah','gabah-kering'] %} data-dl-child-count{% endif %}>—</strong></div></div></section>
+  {% if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] %}{{ pg.filter('/riwayat-qc/' ~ jenis,unit) }}{% endif %}
+  <section class="riwayat-detail__card" data-qc-summary{% if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] %} data-dl-summary{% endif %}><div class="rhs-mass"><div><span>{{ unit|capitalize ~ ' ditampilkan' if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] else 'Lot atau proses' }}</span><strong{% if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] %} data-dl-item-count{% endif %}>—</strong></div><div><span>{{ 'Pencatatan QC ditampilkan' if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] else 'Pencatatan QC' }}</span><strong{% if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] %} data-dl-child-count{% endif %}>—</strong></div></div></section>
   <section><div data-qc-read-grid data-shell-table-wrap aria-busy="true" class="tabel-standar tabel-standar--grid" style="--tabel-kolom:minmax(180px,1.2fr) minmax(160px,1fr) minmax(115px,.8fr) minmax(220px,1.5fr) 100px 24px" tabindex="0" aria-label="Daftar {{ judul }}">
    <div class="tabel-standar__scroll"><div class="tabel-standar__kepala" role="row">{% for kolom in QC_KOLOM %}<span{% if not kolom %} aria-hidden="true"{% endif %}>{{ kolom }}</span>{% endfor %}</div>
     <div class="tabel-standar__item" data-qc-loading-row><div class="tabel-standar__baris">{% for kolom in QC_KOLOM %}<span data-sel="{{ 'utama' if loop.index==1 else 'hasil' if loop.index==4 else 'status' if loop.index==5 else 'tambahan' }}">{% if kolom %}<small class="tabel-standar__sekunder">{{ kolom }}</small><strong>—</strong>{% endif %}</span>{% endfor %}</div></div>
    </div></div></section>
  {% endif %}
- {% if jenis in ['gabah-basah','gabah-kering'] %}{{ pg.footer('/riwayat-qc/' ~ jenis,'batch') }}{% endif %}
+ {% if jenis in ['gabah-basah','gabah-kering','pk-hasil-giling'] %}{{ pg.footer('/riwayat-qc/' ~ jenis,unit) }}{% endif %}
  <div class="halaman-bertahap__status"><p id="qc-baca-status" data-shell-status role="status">Membaca catatan QC…</p><button type="button" class="btn btn--kecil" data-shell-retry hidden>Coba lagi</button></div>
  <p class="bantu" data-shell-message>Nilai belum dibaca ditandai —, bukan nol atau hasil penilaian.</p>
  {% from '_riwayat_qc_alat.html' import panduan_qc with context %}{{ panduan_qc() }}
