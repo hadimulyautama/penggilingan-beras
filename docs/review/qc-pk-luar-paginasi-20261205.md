@@ -20,8 +20,10 @@ mempertahankan arah segmen tanpa float. Reader sumber, rumus dan penomoran
 putaran tidak disalin. COUNT, ID dan semua log memakai satu snapshot
 REPEATABLE READ, pool kembali ke default, tanpa cache lintas request.
 
-Tidak ada predikat status baru. Riwayat QC lot yang dibatalkan tetap mengikuti
-perilaku pembaca lama; lot tanpa log QC tidak menambah total. Batas perusahaan,
+Tidak ada predikat status baru. Pagar ORM bersama menyaring lot dibatalkan
+pada list/count/detail, seperti baseline; log aslinya tidak dihapus. Lot tanpa
+log QC tidak menambah total. Asumsi awal fixture bahwa lot batal masih terlihat
+dikoreksi berdasarkan app/models/cermin.py dan probe baseline khusus. Batas perusahaan,
 gudang dan peran tidak berubah. Portal tetap reader dan scope native. Filter
 periode atau query pemilih gudang tidak tersedia pada baseline kategori ini;
 parameter konteks tetap dibawa pada URL/Kembali, bukan fitur filter baru.

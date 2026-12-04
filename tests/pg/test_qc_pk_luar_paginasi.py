@@ -303,9 +303,6 @@ async def test_lot_source_legacy_nulls_and_warehouse_scope(pg,lengkap):
         b=await db.get(PkPurchaseBatch,ids[-1]);uid,supplier=b.input_by,b.supplier_id
         outside=await db.get(PkPurchaseBatch,ids[0]);outside.warehouse_id=lengkap['gudang']['g1']
         db.add(PkPurchaseBatch(kode_batch='LQ-NO-QC',supplier_id=supplier,warehouse_id=lengkap['gudang']['g2'],tanggal_pembelian=now_local().date(),waktu_pembelian=now_local(),berat_total_kg=1000,status_batch='diterima',sumber_berat='manual',input_by=uid))
-        # Riwayat QC native tidak menyaring pembatalan batch; jangan diam-diam
-        # menghilangkan hasil pemeriksaan yang sudah tercatat pada reader baru.
-        b.dibatalkan_pada=now_local()
         await db.execute(text('UPDATE pk_purchase_qc_logs SET merang=NULL WHERE pk_purchase_batch_id=:id'),dict(id=b.id));await db.commit()
     async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
         r=await c.get(PATH+'?batas=10&cari=LQ-PAG',headers={'X-Pindah':'1'});root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
@@ -321,3 +318,15 @@ async def test_lot_source_legacy_nulls_and_warehouse_scope(pg,lengkap):
             b=await db.get(PkPurchaseBatch,ids[-1]);b.supplier_id=None;b.jasa_id=lengkap['jasa_id'];await db.commit()
         r=await c.get(PATH+'?batas=10&cari=LQ-PAG-0000',headers={'X-Pindah':'1'});row=BeautifulSoup(r.text,'html.parser').select_one('[data-dl-row]');value=row.get_text(' ',strip=True)
         assert 'Pemilik jasa:' in value and 'Pemasok QC PK Luar' not in value and 'PKL UJI 0' in value
+
+async def test_cancelled_lot_respects_native_orm_guard(pg,lengkap):
+    ids=await seed(pg,lengkap,2)
+    async with pg() as db:
+        b=await db.get(PkPurchaseBatch,ids[0]);b.dibatalkan_pada=now_local();await db.commit()
+        assert await db.scalar(text('SELECT count(*) FROM pk_purchase_qc_logs WHERE pk_purchase_batch_id=:id'),dict(id=ids[0]))==5
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
+        r=await c.get(PATH+'?batas=10&cari=LQ-PAG',headers={'X-Pindah':'1'});assert r.status_code==200
+        root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
+        assert root['data-dl-total']=='1' and [int(x['data-dl-row']) for x in root.select('[data-dl-row]')]==ids[1:]
+        assert 'LQ-PAG-0001' not in root.get_text()
+        assert (await c.get(PATH+'/LQ-PAG-0001')).status_code==404
