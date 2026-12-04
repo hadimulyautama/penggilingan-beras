@@ -50,6 +50,8 @@ async def test_native_sizes_total_order_filter_scope_and_limit(pg,lengkap,size):
             r=await c.get(url,headers={'X-Pindah':'1'});assert r.status_code==200
             dom=BeautifulSoup(r.text,'html.parser');root=dom.select_one('[data-daftar-page]');rows=root.select('[data-dl-row]')
             assert root['data-dl-total']==str(n) and root['data-dl-size']==str(size) and len(rows)<=size
+            guide=root.select_one('#rqd-panduan .pd-panduan__isi').get_text(' ',strip=True)
+            assert '10, 20, 50, atau 100' in guide and '200 batch' not in guide
             found.extend(int(x['data-dl-row']) for x in rows)
             nxt=root.select_one('[data-dl-next]');url=nxt['href'] if nxt else None
         assert found==ids and len(set(found))==n
