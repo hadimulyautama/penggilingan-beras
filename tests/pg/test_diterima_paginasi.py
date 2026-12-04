@@ -140,6 +140,11 @@ async def test_diterima_browser_kerangka_pagination_retry_stale_back(pg,lengkap,
         await page.reload(wait_until='load');await expect(page.locator('[data-bm-ticket]')).to_have_count(50)
         assert not state['posts']
         assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
+        await page.locator('[data-bm-pagination]').scroll_into_view_if_needed()
+        if width<700:
+            await expect(page.locator('[data-bm-ticket]')).to_have_count(65)
+            await expect(page.locator('[data-bm-more-status]')).to_contain_text('Semua hasil')
+            await page.locator('[data-bm-pagination]').scroll_into_view_if_needed()
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'diterima-{width}.png'))
         await page.evaluate('async()=>{await navigator.serviceWorker.ready;}')
 
