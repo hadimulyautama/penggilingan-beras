@@ -33,7 +33,7 @@
   for(const name of ['cari','batas'])filter.elements[name].value=next.querySelector('[data-dl-filter]').elements[name].value;
   for(const key of ['dlSize','dlPage','dlTotal'])root.dataset[key]=next.dataset[key];baseline=fields();
  }
- async function read(url,push=true){stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController();controller=active;lastURL=target;
+ async function read(url,push=true){if(document.querySelector('dialog[open]'))return;stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController();controller=active;lastURL=target;
   if(push&&location.pathname+location.search!==target)history.pushState({pindah:1},'',target);
   currentRowsHidden(true);pager(false);state.textContent='Memuat daftar QC…';retry.hidden=true;root.setAttribute('aria-busy','true');const timer=setTimeout(()=>active.abort(),25000);
   try{const {doc,next}=await fetchPage(target,active.signal);if(!alive(n,target))return;
