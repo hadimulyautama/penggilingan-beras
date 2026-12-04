@@ -29,7 +29,11 @@ HP menambah satu kelompok sesudah gulir; tidak ada prefetch seluruh arsip.
 Konteks/filter/ukuran/halaman dibawa ke detail dan posisi Kembali. Native modal
 terbuka menahan perpindahan agar isian tidak ditimpa. Respons lama, duplikasi,
 perubahan total/sesi dan urutan bertabrakan tidak dipasang. OFFSET tetap tidak
-menjanjikan snapshot beku lintas permintaan saat QC baru masuk.
+menjanjikan snapshot beku lintas permintaan saat QC baru masuk. Total dan
+baris dalam satu permintaan memakai REPEATABLE READ hanya pada sesi daftar;
+tidak mengubah konfigurasi global atau penulis. Fixture menyisipkan proses dan
+sampel setelah COUNT: respons pertama tetap21 proses, respons berikut22; opsi
+koneksi kembali READ COMMITTED saat sesi selesai.
 
 Portal tetap pembaca legacy dengan batas dan scope sebelumnya; komponen baru
 internal saja. Tidak mengubah skema, izin, sample identity, hitungan mutu,
