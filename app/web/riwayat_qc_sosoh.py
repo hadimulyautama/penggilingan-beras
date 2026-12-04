@@ -30,7 +30,7 @@ async def halaman(request, referensi=None):
                 raise HTTPException(404, "Catatan QC proses ini tidak ditemukan.")
             return await render_laci(request, "qc_sosoh_riwayat.html", qc_sosoh=data,
                 qc_kode=proc.kode_proses, layar="riwayat_qc",
-                kembali_qc=("/riwayat-qc/beras-hasil-sosoh?"+urlencode(dict(batas=ukuran(request.query_params.get("daftar_batas")),halaman=nomor(request.query_params.get("daftar_halaman")),cari=request.query_params.get("daftar_cari", "")[:120],posisi_qc=proc.id))) if internal else None,
+                kembali_qc=("/riwayat-qc/beras-hasil-sosoh?"+urlencode(dict(batas=ukuran(request.query_params.get("daftar_batas")),halaman=nomor(request.query_params.get("daftar_halaman")),cari=request.query_params.get("daftar_cari", "")[:120],posisi_qc=proc.id))) if internal and request.query_params.get("daftar_halaman") is not None else None,
                 proses_href=(f"/riwayat-sosoh/{proc.id}" if proc.status == "selesai" else f"/proses-aktif/sosoh/{proc.kode_proses}"))
         query=(select(PolishingProcess.id, PolishingProcess.kode_proses, PolishingProcess.status,
             func.count(SampelQcSosoh.id), func.count(SampelQcSosoh.id).filter(SampelQcSosoh.hasil_pada.is_(None), SampelQcSosoh.dibatalkan_pada.is_(None)), func.max(SampelQcSosoh.waktu_sampel).label("terakhir"))
