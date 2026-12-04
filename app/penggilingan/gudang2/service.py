@@ -773,8 +773,8 @@ async def create_pk_purchase(
     no_polisi: str | None = None, tanggal: date | None = None, jam: time | None = None,
 ) -> PkPurchaseResult:
     """Catat PK dari luar yang MASUK (Gudang 2). PK yang masuk = PASTI diterima
-    (tak ada penolakan). Selanjutnya: input KUALITAS (properti batch) & verifikasi
-    HARGA — dua langkah terpisah, kapan saja, oleh staff/admin (seperti gabah G1).
+    (tak ada penolakan). Selanjutnya catat KUALITAS bila diperlukan.
+    Verifikasi harga sudah tidak dikerjakan melalui PadiFlow.
 
     Master §2: input PK dari luar = STAFF/ADMIN saja (bukan operator).
     Wajib: supplier, berat, plat truk, jenis PK (ks/kl/campuran/semi_ks).

@@ -20,7 +20,7 @@ async def test_kabar_keluar_mengikuti_jenis_tugas_dan_pintu_native(pg,pabrik,gud
     customer=await _pelanggan(pg,'Penerima Kabar Uji')
     rows=[]
     if jenis!='barang':rows.append(bk.BarisPerintah(tipe='pk_langsung',milling_process_id=pabrik['lot_id'],berat_kg=1000))
-    if jenis!='pk':rows.append(bk.BarisPerintah(tipe='finished_goods',product_sku_id=gudang['sku'],jumlah_karung=20))
+    if jenis!='pk':rows.append(bk.BarisPerintah(tipe='finished_goods',sku_id=gudang['sku'],std_id=gudang['std'],jumlah_karung=20))
     async with pg() as db:
         result=await bk.buat_perintah(db,user=await db.get(User,pabrik['adm']),baris=rows,pelanggan_id=customer)
         nid=await db.scalar(select(Notification.id).where(Notification.table_name=='outgoing_records',Notification.record_id==result.rec.id))
