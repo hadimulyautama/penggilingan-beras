@@ -21,7 +21,9 @@ async def browser_app(pg,uid,width,state):
             r=Request(scope)
             if r.url.hostname!='127.0.0.1':return await Response(status_code=403)(scope,receive,send)
             if r.url.path=='/monitoring/aktivitas':return await Response(status_code=202)(scope,receive,send)
-            if r.url.path=='/api/aliran':return await Response(status_code=503)(scope,receive,send)
+            # SSE memakai endpoint HTTP native, bukan 503/abort tiruan.
+            # WebKit dapat melaporkan access-control saat SSE tiruan putus
+            # ketika reload; kanal asli juga menguji lifecycle sesi nyata.
             if r.method not in ('GET','HEAD'):
                 assert r.method=='POST' and (r.url.path=='/kabar/status' or r.url.path.startswith('/kabar/') and r.url.path.endswith('/buka')), 'Bukan aksi baca pribadi'
                 state['posts'].append(r.url.path)
