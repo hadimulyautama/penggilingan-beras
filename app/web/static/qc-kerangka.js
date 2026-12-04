@@ -55,7 +55,7 @@
    frame.riceFrame.querySelector('[data-qc-rice-body]').replaceChildren(...frame.rows);marker.replaceWith(frame.riceFrame);
    if(frame.actions)frame.nextActions.replaceWith(frame.actions);
    for(const [oldForm,newForm] of frame.riceForms){
-    Array.from(oldForm.elements).forEach((field,i)=>{const value=newForm.elements[i];field.value=value.value;field.disabled=value.disabled;if(!value.disabled)field.removeAttribute('aria-describedby');});newForm.replaceWith(oldForm);
+    Array.from(oldForm.elements).forEach((field,i)=>{const value=Array.from(newForm.elements).find(x=>x.name===field.name&&x.type===field.type);field.value=value.value;field.disabled=value.disabled;if(!value.disabled)field.removeAttribute('aria-describedby');});newForm.replaceWith(oldForm);
    }
   }else{
    const values=frame.nextStats.querySelectorAll('strong');frame.stats.querySelectorAll('strong').forEach((n,i)=>{n.textContent=values[i].textContent;});frame.nextStats.replaceWith(frame.stats);
@@ -79,5 +79,6 @@
   old.dataset.halamanIsi=frame.kind;
   return old;
  }
+ for(const unit of document.querySelectorAll('[data-dl-unit]'))unit.textContent=matchMedia('(max-width:650px)').matches?'per muat':'per halaman';
  window.PadiQCFrame={versi:1,siapkan,isi};
 })();

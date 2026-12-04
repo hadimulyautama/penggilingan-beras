@@ -46,6 +46,7 @@ def aset():
         ('riwayat.css','app/web','style'),
         ('riwayat-sosoh-desain.css','app/web','style'),
         ('riwayat-qc-desain.css','app/web','style'),
+        ('daftar-paginasi.css','app/web','style'),
         ('qc-kerangka.js','app/web','script'),
         ('halaman-bertahap.js','app/web','script')):
         code=(root/folder/'static'/name).read_text();total+=len(code.encode())
@@ -76,6 +77,7 @@ async def kerangka(request, akun, kind, *, navigasi=None):
     if getattr(request.state,'frame_kerangka_langsung',False):
         html=response.body.decode()
         for name,code,tag in aset():
+            if name=='daftar-paginasi.css' and config['jenis']!='beras-hasil-sosoh':continue
             pattern=(r'<link rel="stylesheet" href="/static/'+re.escape(name)+r'\?[^"<>]+">' if tag=='style'
                 else r'<script src="/static/'+re.escape(name)+r'\?[^"<>]+" defer></script>')
             html,count=re.subn(pattern,lambda _: '<'+tag+' data-qc-aset-native="'+name+'">'+code+'</'+tag+'>',html)
