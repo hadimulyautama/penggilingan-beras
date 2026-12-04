@@ -50,12 +50,16 @@ async def browser_app(pg,uid,width,state):
             ctx=await browser.new_context(viewport=dict(width=width,height=850),is_mobile=width<700,has_touch=width<700,service_workers='allow')
             await ctx.add_cookies([dict(name=x.name,value=x.value,url=origin) for x in client.cookies.jar])
             page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            try:yield page,origin
+            try:
+                yield page,origin
+                # Galat selama pemakaian tetap wajib nol. Menutup konteks
+                # membatalkan SSE WebKit; jangan menilai teardown sebagai
+                # kegagalan layar, sama dengan harness HTTP native repo.
+                assert not errors,errors
             finally:
                 for name in ('release','initial_release'):
                     if name in state:state[name].set()
                 await ctx.close();await browser.close()
-                assert not errors,errors
     finally:
         worker.should_exit=True;await asyncio.wait_for(task,12);sock.close()
 
