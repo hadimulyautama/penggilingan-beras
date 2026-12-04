@@ -47,3 +47,5 @@ bukti rehearsal image produksi exact; jangan menghapus cache pengguna.
 
 Website: Panduan/Pembaruan/contoh ID dan EN perlu penilaian pemilik setelah
 aplikasi exact SUCCESS; tidak ada penugasan atau publikasi Website di irisan ini.
+
+Regresi Safari menemukan kegagalan baselinev605 pada fragmen QC legacy ketika target belum ada di shell. Pembanding baseline sintetis gagal sama. Hydration kini mencocokkan fragmen hanya terhadap ID/panel pada isi native yang sudah divalidasi, dan tetap mendahulukan tab_detail eksplisit. Tidak mengganti formulir/controller, draf, Simpan atau pengaman transaksi. Tes pemulihan opaque-commit yang asli dipertahankan tanpa melonggarkan assertion.

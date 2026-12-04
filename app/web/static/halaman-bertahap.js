@@ -329,7 +329,17 @@
    // Tab boleh berubah selama pembacaan tanpa mengubah draf/controller.
    // Aset sudah selesai dibaca. Pilih tab TERKINI tepat sebelum swap;
    // tidak ada await lagi yang dapat membekukan pilihan selama GET aset.
-   const key=new URL(location.href).searchParams.get('tab_detail')||'ringkasan';
+   const pilihanTab=new URL(location.href).searchParams;
+   let key=pilihanTab.get('tab_detail')||'ringkasan';
+   // Fragmen legacy dapat menunjuk node yang belum ada saat shell pertama
+   // dipasang (terutama Safari). Cocokkan hanya ID/panel native pada isi
+   // yang sudah lolos validasi; pilihan tab eksplisit tetap didahulukan.
+   if(!pilihanTab.has('tab_detail')&&location.hash){
+    let id;try{id=decodeURIComponent(location.hash.slice(1));}catch(_){}
+    const target=Array.from(content.querySelectorAll('[id]')).find(n=>n.id===id);
+    const panel=target?.closest('[data-bm-detail-panel]');
+    if(panel)key=panel.dataset.bmDetailPanel;
+   }
    for(const tab of content.querySelectorAll('[data-bm-tab]')){const active=tab.dataset.bmTab===key;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;}
    for(const panel of content.querySelectorAll('[data-bm-detail-panel]')){panel.hidden=panel.dataset.bmDetailPanel!==key;if(!panel.hidden&&key!=='ringkasan')panel.querySelector('details')?.setAttribute('open','');}
    const rincian=content.querySelector('[data-bm-detail-rincian]');if(rincian)rincian.hidden=key==='ringkasan';
