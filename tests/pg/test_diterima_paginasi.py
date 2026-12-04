@@ -50,7 +50,7 @@ async def browser_app(pg,client,width,state):
         origin=f'http://127.0.0.1:{sock.getsockname()[1]}'
         async with async_playwright() as pw:
             browser=await getattr(pw,os.environ['OWNER_BROWSER']).launch(proxy={'server':origin})
-            ctx=await browser.new_context(viewport=dict(width=width,height=850),is_mobile=width<700,has_touch=width<700,service_workers='allow')
+            ctx=await browser.new_context(viewport=dict(width=width,height=850),is_mobile=width<700,has_touch=width<700,service_workers='block' if state.get('block_sw') else 'allow')
             await ctx.add_cookies([dict(name=x.name,value=x.value,url=origin) for x in client.cookies.jar])
             page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             try:
@@ -152,7 +152,7 @@ async def test_diterima_browser_kerangka_pagination_retry_stale_back(pg,lengkap,
 
 
 async def test_kembali_dari_kelompok_tambahan_dan_resize_ke_desktop(pg,lengkap):
-    await seed(pg,65);state=kondisi()
+    await seed(pg,65);state=kondisi(block_sw=True)
     async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as client:
       async with browser_app(pg,client,390,state) as (page,origin):
         await page.goto(origin+'/barang-masuk?status=diterima&cari=TB-CARI&batas=20',wait_until='load')
@@ -163,7 +163,7 @@ async def test_kembali_dari_kelompok_tambahan_dan_resize_ke_desktop(pg,lengkap):
         await row.click();await page.wait_for_url(lambda u:'/barang-masuk/'+tid+'?' in u)
         position_seen,position_release=asyncio.Event(),asyncio.Event()
         async def late_position(route):
-            response=await route.fetch();position_seen.set();await position_release.wait()
+            response=await route.fetch();position_seen.set();await asyncio.wait_for(position_release.wait(),12)
             await route.fulfill(response=response)
         await page.route('**/static/penerimaan-posisi.js*',late_position)
         await page.locator('a.bar__balik').click()

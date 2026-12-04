@@ -14,13 +14,13 @@
   const tokenSesi=()=>document.getElementById('formulir-sesi')?.dataset.token||'';
   const originalToken=tokenSesi(),context=root.dataset.bmContext,cap=root.dataset.bmCap,version=document.documentElement.getAttribute('data-versi')||'';
   const forms=Array.from(root.querySelectorAll('form:not([data-bm-size-form])'));
-  let outer=null,stopMore=()=>{};
+  let outer=null,stopMore=()=>{},stopPosition=()=>{};
   let generation=0,controller=null,pending=null,lastURL=location.pathname+location.search,lastDraft='';
   const nilaiIsian=()=>forms.map(f=>new URLSearchParams(new FormData(f)).toString()).join('|');
   let baseline=nilaiIsian();
   const alamatDaftar=u=>{const v=new URL(u,location.href);if(v.origin!==location.origin||v.pathname!=='/barang-masuk')throw Error('Tujuan daftar tidak sesuai.');return v.pathname+v.search;};
   function masihBerlaku(n,url){return root.isConnected&&document.querySelector('[data-bm-page]')===root&&n===generation&&location.pathname+location.search===url&&tokenSesi()===originalToken;}
-  function hentikanBaca(){stopMore();++generation;controller?.abort();controller=null;pending=null;observer.disconnect();document.removeEventListener('click',tinggalkanHalaman);if(outer?.bmReadHandler===navigasiDaftar){outer.removeEventListener('click',navigasiDaftar);delete outer.bmReadHandler;}}
+  function hentikanBaca(){stopPosition();stopMore();++generation;controller?.abort();controller=null;pending=null;observer.disconnect();document.removeEventListener('click',tinggalkanHalaman);if(outer?.bmReadHandler===navigasiDaftar){outer.removeEventListener('click',navigasiDaftar);delete outer.bmReadHandler;}}
   const observer=new MutationObserver(()=>{if(!root.isConnected)hentikanBaca();});observer.observe(document.body,{childList:true,subtree:true});
   function tandaiPilihan(){root.querySelector('#bm-belum-cari').hidden=input.value.trim()===root.dataset.cariTertampil&&name.value===root.dataset.pemasokTertampil;}
   function aturCetak(ready){
@@ -106,7 +106,7 @@
   }
   function tampilkanGagal(e,n,url){if(!masihBerlaku(n,url))return;pending=null;error.hidden=false;status.textContent=e.name==='AbortError'?'Pembacaan terlalu lama. Coba lagi tanpa mengirim pencatatan.':e.message;tampilkanTabel('error',url);aturCetak(false);tandaiPilihan();}
   async function baca(url,json=false,push=true){
-   stopMore();
+   stopPosition();stopMore();
    const target=json?location.pathname+location.search:alamatDaftar(url);
    controller?.abort();const n=++generation,active=new AbortController();controller=active;pending=null;lastURL=target;
    if(push&&location.pathname+location.search!==target)history.pushState({pindah:1},'',target);
@@ -131,13 +131,20 @@
   }
   function lanjutkanHasil(){if(!pending||sedangMengisi())return;const p=pending;pending=null;try{pasangHasil(p.doc,p.n,p.url);}catch(e){tampilkanGagal(e,p.n,p.url);}}
   function pulihkanPosisi(){
-   const url=location.pathname+location.search,posisi=new URLSearchParams(location.search).get('posisi_tiket');
+   stopPosition();const url=location.pathname+location.search,posisi=new URLSearchParams(location.search).get('posisi_tiket');
    if(!/^[1-9]\d{0,9}$/.test(posisi||''))return;
-   // Tunggu pemasangan/scroll native PINDAH selesai, termasuk HTML siap
-   // pakai yang tidak melewati pasangHasil setelah kembali dari detail.
-   requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    if(root.isConnected&&location.pathname+location.search===url)root.querySelector('[data-bm-ticket="'+posisi+'"]')?.scrollIntoView({block:'center'});
-   }));
+   const row=root.querySelector('[data-bm-ticket="'+posisi+'"]');if(!row)return;
+   let active=true,frame;
+   const restore=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(active&&root.isConnected&&location.pathname+location.search===url)row.scrollIntoView({block:'center'});});};
+   // Gaya impor dapat selesai sesudah pemasangan DOM di Safari. Ikuti
+   // perubahan layout, bukan perkiraan jumlah frame. Niat gulir/ketikan
+   // pengguna berikutnya langsung melepas pemulihan posisi ini.
+   const resize=window.ResizeObserver?new ResizeObserver(restore):null;
+   resize?.observe(result);resize?.observe(row);
+   const events=['pointerdown','touchstart','wheel','keydown'],intent=()=>stopPosition();
+   events.forEach(e=>document.addEventListener(e,intent,{capture:true,passive:true}));
+   stopPosition=()=>{active=false;cancelAnimationFrame(frame);resize?.disconnect();events.forEach(e=>document.removeEventListener(e,intent,true));};
+   restore();
   }
   function aturHalaman(next){
    const old=root.querySelector('[data-bm-pagination]'),fresh=next.querySelector('[data-bm-pagination]');if(!old||!fresh)throw Error('Kontrol halaman belum lengkap.');
