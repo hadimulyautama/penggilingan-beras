@@ -35,6 +35,69 @@ from starlette.requests import Request
 from starlette.responses import Response
 from app.main import app
 
+@asynccontextmanager
+async def browser_app(pg,client,width,state):
+    async def local(scope,receive,send):
+        if scope['type']=='http':
+            r=Request(scope)
+            if r.url.hostname!='127.0.0.1':return await Response(status_code=403)(scope,receive,send)
+            if r.url.path=='/monitoring/aktivitas':return await Response(status_code=202)(scope,receive,send)
+            # SSE memakai endpoint HTTP native, bukan 503/abort tiruan.
+            # WebKit dapat melaporkan access-control saat SSE tiruan putus
+            # ketika reload; kanal asli juga menguji lifecycle sesi nyata.
+            if r.method not in ('GET','HEAD'):
+                assert r.method=='POST' and (r.url.path=='/kabar/status' or r.url.path.startswith('/kabar/') and r.url.path.endswith('/buka')), 'Bukan aksi baca pribadi'
+                state['posts'].append(r.url.path)
+            if r.url.path in ('/riwayat-qc/gabah-basah','/api/halaman-bertahap/qc-gabah-basah'):
+                state['reads'].append(r.url.path+'?'+r.url.query)
+                if r.url.path=='/riwayat-qc/gabah-basah' and r.query_params.get('cari')=='TB-ZERO-UJI':
+                    if state.get('hold_replace'):
+                        state['replace_seen'].set();await state['replace_release'].wait()
+                    if state.get('fail_replace'):
+                        state['fail_replace']=False
+                        return await Response(status_code=503)(scope,receive,send)
+                if int(r.query_params.get('halaman','1') or 1)>1 and state.get('fail_older'):
+                    state['fail_older']=False
+                    return await Response(status_code=503)(scope,receive,send)
+                if int(r.query_params.get('halaman','1') or 1)>1 and state.get('hold_older'):
+                    state['held'].set();await state['release'].wait()
+                if r.url.path=='/api/halaman-bertahap/qc-gabah-basah' and state.get('hold_initial'):
+                    state['initial_held'].set();await state['initial_release'].wait()
+        return await app(scope,receive,send)
+    sock=socket.socket();sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+    sock.bind(('127.0.0.1',int(os.environ['FIXTURE_HTTP_PORT'])));sock.listen(64);sock.setblocking(False)
+    worker=uvicorn.Server(uvicorn.Config(local,log_level='error',lifespan='off',timeout_graceful_shutdown=3))
+    task=asyncio.create_task(worker.serve(sockets=[sock]))
+    try:
+        for _ in range(400):
+            if worker.started:break
+            assert not task.done();await asyncio.sleep(.01)
+        assert worker.started
+        origin=f'http://127.0.0.1:{sock.getsockname()[1]}'
+        async with async_playwright() as pw:
+            browser=await getattr(pw,os.environ['OWNER_BROWSER']).launch(proxy={'server':origin})
+            ctx=await browser.new_context(viewport=dict(width=width,height=850),is_mobile=width<700,has_touch=width<700,service_workers='block' if state.get('block_sw') else 'allow')
+            await ctx.add_cookies([dict(name=x.name,value=x.value,url=origin) for x in client.cookies.jar])
+            page=await ctx.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            try:
+                yield page,origin
+                # Galat selama pemakaian tetap wajib nol. Menutup konteks
+                # membatalkan SSE WebKit; jangan menilai teardown sebagai
+                # kegagalan layar, sama dengan harness HTTP native repo.
+                assert not errors,errors
+            finally:
+                for name in ('release','initial_release','replace_release','position_release'):
+                    if name in state:state[name].set()
+                await ctx.close();await browser.close()
+    finally:
+        worker.should_exit=True;await asyncio.wait_for(task,12);sock.close()
+
+
+def kondisi(**kw):
+    return dict(reads=[],posts=[],held=asyncio.Event(),release=asyncio.Event(),initial_held=asyncio.Event(),initial_release=asyncio.Event(),**kw)
+
+
+
 @pytest.mark.parametrize('size',[10,20,50,100])
 async def test_native_batch_limit_keeps_whole_rounds_and_context(pg,lengkap,size):
     n=205 if size==100 else 105;ids=await seed(pg,lengkap,n)
@@ -162,3 +225,38 @@ async def test_search_draft_typed_during_read_is_not_overwritten(pg,lengkap):
         await field.press('Enter');await expect(page.locator('[data-dl-row]')).to_have_count(1)
         await expect(field).to_have_value('GB-PAG-0000')
         assert not state['posts']
+
+async def test_sample_ties_cancelled_batches_and_native_values(pg,lengkap):
+    ids=await seed(pg,lengkap,2,rounds=3)
+    async with pg() as db:
+        first=await db.get(PurchaseBatch,ids[-1]);header=await db.scalar(select(PurchaseBatchQc).where(PurchaseBatchQc.purchase_batch_id==first.id));sample=await db.scalar(select(PurchaseBatchQcSample).where(PurchaseBatchQcSample.purchase_batch_qc_id==header.id))
+        db.add(PurchaseBatchQcSample(purchase_batch_qc_id=header.id,nomor_sampel=4,kadar_air_1=20,kadar_air_2=20,lamur=False,jumlah_sak_lamur=0,biji_hijau='sedikit',densiti='padat',input_by=first.input_by,created_at=sample.created_at,updated_at=sample.created_at));await db.commit()
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as c:
+        r=await c.get(PATH+'?batas=10&cari=GB-PAG',headers={'X-Pindah':'1'});root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]');rows=root.select('[data-dl-row]')
+        assert [int(x['data-dl-row']) for x in rows]==list(reversed(ids))
+        assert '8 pengukuran' in rows[0].get_text() and '20,00%' in rows[0].get_text() and '2 sak' in rows[0].get_text()
+        async with pg() as db:
+            batch=await db.get(PurchaseBatch,ids[-1]);batch.dibatalkan_pada=now_local();await db.commit()
+        r=await c.get(PATH+'?batas=10&cari=GB-PAG',headers={'X-Pindah':'1'});root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
+        assert root['data-dl-total']=='1' and [int(x['data-dl-row']) for x in root.select('[data-dl-row]')]==ids[:1]
+
+async def test_snapshot_total_batch_and_all_readings_stay_coherent(pg,lengkap,monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    ids=await seed(pg,lengkap,21);original=AsyncSession.scalar;inserted=[]
+    async with pg() as db:
+        uid=await db.scalar(select(User.id).order_by(User.id));sid=await db.scalar(select(Supplier.id).order_by(Supplier.id))
+    async def after_count(db,statement,*a,**kw):
+        value=await original(db,statement,*a,**kw);sql=str(statement)
+        if not inserted and 'count(*)' in sql and 'purchase_batch_qc_samples' in sql and 'GROUP BY' in sql:
+            async with pg() as other:
+                stamp=now_local();b=PurchaseBatch(kode_batch='GB-PAG-NEW',supplier_id=sid,warehouse_id=lengkap['gudang']['g1'],berat_total_kg=1000,kondisi_gabah='basah',kadar_air_awal_persen=20,tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=uid,status_batch='baru',sumber_berat='manual');other.add(b);await other.flush()
+                h=PurchaseBatchQc(purchase_batch_id=b.id,lamur=False,jumlah_sak_lamur=0,biji_hijau='sedikit',densiti='padat',input_by=uid);other.add(h);await other.flush()
+                other.add(PurchaseBatchQcSample(purchase_batch_qc_id=h.id,nomor_sampel=1,kadar_air_1=18,kadar_air_2=22,lamur=False,jumlah_sak_lamur=0,biji_hijau='sedikit',densiti='padat',input_by=uid,created_at=stamp,updated_at=stamp));await other.commit();inserted.append(b.id)
+        return value
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as c:
+        monkeypatch.setattr(AsyncSession,'scalar',after_count)
+        r=await c.get(PATH+'?batas=20&cari=GB-PAG',headers={'X-Pindah':'1'});root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
+        assert len(inserted)==1 and root['data-dl-total']=='21' and [int(x['data-dl-row']) for x in root.select('[data-dl-row]')]==ids[:20]
+        r=await c.get(PATH+'?batas=20&cari=GB-PAG',headers={'X-Pindah':'1'});root=BeautifulSoup(r.text,'html.parser').select_one('[data-daftar-page]')
+        assert root['data-dl-total']=='22' and int(root.select_one('[data-dl-row]')['data-dl-row'])==inserted[0]
+    async with pg() as db:assert await db.scalar(text('SHOW transaction_isolation'))=='read committed'

@@ -65,7 +65,12 @@ async def test_daftar_menaut_ke_detail_dan_semua_hasil_tersimpan(pg,qc):
             daftar=await c.get('/riwayat-qc/'+jenis)
             path=f'/riwayat-qc/{jenis}/{ref}'
             assert daftar.status_code==200
-            assert f'href="{path}"' in daftar.text
+            if jenis=='gabah-basah':
+                from urllib.parse import urlsplit
+                root=BeautifulSoup(daftar.text,'html.parser').select_one('[data-daftar-page]')
+                assert any(urlsplit(a['href']).path==path for a in root.select('[data-dl-row] a[href]'))
+            else:
+                assert f'href="{path}"' in daftar.text
             assert 'class="qc-history-round"' not in daftar.text
             detail=await c.get(path)
             assert detail.status_code==200
