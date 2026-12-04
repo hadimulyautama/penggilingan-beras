@@ -4,7 +4,7 @@
 {% from '_panduan.html' import panel as panduan %}
 {% call panduan('rqd-panduan','Panduan riwayat QC',penutup={'data-rqd-guide-close':'','data-lk-tutup':''}) %}
 {% if request is defined and not PORTAL_READ_ONLY and (request.url.path.startswith('/riwayat-qc/beras-hasil-sosoh') or request.url.path.startswith('/riwayat-qc/gabah-basah')) %}
-<p><strong>Urutan daftar.</strong> Bawaan 20 {{ 'batch' if request.url.path.startswith('/riwayat-qc/gabah-basah') else 'proses' }} per halaman. Pilih 10, 20, 50, atau 100 di bawah daftar; pada ponsel gulir mendekati bawah untuk memuat kelompok berikutnya. Seluruh sampel tiap proses tetap dihitung.</p>
+<p><strong>Urutan daftar.</strong> Bawaan 20 {{ 'batch' if request.url.path.startswith('/riwayat-qc/gabah-basah') else 'proses' }} per halaman. Pilih 10, 20, 50, atau 100 di bawah daftar; pada ponsel gulir mendekati bawah untuk memuat kelompok berikutnya. Seluruh pengukuran setiap item tetap dihitung.</p>
 <p><strong>Pencarian.</strong> Ketik kode {{ 'batch' if request.url.path.startswith('/riwayat-qc/gabah-basah') else 'proses' }} lalu tekan Cari. Total mengikuti seluruh hasil yang diizinkan, bukan hanya proses yang sedang ditampilkan.</p>
 {% else %}<p><strong>Urutan daftar.</strong> Menampilkan paling banyak 200 batch atau proses terbaru; seluruh putaran masing-masing tetap dihitung.</p>{% endif %}
 <p><strong>Penelusuran.</strong> Pilih batch atau proses untuk melihat asal bahan, nomor polisi, dan seluruh hasil pemeriksaan QC di halaman detail.</p>
