@@ -117,6 +117,7 @@
    root.querySelectorAll('.kontrol-tab__jumlah').forEach(x=>x.textContent='…');
    for(const badge of document.querySelectorAll('#laci a[href="/barang-masuk"] .pintu__jml')){badge.textContent='…';badge.setAttribute('aria-label','Jumlah penerimaan belum dibaca');}
    const count=root.querySelector('.bm-jumlah');count.replaceChildren();const unknown=document.createElement('strong');unknown.textContent='Jumlah hasil belum tersedia';count.append(unknown);if(q.get('cari'))count.append(document.createTextNode(' untuk “'+q.get('cari')+'”'));
+   const range=root.querySelector('[data-bm-range]');if(range)range.textContent='Jumlah hasil belum tersedia';
    baseline=nilaiIsian();lastDraft=baseline;error.hidden=true;tampilkanTabel('loading',target);aturCetak(false);status.textContent='Memuat daftar penerimaan…';
    const timer=setTimeout(()=>active.abort(),25000);
    try{

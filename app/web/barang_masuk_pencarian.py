@@ -39,7 +39,7 @@ async def halaman(request, akun):
         d=dict(menunggu=[],riwayat=[],meta_tiket={},nama_saring=[],jumlah=None,
                total_belum=None,total_diterima=None,halaman=1,halaman_akhir=1,
                batas=barang_masuk_daftar.ukuran_diterima(request.query_params.get('batas')) if status=='diterima' else 25)
-    q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai')}
+    q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai','posisi_tiket')}
     q.update(status=status,cari=cari)
     konteks='/barang-masuk?'+urlencode(q)
     def detail(tid):

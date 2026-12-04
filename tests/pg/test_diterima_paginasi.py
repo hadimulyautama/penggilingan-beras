@@ -143,3 +143,22 @@ async def test_diterima_browser_kerangka_pagination_retry_stale_back(pg,lengkap,
         await page.evaluate('async()=>{await navigator.serviceWorker.ready;}')
 
 
+
+
+async def test_kembali_dari_kelompok_tambahan_dan_resize_ke_desktop(pg,lengkap):
+    await seed(pg,65);state=kondisi()
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as client:
+      async with browser_app(pg,client,390,state) as (page,origin):
+        await page.goto(origin+'/barang-masuk?status=diterima&cari=TB-CARI&batas=20',wait_until='load')
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await page.locator('[data-bm-more]').scroll_into_view_if_needed()
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(40)
+        row=page.locator('[data-bm-ticket]').nth(25);tid=await row.get_attribute('data-bm-ticket')
+        await row.click();await page.wait_for_url(lambda u:'/barang-masuk/'+tid+'?' in u)
+        await page.locator('a.bar__balik').click()
+        await page.wait_for_url(lambda u:'posisi_tiket='+tid in u and 'halaman=2' in u)
+        await expect(page.locator('[data-bm-ticket="'+tid+'"]')).to_be_in_viewport()
+        await page.set_viewport_size(dict(width=1440,height=850))
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await expect(page.locator('[data-bm-prev]')).to_be_visible()
+        assert not state['posts']
