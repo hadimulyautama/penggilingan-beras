@@ -118,3 +118,22 @@ async def test_ukuran_kabar_limit_server_total_filter_dan_kursor(pg,orang,size):
         for n in ('1','30','60'):
             dom=BeautifulSoup((await c.get('/kabar?batas='+n,headers={'X-Pindah':'1'})).text,'html.parser')
             assert len(dom.select('[data-kabar-id]'))==20
+
+
+async def test_limit_sql_mengikuti_ukuran_tanpa_mengambil_semua_arsip(pg,orang):
+    from sqlalchemy import event
+    for i in range(105):await _tulis(pg,tipe='uji_limit',untuk='admin',pesan=f'LIMIT-{i}')
+    limits=[]
+    def sql(conn,cursor,statement,parameters,context,executemany):
+        if 'FROM notifications' in statement and 'ORDER BY notifications.created_at DESC' in statement:
+            value=getattr(context.compiled.statement,'_limit_clause',None)
+            limits.append(value.value if value is not None else None)
+    engine=pg.kw['bind'].sync_engine;event.listen(engine,'before_cursor_execute',sql)
+    try:
+        async with await _klien(pg,orang['admin']) as c:
+            for n in kabar.UKURAN_HALAMAN:
+                before=len(limits)
+                r=await c.get('/kabar?batas='+str(n),headers={'X-Pindah':'1'})
+                assert r.status_code==200 and len(BeautifulSoup(r.text,'html.parser').select('[data-kabar-id]'))==n
+                assert limits[before:]==[n]
+    finally:event.remove(engine,'before_cursor_execute',sql)

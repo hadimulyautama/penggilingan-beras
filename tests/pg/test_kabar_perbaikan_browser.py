@@ -77,6 +77,7 @@ async def test_kabar_awal_tidak_menunggu_data_dan_daftar_bertahap(pg,orang,width
         await page.evaluate("window._auditLaci=document.querySelector('#laci');window._auditBar=document.querySelector('.bar')")
         state['hold_initial']=False;state['initial_release'].set()
         await expect(page.locator('[data-kabar-id]')).to_have_count(20)
+        await expect(page.locator('.kb-caption')).to_contain_text('status pekerjaan saat ini')
         assert not any('sebelum=' in u for u in state['reads'])
         if width<700:
             state['fail_older']=True

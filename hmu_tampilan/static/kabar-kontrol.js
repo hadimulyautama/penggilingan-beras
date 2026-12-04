@@ -54,15 +54,21 @@
     if(!fresh||fresh.dataset.kabarKonteks!==context||fresh.dataset.sampai!==snapshot||fresh.dataset.batas!==String(size)||fresh.dataset.tab!==root.dataset.tab||fresh.dataset.jenis!==root.dataset.jenis||fresh.dataset.kabarTotal!==total||!rows.length||rows.length>size||rows.some(n=>seen.has(n.dataset.kabarId)))throw Error('Daftar atau sesi berubah. Muat daftar terbaru.');
     const csrf=root.querySelector('input[name="_csrf"]')?.value;
     if(!csrf||rows.some(n=>Array.from(n.querySelectorAll('input[name="_csrf"]')).some(x=>x.value!==csrf)))throw Error('Sesi berubah. Muat ulang halaman.');
-    // Pengelompokan hari tetap rapi walau tanggal yang sama melintasi batas.
-    for(const feed of fresh.querySelectorAll('[data-kb-list]>.kb-feed')){
-     let group=Array.from(list.querySelectorAll('.kb-feed')).find(n=>n.dataset.kabarDay===feed.dataset.kabarDay);
+    // Validasi seluruh kelompok sebelum satu pun kartu dipasang.
+    const feeds=Array.from(fresh.querySelectorAll('[data-kb-list]>.kb-feed'));
+    if(feeds.reduce((n,f)=>n+f.querySelectorAll('[data-kabar-id]').length,0)!==rows.length||new Set(feeds.map(f=>f.dataset.kabarDay)).size!==feeds.length)throw Error('Kelompok tanggal belum lengkap. Coba lagi.');
+    const plans=feeds.map(feed=>{
+     const group=Array.from(list.querySelectorAll('.kb-feed')).find(n=>n.dataset.kabarDay===feed.dataset.kabarDay);
+     const title=Array.from(fresh.querySelectorAll('h2.kb-day')).find(n=>n.dataset.kabarDay===feed.dataset.kabarDay);
+     if(!group&&!title)throw Error('Kelompok tanggal belum lengkap. Coba lagi.');
+     return {feed,group,title};
+    });
+    for(const plan of plans){
+     let group=plan.group;
      if(!group){
-      const title=Array.from(fresh.querySelectorAll('h2.kb-day')).find(n=>n.dataset.kabarDay===feed.dataset.kabarDay);
-      if(!title)throw Error('Kelompok tanggal belum lengkap. Coba lagi.');
-      list.append(document.importNode(title,true));group=document.createElement('div');group.className='kb-feed';group.dataset.kabarDay=feed.dataset.kabarDay;list.append(group);
+      list.append(document.importNode(plan.title,true));group=document.createElement('div');group.className='kb-feed';group.dataset.kabarDay=plan.feed.dataset.kabarDay;list.append(group);
      }
-     for(const row of feed.querySelectorAll('[data-kabar-id]')){seen.add(row.dataset.kabarId);group.append(document.importNode(row,true));}
+     for(const row of plan.feed.querySelectorAll('[data-kabar-id]')){seen.add(row.dataset.kabarId);group.append(document.importNode(row,true));}
     }
     href=fresh.querySelector('[data-kb-older]')?.getAttribute('href');
     if(next){if(href)next.setAttribute('href',href);else next.remove();}
