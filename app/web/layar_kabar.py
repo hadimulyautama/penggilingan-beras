@@ -21,28 +21,33 @@ def kembali_aman(nilai):
 
 @router.get('/kabar')
 async def halaman_kabar(request: Request, akun=Depends(butuh_akun),
-                        tab: str = '', jenis: str = '', batas: int = Query(30, ge=1, le=100),
+                        tab: str = '', jenis: str = '', batas: int = Query(20, ge=1, le=100),
                         sampai: int | None = Query(None, ge=0),
                         sebelum: int | None = Query(None, ge=1)):
     from app.web.kabar_bertahap import memakai,kerangka
+    from app.web.halaman_bertahap import penanda_konteks
     if memakai(request):
         return await kerangka(request,akun)
+    batas = svc.ukuran_halaman(batas)
     async with SessionLocal() as db:
         jenis_semua = await svc.jenis_tersedia(db, akun.user)
         jenis = jenis if jenis in jenis_semua else ''
         tab = 'belum' if tab == 'belum' else ''
         if sampai is None:
             sampai = await svc.batas_histori(db, akun.user)
-        baris = await svc.daftar(db, akun.user, jenis=jenis, belum=tab == 'belum',
-                                 batas=batas + 1, sampai=sampai, sebelum=sebelum)
-        await svc.lengkapi(db, baris[:batas])
+        filter_ = dict(jenis=jenis, belum=tab == 'belum', sampai=sampai)
+        total = await svc.jumlah_hasil(db, akun.user, **filter_)
+        tersisa = (await svc.jumlah_hasil(db, akun.user, **filter_, sebelum=sebelum)
+                   if sebelum is not None else total)
+        baris = await svc.daftar(db, akun.user, **filter_, batas=batas, sebelum=sebelum)
+        await svc.lengkapi(db, baris)
         baru = await svc.jumlah_baru(db, akun.user)
-    lagi = len(baris) > batas
+    lagi = bool(baris) and tersisa > len(baris)
     konteks = '/kabar?' + urlencode({k:v for k,v in dict(tab=tab, jenis=jenis, batas=batas, sampai=sampai, sebelum=sebelum).items() if v is not None})
     def href(**q):
         return '/kabar?' + urlencode({k:v for k,v in (dict(tab=tab, jenis=jenis, batas=batas, sampai=sampai, sebelum=sebelum) | q).items() if v is not None})
     grup = OrderedDict()
-    for k in baris[:batas]:
+    for k in baris:
         tanggal = tanggal_lokal(k.waktu)
         selisih = (now_local().date() - tanggal).days
         awalan = 'Hari ini · ' if selisih == 0 else 'Kemarin · ' if selisih == 1 else ''
@@ -50,7 +55,11 @@ async def halaman_kabar(request: Request, akun=Depends(butuh_akun),
     return await render_laci(request, "kabar.html", layar='kabar', grup=grup,
         baru=baru, KABAR=baru, tab=tab, jenis=jenis, jenis_semua=jenis_semua, href_kabar=href,
         lagi=lagi, batas=batas, konteks=konteks, sampai=sampai, sebelum=sebelum,
-        berikut=baris[batas-1].id if lagi else None)
+        total_kabar=total, awal_kabar=total-tersisa+1 if baris else 0,
+        akhir_kabar=total-tersisa+len(baris) if baris else 0,
+        ukuran_kabar=svc.UKURAN_HALAMAN,
+        konteks_kabar=penanda_konteks(request,akun),
+        berikut=baris[-1].id if lagi else None)
 
 
 @router.get('/api/kabar/jumlah')

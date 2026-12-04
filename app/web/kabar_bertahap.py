@@ -20,6 +20,7 @@ def validator():
 
 
 def parameter(request):
+    from app.services.kabar import ukuran_halaman
     result={k:request.query_params.get(k,'') for k in ('tab','jenis')}
     for key,(adapter,default) in validator().items():
         try:
@@ -27,6 +28,7 @@ def parameter(request):
         except ValidationError as error:
             raise RequestValidationError([{**e,'loc':('query',key,*e['loc'])}
                                           for e in error.errors()]) from error
+    result['batas']=ukuran_halaman(result['batas'])
     return result
 
 
@@ -77,6 +79,7 @@ async def kerangka(request,akun,*,navigasi=None):
         return '/kabar?'+urlencode({k:v for k,v in (values|q).items() if v is not None})
     context=dict(await konteks_kerangka(request,akun) if navigasi is None else navigasi)
     context.update(layar='kabar',KABAR=None,tab=values['tab'],href_kabar=href,
+        batas=values['batas'],jenis=values['jenis'],ukuran_kabar=(10,20,50,100),
         KABAR_ASET=aset(),SHELL=dict(kind='kabar',stamp=penanda(request,akun,'kabar'),
             data_url='/api/halaman-bertahap/kabar'+('?' +request.url.query if request.url.query else '')))
     response=render(request,'kabar_bertahap.html',**context)

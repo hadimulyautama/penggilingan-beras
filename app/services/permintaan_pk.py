@@ -412,8 +412,10 @@ async def setujui(db: AsyncSession, *, user, permintaan_id: int,
     baris.tujuan, baris.silo_id = jenis, silo_id
     baris.berat_setuju_kg = kg
     baris.disetujui_oleh, baris.waktu_setuju = user.id, now_local()
-    await db.commit()
-    await db.refresh(baris)
+    # Keputusan, kabar, dan audit harus berhasil bersama. Kunci permintaan
+    # tetap dipegang sampai commit akhir; kegagalan kabar tidak meninggalkan
+    # persetujuan yang sudah tersimpan tetapi tak pernah sampai ke operator.
+    await db.flush()
     # SATU kabar untuk DUA gudang, dan itu disengaja: `notifications` tak punya
     # kolom orang, jadi keduanya membaca baris yang sama. Kalimatnya menyebut
     # bagian masing-masing — Gudang 1 memuat (keputusan pemilik 27 September
@@ -641,8 +643,7 @@ async def tolak(db: AsyncSession, *, user, permintaan_id: int, sebab: str) -> Pe
     baris.ditutup_oleh = user.id
     baris.waktu_tutup = now_local()
     baris.sebab = sebab[:500]
-    await db.commit()
-    await db.refresh(baris)
+    await db.flush()
     await _kabar(db, baris, untuk="operator",
                  pesan=f"🔴 Gudang 2: permintaan lot {await _kode_lot(db, baris)} "
                        f"DITOLAK Admin — {baris.sebab}",

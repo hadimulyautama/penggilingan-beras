@@ -49,7 +49,7 @@ from jinja2 import ChoiceLoader, FileSystemLoader
 #: Naikkan setiap kali CSS/JS/templat paket berubah. Nomor melanjutkan
 #: hitungan produksi (terakhir 123) supaya cap versi di ponsel operator tak
 #: pernah mundur.
-VERSI = "604"
+VERSI = "605"
 
 AKAR = Path(__file__).resolve().parent
 STATIC_DIR = AKAR / "static"
@@ -75,6 +75,7 @@ CAP_ASET = cap_aset()
 #: bernama ini di luar folder vendored berarti menyalin lagi — ditolak
 #: `penjaga.salinan_terlarang`.
 BERKAS_PAKET = (
+    "_kabar_paginasi.html",
     "kontrol-halaman.css", "_kontrol_halaman.html",
     "menu-layar.js", "kabar-kontrol.js", "laporan-kontrol.css", "laporan-kontrol.js", "_laporan_kontrol.html", "_laporan_audit_kontrol.html", "jasa-kontrol.css", "jasa-kontrol.js", "_jasa_kontrol.html", "_jasa_bahan.html", "pengiriman-kontrol.css", "pengiriman-kontrol.js", "_pengiriman_kontrol.html", "panduan.css", "_panduan.html", "app.css", "komponen-portal.css", "_ikon_portal.html", "aksi.js", "pindah.js", "pembaruan-aplikasi.js", "sw.js",
     "ikon-180.png", "ikon-192.png", "ikon-512.png",

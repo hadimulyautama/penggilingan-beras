@@ -28,7 +28,9 @@
           kb.querySelector('[data-kabar-belum]').textContent = 'Belum dibaca (' + n + ')';
         }
         if (kb && (awal !== n || data.terakhir > Number(kb.dataset.sampai)) && !kb.querySelector('[data-kabar-segar]')) {
-          var segar = document.createElement('a'); segar.href = '/kabar' + location.search.replace(/([?&])(sampai|batas)=[^&]*/g, '$1').replace(/[?&]+$/, '');
+          var segar = document.createElement('a'), alamat = new URL('/kabar' + location.search, location.origin);
+          alamat.searchParams.delete('sampai'); alamat.searchParams.delete('sebelum');
+          segar.href = alamat.pathname + alamat.search;
           segar.dataset.kabarSegar = ''; segar.className = 'kb-more'; segar.textContent = 'Kabar berubah — muat daftar terbaru'; kb.prepend(segar);
         }
         awal = n;

@@ -71,6 +71,7 @@ from app.services.jasa import (
     pemilik_silo_g2,
 )
 from app.services.notification import create_notification
+from app.services.label_bobot_tampilan import label_bobot
 from app.services.armada import armada_dari_nomor_polisi
 from app.penggilingan.gudang1.services.purchase import (
     find_or_create_supplier,
@@ -817,8 +818,8 @@ async def create_pk_purchase(
     await create_notification(
         db, tipe="verifikasi_pk_luar",
         pesan=(
-            f"🟡 PK luar {kode} ({supplier.nama_supplier}, {berat_kg:.0f} kg) MASUK "
-            "— menunggu input kualitas & verifikasi harga."
+            f"🟡 PK luar {kode} ({supplier.nama_supplier}, {label_bobot(berat_kg)} kg) MASUK "
+            "— periksa penerimaan dan catat hasil QC bila diperlukan."
         ),
         target_role="admin", prioritas="kuning",
         table_name="pk_purchase_batches", record_id=batch.id,
@@ -991,8 +992,9 @@ async def create_pk_purchase_dari_timbang(
     )
     await create_notification(
         db, tipe="verifikasi_pk_luar",
-        pesan=(f"🟡 PK luar {kode} ({_sebut()}, {b_str}, {jenis}, "
-               f"dari timbang {tiket['kode']}) MASUK — menunggu QC & verifikasi harga."),
+        pesan=(f"🟡 PK luar {kode} ({_sebut()}, "
+               f"{label_bobot(berat) + ' kg (' + sumber + ')' if ada_bobot else 'menunggu bobot'}, {jenis}, "
+               f"dari timbang {tiket['kode']}) MASUK — periksa penerimaan dan catat hasil QC bila diperlukan."),
         target_role="admin", prioritas="kuning",
         table_name="pk_purchase_batches", record_id=batch.id,
     )

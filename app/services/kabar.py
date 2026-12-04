@@ -18,6 +18,12 @@ from app.models import Notification, User
 
 #: Konstanta kompatibilitas pemanggil lama; daftar baru tidak dibatasi umur.
 HARI = 7
+UKURAN_HALAMAN = (10, 20, 50, 100)
+UKURAN_BAWAAN = 20
+
+
+def ukuran_halaman(nilai):
+    return nilai if nilai in UKURAN_HALAMAN else UKURAN_BAWAAN
 
 #: Peran yang membaca kabar mana. Kosakatanya `notifications.target_role` yang
 #: sudah dipakai lima penulisnya — bukan kosakata baru, supaya baris lama ikut
@@ -55,6 +61,7 @@ class Kabar:
     judul: str = ""
     referensi: str = ""
     lokasi: str = ""
+    petunjuk: str = ""
 
 
 async def keranjang(user: User) -> tuple[str, str | None]:
@@ -102,10 +109,24 @@ async def _cakupan(user):
     tabel_g1 = ['purchase_batches', 'drying_lots', 'milling_process',
                 'purchase_batch_qc', 'purchase_batch_qc_samples', 'milling_qc_logs']
     tabel_g2 = ['pk_purchase_batches', 'pk_rejections', 'polishing_process',
-                'outgoing_records', 'customer_returns', 'pk_purchase_qc_logs']
+                'customer_returns', 'pk_purchase_qc_logs']
     if gudang:
         syarat.append(or_(Notification.table_name.is_(None),
                           Notification.table_name.not_in(tabel_g2 if gudang == 'g1' else tabel_g1)))
+        # Sama dengan kartu tugas muat: gudang berasal dari jenis barang.
+        # Satu perintah campuran memang melibatkan kedua gudang. Catatan
+        # lama tanpa item yang dikenali mempertahankan pembaca G2 lamanya.
+        from app.models import OutgoingItem
+        from app.services.barang_keluar import GUDANG_ITEM
+        def item(jenis):
+            return (select(OutgoingItem.id).where(
+                OutgoingItem.outgoing_record_id == Notification.record_id,
+                OutgoingItem.item_type.in_(jenis)).correlate(Notification).exists())
+        cocok = item([k for k, g in GUDANG_ITEM.items() if g == gudang])
+        if gudang == 'g2':
+            cocok = or_(cocok, ~item(list(GUDANG_ITEM)))
+        syarat.append(or_(Notification.table_name.is_(None),
+                          Notification.table_name != 'outgoing_records', cocok))
     return syarat
 
 
@@ -147,6 +168,23 @@ async def daftar(db: AsyncSession, user: User, *, hari=None, jenis="", belum=Fal
 
 async def jumlah_baru(db: AsyncSession, user: User, *, hari=None) -> int:
     q = (await _pilih(user)).where(~_dibaca())
+    return int(await db.scalar(select(func.count()).select_from(q.subquery())))
+
+
+async def jumlah_hasil(db, user, *, jenis='', belum=False, sampai=None, sebelum=None):
+    """Jumlah seluruh hasil filter, tanpa mengambil isi arsip ke aplikasi."""
+    q = await _pilih(user)
+    if jenis:
+        q = q.where(Notification.tipe == jenis)
+    if belum:
+        q = q.where(~_dibaca())
+    if sampai is not None:
+        q = q.where(Notification.id <= sampai)
+    if sebelum is not None:
+        from sqlalchemy import tuple_
+        titik = await ambil(db, user, sebelum)
+        q = q.where(tuple_(Notification.created_at, Notification.id) <
+                    tuple_(titik.created_at, titik.id))
     return int(await db.scalar(select(func.count()).select_from(q.subquery())))
 
 
@@ -200,7 +238,8 @@ async def tujuan(db, user, n):
     from app.models import (PurchaseBatch, PkPurchaseBatch, PkRejection, DryingLot,
                             MillingProcess, PolishingProcess, InternalTransfer,
                             OutgoingRecord, CustomerReturn, PermintaanPk, PurchaseBatchQc,
-                            PurchaseBatchQcSample, MillingQcLog, PkPurchaseQcLog)
+                            PurchaseBatchQcSample, MillingQcLog, PkPurchaseQcLog,
+                            PermintaanTransferBarang)
     from app.web.api import _is_g1_operator, _is_g2_operator
     model = {
         'purchase_batch_qc': PurchaseBatchQc, 'purchase_batch_qc_samples': PurchaseBatchQcSample,
@@ -210,13 +249,14 @@ async def tujuan(db, user, n):
         'milling_process': MillingProcess, 'polishing_process': PolishingProcess,
         'internal_transfers': InternalTransfer, 'outgoing_records': OutgoingRecord,
         'customer_returns': CustomerReturn, 'permintaan_pk': PermintaanPk,
+        'permintaan_transfer_barang': PermintaanTransferBarang,
     }.get(n.table_name)
     if model is None or n.record_id is None:
         return None
     g1 = {'purchase_batches', 'drying_lots', 'milling_process',
           'purchase_batch_qc', 'purchase_batch_qc_samples', 'milling_qc_logs'}
     g2 = {'pk_purchase_batches', 'pk_rejections', 'polishing_process',
-          'outgoing_records', 'customer_returns', 'pk_purchase_qc_logs'}
+          'customer_returns', 'pk_purchase_qc_logs'}
     if n.table_name in g1 and not await _is_g1_operator(user):
         return None
     if n.table_name in g2 and not await _is_g2_operator(user):
@@ -267,6 +307,19 @@ async def tujuan(db, user, n):
             return f'/stok/pk/detail?gudang=g2&id={intake.id}&jasa={int(bool(intake.jasa_id))}' if intake else None
         return f'/riwayat-transfer/{obj.id}'
     if n.table_name == 'outgoing_records':
+        from app.peran import can_see_financials
+        if not can_see_financials(user) and await _is_g1_operator(user):
+            from app.models import OutgoingItem
+            from app.services.barang_keluar import gudang_perintah
+            items = list((await db.scalars(select(OutgoingItem).where(
+                OutgoingItem.outgoing_record_id == obj.id))).all())
+            if 'g1' not in gudang_perintah(items):
+                return None
+            # Halaman Pengiriman tetap berpagar G2/Admin. Operator G1
+            # menggunakan pintu Catat muatan yang sejak awal sudah sah.
+            return f'/barang-keluar/{obj.id}/muatan'
+        if not await _is_g2_operator(user):
+            return None
         return f'/barang-keluar/{obj.id}'
     if n.table_name == 'customer_returns':
         from app.peran import can_see_financials
@@ -275,6 +328,19 @@ async def tujuan(db, user, n):
         return f'/retur/{obj.id}'
     if n.table_name == 'permintaan_pk':
         return f'/pekerjaan/permintaan/{obj.id}'
+    if n.table_name == 'permintaan_transfer_barang':
+        from app.peran import can_see_financials
+        from app.services.transfer_lokasi import daftar as lokasi_transfer
+        from hmu_identitas.ruang_data import RuangData
+        if not can_see_financials(user):
+            return None
+        ruang = RuangData.lingkungan()
+        if ruang:
+            lokasi = await lokasi_transfer(db)
+            if any(lokasi.get(w, {}).get('company_id') != ruang.company_id
+                   for w in (obj.asal_id, obj.tujuan_id)):
+                return None
+        return f'/transfer-bertahap?tab=permintaan&permintaan={-obj.id}'
 
 
 async def lengkapi(db, baris):
@@ -283,14 +349,21 @@ async def lengkapi(db, baris):
     judul = {'pengeringan_telat': 'Pengeringan perlu diperbarui',
              'permintaan_pk': 'Permintaan transfer PK', 'barang_keluar': 'Barang keluar',
              'verifikasi_pk_luar': 'Penerimaan PK luar', 'pk_luar_ditolak': 'PK luar ditolak',
+             'transfer_barang': 'Permintaan transfer barang',
              'verifikasi_penyosohan': 'Hasil penyosohan',
              'verifikasi_harga_gabah': 'Verifikasi harga gabah'}
     sah = {'purchase_batches', 'pk_purchase_batches', 'pk_rejections', 'drying_lots',
            'milling_process', 'polishing_process', 'internal_transfers',
-           'outgoing_records', 'customer_returns', 'permintaan_pk'}
+           'outgoing_records', 'customer_returns', 'permintaan_pk',
+           'permintaan_transfer_barang'}
     model = {m.local_table.name: m.class_ for m in Base.registry.mappers if m.local_table.name in sah}
     for k in baris:
         k.judul = judul.get(k.tipe, k.tipe.replace('_', ' ').capitalize())
+        if k.tipe in ('verifikasi_pk_luar', 'verifikasi_harga_gabah'):
+            # Pesan historis tetap utuh. Jangan menjadikan instruksi harga
+            # yang sudah dibuang sebagai tugas baru ketika arsip dibaca.
+            k.petunjuk = ('Verifikasi harga tidak dikerjakan di PadiFlow. '
+                          'Buka catatan penerimaan untuk melihat status saat ini.')
         if k.table_name not in model or k.record_id is None:
             continue
         obj = await db.get(model[k.table_name], k.record_id)
@@ -304,6 +377,8 @@ async def lengkapi(db, baris):
             lot = await db.get(MillingProcess, obj.milling_process_id)
             if lot:
                 k.referensi = f'{lot.kode_proses} · Permintaan #{obj.id}'
+        if k.table_name == 'permintaan_transfer_barang':
+            k.referensi = f'PTR-{obj.waktu_minta:%Y%m%d}-{obj.id:04d}'
         if k.table_name in ('purchase_batches', 'drying_lots', 'milling_process'):
             k.lokasi = 'Gudang 1'
         elif k.table_name in ('pk_purchase_batches', 'pk_rejections', 'polishing_process'):

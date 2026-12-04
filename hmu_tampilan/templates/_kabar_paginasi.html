@@ -1,0 +1,12 @@
+<nav class="kb-pagination" aria-label="Halaman Kabar">
+ <p data-kb-range>{% if kabar_menunggu %}Jumlah menunggu data{% else %}{{ awal_kabar }}–{{ akhir_kabar }} dari {{ total_kabar }} kabar{% endif %}</p>
+ <form method="get" action="/kabar" class="kb-size" data-kb-size>
+  <input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="jenis" value="{{ jenis|default('') }}">
+  <label for="kb-size">Jumlah kabar</label><select id="kb-size" name="batas" aria-label="Jumlah kabar per halaman">
+  {% for n in ukuran_kabar %}<option value="{{ n }}"{% if batas==n %} selected{% endif %}>{{ n }}</option>{% endfor %}
+  </select><span data-kb-size-unit>per halaman</span><button type="submit" data-kb-size-submit>Tampilkan</button>
+ </form>
+ {% if lagi %}<a class="kb-more" data-kb-older rel="next" href="{{ href_kabar(sebelum=berikut) }}">Kabar sebelumnya</a>{% endif %}
+ {% if sebelum %}<a class="kb-more" data-kb-latest href="{{ href_kabar(sebelum=None,sampai=None) }}">Kembali ke kabar terbaru</a>{% endif %}
+ <div class="kb-load" data-kb-load hidden><p data-kb-load-status role="status"></p><button type="button" class="btn btn--kecil" data-kb-load-button>Muat lagi</button></div>
+</nav>
