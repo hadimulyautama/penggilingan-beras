@@ -755,7 +755,8 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                              akun=Depends(butuh_akun), referensi: str | None = None):
     """Ringkasan QC dan detail satu batch/proses dengan gerbang yang sama.
 
-    Batas daftar adalah 200 batch/proses, bukan putaran pembentuk rata-rata.
+    Daftar gabah internal dipaginasi per batch; reader legacy dibatasi 200
+    batch/proses, bukan putaran pembentuk rata-rata.
     Detail disaring di basis data dan tetap dapat membuka batch/proses lama.
     """
     from app.models import User
@@ -785,7 +786,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     grouped: dict[str, dict] = {}
     qc_detail = {}
-    paged=jenis=='gabah-basah' and referensi is None and not is_customer_read(request)
+    paged=jenis in ('gabah-basah','gabah-kering') and referensi is None and not is_customer_read(request)
     page_data={};batch_meta={}
     if paged:
         from app.web.paginasi_daftar import ukuran,nomor,metadata
@@ -840,9 +841,9 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                 def page_href(**changes):
                     q={k:v for k,v in request.query_params.items() if k not in ('buka','nilai','posisi_qc')}
                     q.update(batas=size,cari=cari);q.update(changes)
-                    return '/riwayat-qc/gabah-basah?'+urlencode(q)
+                    return '/riwayat-qc/'+jenis+'?'+urlencode(q)
                 def detail_href(ref,id):
-                    return '/riwayat-qc/gabah-basah/'+ref+'?'+urlencode(dict(kembali_qc=page_href(halaman=page,posisi_qc=id)))
+                    return '/riwayat-qc/'+jenis+'/'+ref+'?'+urlencode(dict(kembali_qc=page_href(halaman=page,posisi_qc=id)))
                 page_data=dict(DL=metadata(request),dl_label='batch',dl_size=size,dl_page=page,dl_total=total,dl_pages=pages,dl_cari=cari,dl_href=page_href,qc_detail_href=detail_href)
             else:
                 batch_terbaru=batch_terbaru.order_by(func.max(PurchaseBatchQcSample.created_at).desc(),PurchaseBatch.id.desc()).limit(200)
