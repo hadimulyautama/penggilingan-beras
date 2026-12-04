@@ -160,10 +160,12 @@ async def test_browser_paging_filter_retry_stale_back(pg,lengkap,width):
         else:
             await page.locator('[data-dl-next]').click();await page.wait_for_url(lambda u:'halaman=2' in u)
             await expect(page.locator('[data-dl-range]')).to_contain_text('21–40')
+        await page.get_by_label('Jumlah proses per halaman',exact=True).focus()
         await page.get_by_label('Jumlah proses per halaman',exact=True).select_option('50')
         await page.wait_for_url(lambda u:'batas=50' in u and 'halaman=' not in u)
         state['hold_older']=False;state['release'].set()
         await expect(page.locator('[data-dl-row]')).to_have_count(50)
+        await expect(page.get_by_label('Jumlah proses per halaman',exact=True)).to_be_focused()
         assert await page.evaluate('document.querySelector("#laci")===window._side&&document.querySelector(".bar")===window._header')
         await page.get_by_role('searchbox',name='Cari kode proses').fill('QC-PAG-0000')
         await page.get_by_role('searchbox',name='Cari kode proses').press('Enter')
@@ -204,6 +206,7 @@ async def test_failed_replace_retry_preserves_filter_and_controls(pg,lengkap):
         await page.get_by_role('searchbox',name='Cari kode proses').press('Enter')
         await asyncio.wait_for(state['replace_seen'].wait(),8)
         await expect(page.get_by_label('Jumlah proses per halaman',exact=True)).to_be_disabled()
+        await expect(page.locator('[data-dl-range]')).to_contain_text('belum tersedia')
         state['hold_replace']=False;state['replace_release'].set()
         await expect(page.locator('[data-dl-retry]')).to_be_visible()
         assert 'cari=TB-ZERO-UJI' in page.url

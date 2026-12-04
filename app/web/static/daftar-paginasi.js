@@ -16,7 +16,7 @@
  function alive(n,url){return root.isConnected&&document.querySelector('[data-daftar-page]')===root&&generation===n&&location.pathname+location.search===url&&sesi()===token;}
  function validate(doc){const next=doc.querySelector('[data-daftar-page]');if(!next||next.dataset.dlContext!==context||next.dataset.dlCap!==cap||doc.documentElement.dataset.versi!==version||doc.getElementById('formulir-sesi')?.dataset.token!==token||!next.querySelector('[data-dl-footer]')||!next.querySelector('[data-dl-filter]'))throw Error('Sesi, gudang atau versi berubah. Muat ulang halaman.');return next;}
  async function fetchPage(url,signal){const r=await fetch(address(url),{credentials:'same-origin',cache:'no-store',signal,headers:{'X-Pindah':'1'}});if(!r.ok||r.redirected)throw Error(r.status===401||r.status===403?'Akses atau sesi berubah. Muat ulang halaman.':'Daftar belum dapat dibaca. Coba lagi.');const doc=new DOMParser().parseFromString(await r.text(),'text/html');return {doc,next:validate(doc)};}
- function pager(ready){for(const x of footer().querySelectorAll('input,select,button'))x.disabled=!ready;for(const a of footer().querySelectorAll('a')){if(ready)a.removeAttribute('aria-disabled');else a.setAttribute('aria-disabled','true');}}
+ function pager(ready){for(const x of footer().querySelectorAll('input,select,button'))x.disabled=!ready;for(const a of footer().querySelectorAll('a')){if(ready){a.removeAttribute('aria-disabled');a.removeAttribute('tabindex');}else{a.setAttribute('aria-disabled','true');a.tabIndex=-1;}}}
  function currentRowsHidden(hidden){for(const n of root.querySelectorAll('[data-dl-row],[data-dl-empty]'))n.hidden=hidden;}
  function restore(){stopPosition();const id=new URLSearchParams(location.search).get('posisi_qc');if(!/^[1-9]\d{0,9}$/.test(id||''))return;const row=root.querySelector('[data-dl-row="'+id+'"]');if(!row)return;let frame,active=true;const url=location.pathname+location.search;
   const move=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(active&&root.isConnected&&location.pathname+location.search===url)row.scrollIntoView({block:'center'});});};
@@ -33,12 +33,12 @@
   for(const name of ['cari','batas'])filter.elements[name].value=next.querySelector('[data-dl-filter]').elements[name].value;
   for(const key of ['dlSize','dlPage','dlTotal'])root.dataset[key]=next.dataset[key];baseline=fields();
  }
- async function read(url,push=true){if(document.querySelector('dialog[open]'))return;stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController();controller=active;lastURL=target;
+ async function read(url,push=true){if(document.querySelector('dialog[open]'))return;stopMore();stopPosition();controller?.abort();const n=++generation,target=address(url),active=new AbortController(),focused=root.contains(document.activeElement)?document.activeElement:null;controller=active;lastURL=target;
   if(push&&location.pathname+location.search!==target)history.pushState({pindah:1},'',target);
-  currentRowsHidden(true);pager(false);state.textContent='Memuat daftar QC…';retry.hidden=true;root.setAttribute('aria-busy','true');const timer=setTimeout(()=>active.abort(),25000);
+  currentRowsHidden(true);pager(false);footer().querySelector('[data-dl-range]').textContent='Jumlah proses belum tersedia';const navLabel=footer().querySelector('[data-dl-nav] span');if(navLabel)navLabel.textContent='Membaca halaman…';state.textContent='Memuat daftar QC…';retry.hidden=true;root.setAttribute('aria-busy','true');const timer=setTimeout(()=>active.abort(),25000);
   try{const {doc,next}=await fetchPage(target,active.signal);if(!alive(n,target))return;
    if(window.PINDAH?.selaraskanChrome&&!PINDAH.selaraskanChrome(doc))throw Error('Konteks navigasi berubah. Muat ulang halaman.');
-   patch(next);pager(true);state.textContent='Daftar selesai dibaca.';setupMore();restore();if(window.PINDAH){PINDAH.lupakan();PINDAH.lupakanSentuhan();}
+   patch(next);pager(true);state.textContent='Daftar selesai dibaca.';if(focused&&document.activeElement===document.body){const target=focused.isConnected?focused:state;if(target===state)state.tabIndex=-1;target.focus({preventScroll:true});}setupMore();restore();if(window.PINDAH){PINDAH.lupakan();PINDAH.lupakanSentuhan();}
   }catch(e){if(alive(n,target)){state.textContent=e.name==='AbortError'?'Pembacaan terlalu lama. Coba lagi.':e.message;retry.hidden=false;}}
   finally{clearTimeout(timer);if(alive(n,target)){root.setAttribute('aria-busy','false');controller=null;}}
  }
