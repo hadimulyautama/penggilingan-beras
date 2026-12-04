@@ -37,7 +37,8 @@ async def test_baseline_fixed_200(pg,lengkap):
 
 @pytest.mark.parametrize('size',[10,20,50,100])
 async def test_native_sizes_total_order_filter_scope_and_limit(pg,lengkap,size):
-    ids=await seed(pg,lengkap,105);seen=[]
+    n=205 if size==100 else 105
+    ids=await seed(pg,lengkap,n);seen=[]
     def capture(conn,cursor,statement,params,ctx,many):
         if 'GROUP BY polishing_process.id' in statement and 'LIMIT' in statement and 'max(sampel_qc_sosoh.waktu_sampel)' in statement:
             seen.append(dict(ctx.compiled_parameters[0]))
@@ -48,10 +49,10 @@ async def test_native_sizes_total_order_filter_scope_and_limit(pg,lengkap,size):
         while url:
             r=await c.get(url,headers={'X-Pindah':'1'});assert r.status_code==200
             dom=BeautifulSoup(r.text,'html.parser');root=dom.select_one('[data-daftar-page]');rows=root.select('[data-dl-row]')
-            assert root['data-dl-total']=='105' and root['data-dl-size']==str(size) and len(rows)<=size
+            assert root['data-dl-total']==str(n) and root['data-dl-size']==str(size) and len(rows)<=size
             found.extend(int(x['data-dl-row']) for x in rows)
             nxt=root.select_one('[data-dl-next]');url=nxt['href'] if nxt else None
-        assert found==ids and len(set(found))==105
+        assert found==ids and len(set(found))==n
         assert seen and all(size in p.values() for p in seen)
         for bad in ['-1','0','25','bad','999999']:
             r=await c.get(PATH+'?batas='+bad+'&cari=QC-PAG',headers={'X-Pindah':'1'})
@@ -184,3 +185,35 @@ async def test_return_from_appended_group(pg,lengkap):
         await expect(page.locator('[data-dl-row="'+pid+'"]')).to_be_in_viewport()
         await page.set_viewport_size(dict(width=1440,height=850));await expect(page.locator('[data-dl-row]')).to_have_count(20)
         assert 'halaman=2' in page.url and not state['posts']
+
+async def test_failed_replace_retry_preserves_filter_and_controls(pg,lengkap):
+    await seed(pg,lengkap,45)
+    state=kondisi(hold_replace=True,fail_replace=True,replace_seen=asyncio.Event(),replace_release=asyncio.Event())
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as client:
+      async with browser_app(pg,client,390,state) as (page,origin):
+        await page.goto(origin+PATH+'?batas=20',wait_until='load');await expect(page.locator('[data-dl-row]')).to_have_count(20)
+        await page.evaluate('window._filter=document.querySelector("[data-dl-filter]");window._size=document.querySelector("[data-dl-size-form] select")')
+        await page.get_by_role('searchbox',name='Cari kode proses').fill('TB-ZERO-UJI')
+        await page.get_by_role('searchbox',name='Cari kode proses').press('Enter')
+        await asyncio.wait_for(state['replace_seen'].wait(),8)
+        await expect(page.get_by_label('Jumlah proses per halaman',exact=True)).to_be_disabled()
+        state['hold_replace']=False;state['replace_release'].set()
+        await expect(page.locator('[data-dl-retry]')).to_be_visible()
+        assert 'cari=TB-ZERO-UJI' in page.url
+        await page.locator('[data-dl-retry]').click();await expect(page.locator('[data-dl-range]')).to_have_text('0 proses')
+        assert await page.evaluate('document.querySelector("[data-dl-filter]")===window._filter&&document.querySelector("[data-dl-size-form] select")===window._size')
+        await page.go_back();await expect(page.locator('[data-dl-row]')).to_have_count(20)
+        await page.go_forward();await expect(page.locator('[data-dl-range]')).to_have_text('0 proses')
+        assert not state['posts']
+
+async def test_native_read_does_not_change_process_samples_or_audit(pg,lengkap):
+    await seed(pg,lengkap,21)
+    async def snapshot():
+      async with pg() as db:
+        return (list((await db.execute(select(PolishingProcess.id,PolishingProcess.status,PolishingProcess.waktu_mulai,PolishingProcess.waktu_selesai).order_by(PolishingProcess.id))).all()),
+          list((await db.execute(select(SampelQcSosoh.id,SampelQcSosoh.polishing_process_id,SampelQcSosoh.waktu_sampel,SampelQcSosoh.hasil_pada,SampelQcSosoh.dibatalkan_pada).order_by(SampelQcSosoh.id))).all()),await db.scalar(select(func.count()).select_from(ActivityLog)))
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
+      before=await snapshot()
+      for query in ['?batas=10','?batas=20&halaman=2','?batas=100&halaman=999','?batas=50&cari=QC-PAG-0000','?cari=none']:
+        r=await c.get(PATH+query,headers={'X-Pindah':'1'});assert r.status_code==200
+      assert await snapshot()==before
