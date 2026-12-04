@@ -30,6 +30,12 @@ async def browser_app(pg,client,width,state):
                 state['posts'].append(r.url.path)
             if r.url.path in ('/barang-masuk','/api/halaman-bertahap/barang-masuk'):
                 state['reads'].append(r.url.path+'?'+r.url.query)
+                if r.url.path=='/barang-masuk' and r.query_params.get('cari')=='TB-ZERO-UJI':
+                    if state.get('hold_replace'):
+                        state['replace_seen'].set();await state['replace_release'].wait()
+                    if state.get('fail_replace'):
+                        state['fail_replace']=False
+                        return await Response(status_code=503)(scope,receive,send)
                 if int(r.query_params.get('halaman','1') or 1)>1 and state.get('fail_older'):
                     state['fail_older']=False
                     return await Response(status_code=503)(scope,receive,send)
@@ -60,7 +66,7 @@ async def browser_app(pg,client,width,state):
                 # kegagalan layar, sama dengan harness HTTP native repo.
                 assert not errors,errors
             finally:
-                for name in ('release','initial_release'):
+                for name in ('release','initial_release','replace_release'):
                     if name in state:state[name].set()
                 await ctx.close();await browser.close()
     finally:
@@ -163,17 +169,62 @@ async def test_kembali_dari_kelompok_tambahan_dan_resize_ke_desktop(pg,lengkap):
         await row.click();await page.wait_for_url(lambda u:'/barang-masuk/'+tid+'?' in u)
         position_seen,position_release=asyncio.Event(),asyncio.Event()
         async def late_position(route):
-            response=await route.fetch();position_seen.set();await asyncio.wait_for(position_release.wait(),12)
+            headers={k:v for k,v in (await route.request.all_headers()).items() if k.lower() not in ('if-none-match','if-modified-since')}
+            response=await route.fetch(headers=headers);assert response.status==200
+            position_seen.set();await asyncio.wait_for(position_release.wait(),12)
             await route.fulfill(response=response)
+        await page.evaluate("document.addEventListener('load',e=>{if(e.target.tagName==='SCRIPT'&&e.target.src.includes('/penerimaan-posisi.js'))window._latePositionLoaded=true;},true)")
         await page.route('**/static/penerimaan-posisi.js*',late_position)
         await page.locator('a.bar__balik').click()
         await asyncio.wait_for(position_seen.wait(),8)
         await expect(page.locator('[data-bm-ticket="'+tid+'"]')).to_be_in_viewport()
         position_release.set()
-        await page.wait_for_function("document.querySelector('[data-posisi-penerimaan]')?.dataset.ready==='1'")
+        await page.wait_for_function('window._latePositionLoaded===true')
         await page.wait_for_url(lambda u:'posisi_tiket='+tid in u and 'halaman=2' in u)
         await expect(page.locator('[data-bm-ticket="'+tid+'"]')).to_be_in_viewport()
         await page.set_viewport_size(dict(width=1440,height=850))
         await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
         await expect(page.locator('[data-bm-prev]')).to_be_visible()
         assert not state['posts']
+
+
+async def test_mode_desktop_ke_hp_dan_kembali_tanpa_reload(pg,lengkap):
+    await seed(pg,65);state=kondisi()
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as client:
+      async with browser_app(pg,client,1440,state) as (page,origin):
+        await page.goto(origin+'/barang-masuk?status=diterima&cari=TB-CARI',wait_until='load')
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await page.evaluate('window._sameDocument=document.documentElement')
+        for width in [390,1440,390]:
+            await page.set_viewport_size(dict(width=width,height=850))
+            await expect(page.locator('[data-bm-size-unit]')).to_have_text('per muat' if width<700 else 'per halaman')
+            if width<700:
+                await page.locator('[data-bm-search]').scroll_into_view_if_needed()
+                await page.locator('[data-bm-more]').scroll_into_view_if_needed()
+                await expect(page.locator('[data-bm-ticket]')).to_have_count(40)
+            else:await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        assert await page.evaluate('document.documentElement===window._sameDocument')
+        assert not state['posts']
+
+
+async def test_footer_lama_tidak_membatalkan_filter_aktif_saat_loading_gagal(pg,lengkap):
+    await seed(pg,45)
+    state=kondisi(hold_replace=True,fail_replace=True,replace_seen=asyncio.Event(),replace_release=asyncio.Event())
+    async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g1']) as client:
+      async with browser_app(pg,client,1440,state) as (page,origin):
+        await page.goto(origin+'/barang-masuk?status=diterima&cari=TB-CARI',wait_until='load')
+        await expect(page.locator('[data-bm-ticket]')).to_have_count(20)
+        await page.get_by_role('searchbox',name='Cari nama, kode atau plat').fill('TB-ZERO-UJI')
+        await page.get_by_role('searchbox',name='Cari nama, kode atau plat').press('Enter')
+        await asyncio.wait_for(state['replace_seen'].wait(),8)
+        await expect(page.get_by_label('Jumlah tiket per halaman',exact=True)).to_be_disabled()
+        await expect(page.locator('[data-bm-next]')).to_have_attribute('aria-disabled','true')
+        await page.locator('[data-bm-next]').dispatch_event('click')
+        assert 'cari=TB-ZERO-UJI' in page.url
+        state['hold_replace']=False;state['replace_release'].set()
+        await expect(page.locator('[data-bm-error]')).to_be_visible()
+        await expect(page.get_by_label('Jumlah tiket per halaman',exact=True)).to_be_disabled()
+        await page.locator('[data-bm-retry]').click()
+        await expect(page.locator('[data-bm-range]')).to_have_text('0 tiket')
+        await expect(page.get_by_label('Jumlah tiket per halaman',exact=True)).to_be_enabled()
+        assert 'cari=TB-ZERO-UJI' in page.url and not state['posts']
