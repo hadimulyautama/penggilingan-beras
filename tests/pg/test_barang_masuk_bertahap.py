@@ -79,7 +79,7 @@ async def test_shell_menjaga_pilihan_belum_diketahui_tanpa_identitas_buatan(pg, 
         assert 'Pelanggan tidak ditemukan' not in node.get_text()
 
 
-async def test_data_mempertahankan_25_sort_filter_dan_detail_native(pg, lengkap):
+async def test_data_mempertahankan_20_sort_filter_dan_detail_native(pg, lengkap):
     await seed(pg, 60)
     async with await _klien(pg, role=P.ADMIN) as c:
         before = await _sidik(pg)
@@ -88,7 +88,7 @@ async def test_data_mempertahankan_25_sort_filter_dan_detail_native(pg, lengkap)
         data = await c.get('/api/halaman-bertahap/barang-masuk?' + query)
         assert native.status_code == data.status_code == 200
         expected, actual = root(native.text), root(data.json()['html'])
-        assert len(actual.select('.masuk-baris')) == 25
+        assert len(actual.select('.masuk-baris')) == 20
         assert [a['href'] for a in actual.select('.masuk-baris')] == [a['href'] for a in expected.select('.masuk-baris')]
         assert '60 hasil' in actual.get_text() and 'Halaman 2 dari 3' in actual.get_text()
         assert str(actual) == str(expected)
