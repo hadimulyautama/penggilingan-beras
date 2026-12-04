@@ -755,7 +755,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                              akun=Depends(butuh_akun), referensi: str | None = None):
     """Ringkasan QC dan detail satu batch/proses dengan gerbang yang sama.
 
-    Daftar gabah/PK hasil giling internal dipaginasi per batch/proses; reader legacy dibatasi 200
+    Daftar internal dipaginasi per batch/proses; reader legacy dibatasi 200
     batch/proses, bukan putaran pembentuk rata-rata.
     Detail disaring di basis data dan tetap dapat membuka batch/proses lama.
     """
@@ -786,7 +786,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     grouped: dict[str, dict] = {}
     qc_detail = {}
-    paged=jenis in ('gabah-basah','gabah-kering','pk-hasil-giling') and referensi is None and not is_customer_read(request)
+    paged=jenis in ('gabah-basah','gabah-kering','pk-hasil-giling','pk-luar') and referensi is None and not is_customer_read(request)
     page_data={};item_meta={}
     if paged:
         from app.web.paginasi_daftar import ukuran,nomor,metadata
@@ -804,10 +804,12 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
         total=await db.scalar(select(func.count()).select_from(stmt.subquery()))
         pages=max(1,(total+size-1)//size);current=min(page,pages)
         query=stmt.add_columns(kode.label('ref'),func.max(waktu).label('stamp'),func.max(event_id).label('event_id'))
-        if jenis=='pk-hasil-giling':
+        if jenis in ('pk-hasil-giling','pk-luar'):
             from sqlalchemy.orm import aliased
-            log=aliased(MillingQcLog)
-            first_event=(select(log.id).where(log.milling_process_id==model.id)
+            from app.models import PkPurchaseQcLog
+            log_model,foreign=(MillingQcLog,'milling_process_id') if jenis=='pk-hasil-giling' else (PkPurchaseQcLog,'pk_purchase_batch_id')
+            log=aliased(log_model)
+            first_event=(select(log.id).where(getattr(log,foreign)==model.id)
                 .order_by(log.waktu,log.id).limit(1).correlate(model).scalar_subquery())
             # Native menyusun putaran PK dari yang tertua, lalu stable-sort
             # proses menurut waktu terakhir. Pertahankan tie tampilan itu.
@@ -817,7 +819,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
             query=query.order_by(func.max(waktu).desc(),func.max(event_id).desc(),model.id.desc())
         identities=(await db.execute(query.limit(size).offset((current-1)*size))).all()
         def order_key(row):
-            if jenis!='pk-hasil-giling':
+            if jenis not in ('pk-hasil-giling','pk-luar'):
                 return row.stamp.isoformat()+'|'+str(row.event_id).zfill(20)+'|'+str(row.id).zfill(20)
             def micros(value):
                 return (value.astimezone(ZoneInfo('UTC'))-datetime(1,1,1,tzinfo=ZoneInfo('UTC')))//timedelta(microseconds=1)
@@ -830,7 +832,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
             return '/riwayat-qc/'+jenis+'?'+urlencode(q)
         def detail_href(ref,id):
             return '/riwayat-qc/'+jenis+'/'+ref+'?'+urlencode(dict(kembali_qc=page_href(halaman=current,posisi_qc=id)))
-        page_data=dict(DL=metadata(request),dl_label='proses' if jenis=='pk-hasil-giling' else 'batch',dl_size=size,dl_page=current,dl_total=total,dl_pages=pages,dl_cari=cari,dl_href=page_href,qc_detail_href=detail_href)
+        page_data=dict(DL=metadata(request),dl_label='proses' if jenis=='pk-hasil-giling' else 'lot' if jenis=='pk-luar' else 'batch',dl_size=size,dl_page=current,dl_total=total,dl_pages=pages,dl_cari=cari,dl_href=page_href,qc_detail_href=detail_href)
         return select(model.id).where(model.id.in_([row.id for row in identities]))
 
 
@@ -923,11 +925,15 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
         elif jenis == "pk-luar":
             from app.models import PkPurchaseQcLog, User
-            batch_terbaru = (select(PkPurchaseQcLog.pk_purchase_batch_id)
-                .join(PkPurchaseBatch,PkPurchaseBatch.id==PkPurchaseQcLog.pk_purchase_batch_id)
-                .where(batas_qc(baca_user,PkPurchaseBatch),PkPurchaseQcLog.pk_purchase_batch_id.in_(request.state.portal_scope.ids(PkPurchaseBatch)) if is_customer_read(request) else True)
-                .group_by(PkPurchaseQcLog.pk_purchase_batch_id)
-                .order_by(func.max(PkPurchaseQcLog.waktu).desc()).limit(200))
+            batch_terbaru = (select(PkPurchaseBatch.id)
+                .join(PkPurchaseQcLog,PkPurchaseQcLog.pk_purchase_batch_id==PkPurchaseBatch.id)
+                .where(batas_qc(baca_user,PkPurchaseBatch),PkPurchaseBatch.id.in_(request.state.portal_scope.ids(PkPurchaseBatch)) if is_customer_read(request) else True)
+                .group_by(PkPurchaseBatch.id))
+            if paged:
+                batch_terbaru=await pilih_entitas(db,batch_terbaru,PkPurchaseBatch,PkPurchaseBatch.kode_batch,
+                    PkPurchaseQcLog.waktu,PkPurchaseQcLog.id)
+            else:
+                batch_terbaru=batch_terbaru.order_by(func.max(PkPurchaseQcLog.waktu).desc()).limit(200)
             hasil = (await db.execute(
                 select(PkPurchaseBatch, PkPurchaseQcLog, Supplier.nama_supplier, User.nama)
                 .join(PkPurchaseQcLog, PkPurchaseQcLog.pk_purchase_batch_id == PkPurchaseBatch.id)

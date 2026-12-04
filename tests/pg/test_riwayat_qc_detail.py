@@ -65,7 +65,7 @@ async def test_daftar_menaut_ke_detail_dan_semua_hasil_tersimpan(pg,qc):
             daftar=await c.get('/riwayat-qc/'+jenis)
             path=f'/riwayat-qc/{jenis}/{ref}'
             assert daftar.status_code==200
-            if jenis in ('gabah-basah','gabah-kering','pk-hasil-giling'):
+            if jenis in ('gabah-basah','gabah-kering','pk-hasil-giling','pk-luar'):
                 from urllib.parse import urlsplit
                 root=BeautifulSoup(daftar.text,'html.parser').select_one('[data-daftar-page]')
                 assert any(not urlsplit(a['href']).scheme and not urlsplit(a['href']).netloc and urlsplit(a['href']).path==path for a in root.select('[data-dl-row] a[href]'))
