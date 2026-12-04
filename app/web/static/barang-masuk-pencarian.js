@@ -6,7 +6,7 @@
   // HTML rilis lama boleh bertemu asset baru saat upgrade/rollback. Tanpa
   // penanda otoritatif, pertahankan GET form/link native; jangan membuat stamp.
   let schemas;try{schemas=JSON.parse(root.dataset.bmSchemas);}catch(_){return;}
-  if(!root.dataset.bmContext||!root.dataset.bmCap||!schemas?.belum||!schemas?.diterima)return;
+  if(!root.dataset.bmContext||!root.dataset.bmCap||!schemas?.belum||!schemas?.diterima||!root.querySelector('[data-bm-pagination]'))return;
   root.dataset.siap='1';
   root.querySelector('[data-bm-bootstrap]')?.setAttribute('hidden','');
   const search=root.querySelector('[data-bm-search]'),input=search.querySelector('[name=cari]'),name=search.querySelector('[name=pemasok]');
