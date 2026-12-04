@@ -7,6 +7,9 @@
 <main class="riwayat-detail rhs rqd{% if jenis!='beras-hasil-sosoh' %} rqd-list{% endif %}" data-halaman-bertahap data-kind="{{ SHELL.kind }}" data-qc-label="{{ judul }}" data-stamp="{{ SHELL.stamp }}" data-url="{{ SHELL.data_url }}">
  <div data-rqd-category-slot></div>
  {% if jenis=='beras-hasil-sosoh' %}
+  <link rel="stylesheet" href="/static/daftar-paginasi.css?v={{ VERSI }}">
+  <form method="get" action="/riwayat-qc/beras-hasil-sosoh" data-dl-filter role="search"><input type="hidden" name="batas" value="20"><label>Cari kode proses <input class="fld" type="search" name="cari" maxlength="120" value="" disabled aria-describedby="qc-baca-status"></label><button class="btn" type="submit" disabled>Cari</button></form>
+  <footer class="dl-pagination" data-dl-footer><span data-dl-range>Jumlah proses belum tersedia</span><form method="get" action="/riwayat-qc/beras-hasil-sosoh" data-dl-size-form><label>Jumlah proses <span data-dl-unit>per halaman</span><select class="fld" name="batas" aria-label="Jumlah proses per halaman" disabled aria-describedby="qc-baca-status">{% for size in [10,20,50,100] %}<option value="{{ size }}"{{ ' selected' if size==20 }}>{{ size }}</option>{% endfor %}</select></label><button class="btn" type="submit" data-dl-apply disabled>Terapkan</button></form><nav aria-label="Halaman daftar QC" data-dl-nav></nav><div data-dl-more hidden></div></footer>
   {% include '_qc_sosoh_daftar_aksi.html' %}
   <section class="riwayat-detail__card" data-qc-rice-frame><h2>Proses dan sampel QC</h2><p class="bantu" data-qc-rice-columns>Kode proses · Sampel · Menunggu hasil QC · Status proses</p><div data-qc-rice-body data-shell-table-wrap aria-busy="true"><p>Catatan QC sedang dibaca.</p></div></section>
  {% else %}

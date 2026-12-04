@@ -140,8 +140,12 @@ async def test_browser_paging_filter_retry_stale_back(pg,lengkap,width):
       async with browser_app(pg,client,width,state) as (page,origin):
         await page.goto(origin+PATH,wait_until='load');await asyncio.wait_for(state['initial_held'].wait(),8)
         assert not any('halaman=2' in x for x in state['reads'])
+        await expect(page.get_by_label('Jumlah proses per halaman',exact=True)).to_have_value('20')
+        await expect(page.get_by_label('Jumlah proses per halaman',exact=True)).to_be_disabled()
+        await page.evaluate('window._initialSize=document.querySelector("[data-dl-size-form] select");window._initialSearch=document.querySelector("[data-dl-filter] input[name=cari]")')
         state['hold_initial']=False;state['initial_release'].set()
         await expect(page.locator('[data-dl-row]')).to_have_count(20)
+        assert await page.evaluate('document.querySelector("[data-dl-size-form] select")===window._initialSize&&document.querySelector("[data-dl-filter] input[name=cari]")===window._initialSearch')
         await page.evaluate('window._side=document.querySelector("#laci");window._header=document.querySelector(".bar")')
         if width<700:
             state['fail_older']=True

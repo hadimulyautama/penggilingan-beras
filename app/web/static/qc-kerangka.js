@@ -28,6 +28,13 @@
   if(rice){
    frame.riceFrame=root.querySelector('[data-qc-rice-frame]');frame.rows=Array.from(nextRoot.children).filter(n=>n.matches('section.riwayat-detail__card')||n.tagName==='P'&&!n.hasAttribute('data-qc-rice-actions'));
    frame.actions=root.querySelector('[data-qc-rice-actions]');frame.nextActions=nextRoot.querySelector('[data-qc-rice-actions]');
+   frame.riceForms=[];
+   for(const selector of ['[data-dl-filter]','[data-dl-size-form]']){
+    const oldForm=root.querySelector(selector),newForm=nextRoot.querySelector(selector);if(!oldForm||!newForm)continue;
+    const schema=f=>Array.from(f.elements).map(x=>[x.name,x.type]).sort().toString();
+    if(oldForm.method!=='get'||newForm.method!=='get'||oldForm.getAttribute('action')!==newForm.getAttribute('action')||schema(oldForm)!==schema(newForm))throw Error('Pilihan daftar QC berubah. Muat ulang halaman.');
+    frame.riceForms.push([oldForm,newForm]);
+   }
    if(!frame.riceFrame?.querySelector('[data-qc-rice-body]')||!frame.rows.length||(frame.actions?.outerHTML||'')!==(frame.nextActions?.outerHTML||''))throw Error('Tindakan atau daftar QC beras berubah. Muat ulang halaman.');
   }else{
    frame.stats=root.querySelector('[data-qc-summary]');frame.nextStats=nextRoot.querySelector('.riwayat-detail__card');
@@ -47,6 +54,9 @@
    const marker=document.createComment('qc-rows');frame.rows[0].before(marker);
    frame.riceFrame.querySelector('[data-qc-rice-body]').replaceChildren(...frame.rows);marker.replaceWith(frame.riceFrame);
    if(frame.actions)frame.nextActions.replaceWith(frame.actions);
+   for(const [oldForm,newForm] of frame.riceForms){
+    Array.from(oldForm.elements).forEach((field,i)=>{const value=newForm.elements[i];field.value=value.value;field.disabled=value.disabled;if(!value.disabled)field.removeAttribute('aria-describedby');});newForm.replaceWith(oldForm);
+   }
   }else{
    const values=frame.nextStats.querySelectorAll('strong');frame.stats.querySelectorAll('strong').forEach((n,i)=>{n.textContent=values[i].textContent;});frame.nextStats.replaceWith(frame.stats);
    const head=frame.grid.querySelector(header),scroll=frame.grid.querySelector('.tabel-standar__scroll');
