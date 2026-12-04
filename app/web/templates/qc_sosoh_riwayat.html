@@ -5,8 +5,8 @@
 {% from '_riwayat_qc_alat.html' import alat, panduan_qc with context %}
 <link rel="stylesheet" href="/static/riwayat-sosoh-desain.css?v={{ VERSI }}">
 <link rel="stylesheet" href="/static/riwayat-qc-desain.css?v={{ VERSI }}">
-<main class="riwayat-detail rhs rqd" data-riwayat-qc data-rqd-beras>
-{% if qc_sosoh is defined %}<a class="rhs-back" href="/riwayat-qc/beras-hasil-sosoh">← Kembali ke daftar Riwayat QC beras</a>{% endif %}
+<main class="riwayat-detail rhs rqd" data-riwayat-qc data-rqd-beras{% if DL %} data-daftar-page data-dl-context="{{ DL.konteks }}" data-dl-cap="{{ DL.cap }}" data-dl-size="{{ dl_size }}" data-dl-page="{{ dl_page }}" data-dl-total="{{ dl_total }}"{% endif %}>
+{% if qc_sosoh is defined %}<a class="rhs-back" href="{{ kembali_qc or '/riwayat-qc/beras-hasil-sosoh' }}">← Kembali ke daftar Riwayat QC beras</a>{% endif %}
   {% if qc_sosoh is defined %}<header class="rhs-header"><h1>Riwayat QC beras hasil sosoh</h1><p class="rhs-code">{{ qc_kode }}</p><p class="rhs-meta">{{ qc_sosoh.sampel|length }} sampel · {{ qc_sosoh.menunggu }} menunggu hasil lab</p>{{ alat() }}</header>{% elif not LAPORAN_NAV %}{{ alat() }}{% endif %}
   {% if qc_sosoh is defined %}
     <div class="rhs-actions" data-rqd-proses-aksi><a class="btn btn--kecil" href="{{ proses_href }}">Lihat proses {{ qc_kode }}</a></div>
@@ -15,9 +15,13 @@
     <template data-rqd-rice-origin><section class="riwayat-detail__card"><h2>Asal pemeriksaan &amp; penelusuran</h2><dl class="qc-fields"><div><dt>Proses sosoh</dt><dd>{{ qc_kode }}</dd></div><div><dt>Sampel tercatat</dt><dd>{{ qc_sosoh.sampel|length }}</dd></div><div><dt>Menunggu hasil lab</dt><dd>{{ qc_sosoh.menunggu }}</dd></div></dl><a class="btn" href="{{ proses_href }}">Lihat proses {{ qc_kode }}</a><p>Identitas pengambil, waktu sampel, pemeriksa, waktu isi lab, catatan dan alasan pembatalan tetap tersedia pada Sampel &amp; hasil. Sampel yang dibatalkan tetap tersimpan dan dikeluarkan dari pemetaan.</p></section></template>
   {% else %}
     <div data-rqd-category-slot></div>
+    {% if DL %}<link rel="stylesheet" href="/static/daftar-paginasi.css?v={{ VERSI }}">
+    <form method="get" action="/riwayat-qc/beras-hasil-sosoh" data-dl-filter role="search"><input type="hidden" name="batas" value="{{ dl_size }}"><label>Cari kode proses <input class="fld" type="search" name="cari" maxlength="120" value="{{ dl_cari }}"></label><button class="btn" type="submit">Cari</button></form>
+    <div role="status" data-dl-state></div><button class="btn" type="button" data-dl-retry hidden>Coba lagi</button>{% endif %}
     {% include '_qc_sosoh_daftar_aksi.html' %}
-    {% for p in proses_qc %}<section class="riwayat-detail__card"><h2><a href="/riwayat-qc/beras-hasil-sosoh/{{ p.kode }}">{{ p.kode }}</a></h2><p>{{ p.jumlah }} sampel · {{ p.menunggu }} menunggu hasil QC · {{ 'proses berjalan' if p.status == 'proses' else 'proses selesai' }}</p></section>
-    {% else %}<p>Belum ada sampel QC beras. Sampel dapat dicatat sebelum hasil timbang.</p>{% endfor %}
+    {% for p in proses_qc %}<section class="riwayat-detail__card"{% if DL %} data-dl-row="{{ p.id }}" data-dl-order="{{ p.urutan }}"{% endif %}><h2><a href="{{ qc_detail_href(p.id,p.kode) }}">{{ p.kode }}</a></h2><p>{{ p.jumlah }} sampel · {{ p.menunggu }} menunggu hasil QC · {{ 'proses berjalan' if p.status == 'proses' else 'proses selesai' }}</p></section>
+    {% else %}<p data-dl-empty>{{ 'Tidak ada proses yang sesuai pencarian.' if dl_cari else 'Belum ada sampel QC beras. Sampel dapat dicatat sebelum hasil timbang.' }}</p>{% endfor %}
+    {% if DL %}{% include '_daftar_paginasi.html' %}<script src="/static/daftar-paginasi.js?v={{ VERSI }}" defer></script>{% endif %}
   {% endif %}
 {{ panduan_qc() }}
 </main>
