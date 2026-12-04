@@ -51,11 +51,10 @@
 <div data-bm-error role="alert"{% if not gagal %} hidden{% endif %}>Daftar penerimaan gagal dimuat. Isian dan filter tetap tersedia. <button type="button" class="btn btn--kecil" data-bm-retry>Coba lagi</button></div>
 <div data-bm-results{% if bm_loading %} aria-busy="true"{% endif %}>
 {% if bm_loading or gagal or not jumlah %}{% include '_barang_masuk_tabel_keadaan.html' %}{% else %}
-{% if status=='belum' %}{{ benda.blok('Tiket timbang masuk',menunggu,alamat=request.url.path,listview=true,tabel='bahan') }}{% else %}{% include '_daftar_penerimaan_pencarian.html' %}{% endif %}
+{% if status=='belum' %}{{ benda.blok('Tiket timbang masuk',menunggu,alamat=request.url.path,listview=true,tabel='bahan',tiket_meta=meta_tiket) }}{% else %}{% include '_daftar_penerimaan_pencarian.html' %}{% endif %}
 {% endif %}
-{% if status!='diterima' and not bm_loading and not gagal and halaman_akhir>1 %}<nav class="saring bm-halaman" aria-label="Halaman penerimaan" data-bm-nav>{% if halaman>1 %}<a class="btn btn--kecil" href="{{ href(halaman=halaman-1) }}">Sebelumnya</a>{% endif %}<span>Halaman {{ halaman }} dari {{ halaman_akhir }} · 25 per halaman</span>{% if halaman<halaman_akhir %}<a class="btn btn--kecil" href="{{ href(halaman=halaman+1) }}">Berikutnya</a>{% endif %}</nav>{% endif %}
 </div>
-{% if status=='diterima' %}{% include '_barang_masuk_paginasi.html' %}{% else %}<div data-bm-pagination hidden></div>{% endif %}
+{% include '_barang_masuk_paginasi.html' %}
 </section><dialog class="lembar" id="lembar"></dialog><div class="kabar" id="kabar" role="status"></div>
 {% endblock %}
 {% block kaki %}{% import '_kerja_navigasi.html' as nav with context %}{{ nav.kaki(buka,nilai) }}<script src="/static/barang-masuk.js?v={{ VERSI }}" defer></script><script src="/static/barang-masuk-pencarian.js?v={{ VERSI }}" defer></script><script src="/static/penerimaan-posisi.js?v={{ VERSI }}&bm=20261101.4" data-posisi-penerimaan="{{ akun.user.id }}:{{ VIEW }}:{{ LIHAT_SEBAGAI or '' }}" defer></script>{% endblock %}

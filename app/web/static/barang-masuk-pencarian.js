@@ -175,10 +175,10 @@
   function siapkanMore(){
    stopMore();const footer=root.querySelector('[data-bm-pagination]'),form=footer?.querySelector('[data-bm-size-form]');
    if(form){form.querySelector('[data-bm-size-unit]').textContent=matchMedia('(max-width:650px)').matches?'per muat':'per halaman';if(typeof form.requestSubmit==='function')form.querySelector('[data-bm-size-submit]').hidden=true;}
-   if(root.dataset.bmStatus!=='diterima'||root.hasAttribute('data-bm-shell')||!window.IntersectionObserver||!matchMedia('(max-width:650px)').matches)return;
+   if(!['belum','diterima'].includes(root.dataset.bmStatus)||root.hasAttribute('data-bm-shell')||!window.IntersectionObserver||!matchMedia('(max-width:650px)').matches)return;
    const more=footer?.querySelector('[data-bm-more]'),button=more?.querySelector('[data-bm-more-button]'),message=more?.querySelector('[data-bm-more-status]');
    if(!more||!button||!message)return;
-   const url=location.pathname+location.search,total=Number(root.dataset.bmTotal),size=Number(root.dataset.bmSize);
+   const kind=root.dataset.bmStatus,url=location.pathname+location.search,total=Number(root.dataset.bmTotal),size=Number(root.dataset.bmSize);
    let pageNumber=Number(root.dataset.bmPageNumber),href=footer.querySelector('[data-bm-next]')?.getAttribute('href'),active=true,busy=false,failed=false,scrolled=false,fetcher;
    const first=(pageNumber-1)*size+1,seen=new Set(Array.from(result.querySelectorAll('[data-bm-ticket]'),x=>Number(x.dataset.bmTicket)));
    function obsolete(){return !active||!root.isConnected||location.pathname+location.search!==url||tokenSesi()!==originalToken;}
@@ -191,11 +191,15 @@
      if(obsolete())return;if(!response.ok||response.redirected)throw Error('Tiket berikutnya belum dapat dibaca.');
      const doc=new DOMParser().parseFromString(await response.text(),'text/html'),fresh=doc.querySelector('[data-bm-page]');
      if(obsolete())return;
-     if(!fresh||fresh.dataset.bmContext!==context||fresh.dataset.bmCap!==cap||doc.documentElement.dataset.versi!==version||doc.getElementById('formulir-sesi')?.dataset.token!==originalToken||fresh.dataset.bmStatus!=='diterima'||Number(fresh.dataset.bmTotal)!==total||Number(fresh.dataset.bmSize)!==size||Number(fresh.dataset.bmPageNumber)!==pageNumber+1||fresh.hasAttribute('data-bm-shell')||fresh.querySelector('[data-bm-error]:not([hidden])'))throw Error('Daftar atau sesi berubah. Muat ulang daftar untuk melanjutkan.');
-     const list=result.querySelector('.masuk-daftar'),rows=Array.from(fresh.querySelectorAll('[data-bm-results] .masuk-baris[data-bm-ticket]')),ids=rows.map(x=>Number(x.dataset.bmTicket)),last=Math.min(...seen);
-     if(!list||!ids.length||ids.length>size||new Set(ids).size!==ids.length||ids.some((id,i)=>!Number.isSafeInteger(id)||id<=0||seen.has(id)||id>=last||i&&id>=ids[i-1])||seen.size+ids.length>total-first+1)throw Error('Urutan daftar berubah. Muat ulang daftar untuk melanjutkan.');
+     if(!fresh||fresh.dataset.bmContext!==context||fresh.dataset.bmCap!==cap||doc.documentElement.dataset.versi!==version||doc.getElementById('formulir-sesi')?.dataset.token!==originalToken||fresh.dataset.bmStatus!==kind||Number(fresh.dataset.bmTotal)!==total||Number(fresh.dataset.bmSize)!==size||Number(fresh.dataset.bmPageNumber)!==pageNumber+1||fresh.hasAttribute('data-bm-shell')||fresh.querySelector('[data-bm-error]:not([hidden])'))throw Error('Daftar atau sesi berubah. Muat ulang daftar untuk melanjutkan.');
+     const selector=kind==='diterima'?'.masuk-baris[data-bm-ticket]':'[data-bm-ticket]',list=result.querySelector(kind==='diterima'?'.masuk-daftar':'[data-blok] > .antrian-tabel-scroll > .grup'),rows=Array.from(fresh.querySelectorAll('[data-bm-results] '+selector)),ids=rows.map(x=>Number(x.dataset.bmTicket));
+     const oldRows=Array.from(result.querySelectorAll('[data-bm-ticket]'));
+     const key=row=>kind==='diterima'?String(Number(row.dataset.bmTicket)).padStart(20,'0'):row.dataset.bmOrder;
+     const keys=rows.map(key),last=key(oldRows[oldRows.length-1]);
+     if(!list||!last||!ids.length||ids.length>size||new Set(ids).size!==ids.length||ids.some((id,i)=>!Number.isSafeInteger(id)||id<=0||seen.has(id)||!keys[i]||keys[i]>=last||i&&keys[i]>=keys[i-1])||seen.size+ids.length>total-first+1)throw Error('Urutan daftar berubah. Muat ulang daftar untuk melanjutkan.');
      // Seluruh validasi selesai sebelum satu baris pun dipasang.
      for(const row of rows){seen.add(Number(row.dataset.bmTicket));list.append(document.importNode(row,true));}
+     const count=result.querySelector('[data-blok] > .lbl [data-jumlah]');if(count)count.textContent=String(seen.size);
      pageNumber++;href=fresh.querySelector('[data-bm-next]')?.getAttribute('href');
      footer.querySelector('[data-bm-range]').textContent=first+'–'+(first+seen.size-1)+' dari '+total+' tiket';
      const next=footer.querySelector('[data-bm-next]');if(next){if(href)next.href=href;else next.remove();}

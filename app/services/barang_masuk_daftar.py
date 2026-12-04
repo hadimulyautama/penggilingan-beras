@@ -8,7 +8,6 @@ from app.penggilingan.peta_jenis import PETA_MASUK
 from app.penggilingan.gudang1.services import timbang_link as timbang
 from app.services import barang_masuk as masuk, berjalan, penerimaan_historis
 
-UKURAN_HALAMAN = 25
 UKURAN_DITERIMA = (10, 20, 50, 100)
 
 
@@ -129,7 +128,7 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
     names = list((await db.scalars(text(base + ' SELECT DISTINCT nama FROM dasar WHERE '+_filter()+' ORDER BY nama'),p)).all())
     where = _filter() + " AND (:pemasok='' OR nama=:pemasok) AND cari ILIKE :cari ESCAPE '\\'"
     count = await db.scalar(text(base + ' SELECT count(*) FROM dasar WHERE '+where),p)
-    ukuran=ukuran_diterima(batas) if status=='diterima' else UKURAN_HALAMAN
+    ukuran=ukuran_diterima(batas)
     last=max(1,(count+ukuran-1)//ukuran)
     try: page=min(last,max(1,int(halaman)))
     except (ValueError,TypeError): page=1

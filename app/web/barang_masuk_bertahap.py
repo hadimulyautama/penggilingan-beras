@@ -54,7 +54,7 @@ async def kerangka(request, akun, konteks):
         jumlah=None, total_belum=None, total_diterima=None,
         menunggu=[], riwayat=[], meta_tiket={}, nama_saring=[],
         pelanggan_saring='', halaman=1, halaman_akhir=1,
-        batas=ukuran_diterima(request.query_params.get('batas')) if p['status']=='diterima' else 25,
+        batas=ukuran_diterima(request.query_params.get('batas')),
         href=lambda **q: tautan(request, '/barang-masuk', **q),
         buka='', nilai='', BM_STAMP=penanda(request, akun, 'barang-masuk'),
         BM_DATA_URL='/api/halaman-bertahap/barang-masuk' +

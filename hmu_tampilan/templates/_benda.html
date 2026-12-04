@@ -290,7 +290,7 @@
   {% endif %}
 {%- endmacro %}
 
-{% macro blok(judul, daftar, rapat=False, alamat="/aksi", listview=False, tabel=False, progres=False, aksi_utama=False) -%}
+{% macro blok(judul, daftar, rapat=False, alamat="/aksi", listview=False, tabel=False, progres=False, aksi_utama=False, tiket_meta=none) -%}
   {% if daftar %}
   {% set kelas = "padat" if rapat else "benda" %}
   {% set dasar = dasar_borang(alamat) %}
@@ -298,6 +298,9 @@
      Menyaring dengan membaca innerText berarti ikut membaca label, satuan,
      dan kepingan fase — lalu mengetik "kg" menampilkan semuanya. #}
   {% macro tanda(b) -%}
+ {# Penanda opsional hanya untuk daftar tiket berizin milik pemanggil.
+    Satu simpul kartu mewakili satu tiket di desktop maupun ponsel. #}
+ {% if tiket_meta and tiket_meta.get(b.kode) %}{% set t=tiket_meta[b.kode] %} id="bm-ticket-{{ t.id }}" data-bm-ticket="{{ t.id }}" data-bm-order="{{ '1' if t.status_tiket=='TERBUKA' else '0' }}|{{ t.tanggal.isoformat() }}|{{ '%020d'|format(t.id) }}"{% endif %}
  data-proses="{{ visual.jenis(b) }}" data-konteks="{{ milik.konteks(b) }}" data-nilai="{{ b.nilai or b.kode }}" data-kepemilikan="{{ b.kepemilikan|default('periksa', true) }}" data-pemilik="{{ b.pemilik_tampil or '' }}" data-cari="{{ ((b.judul or '') ~ ' ' ~ b.kode ~ ' ' ~ (b.sub or '') ~ ' ' ~ b.isi ~ ' ' ~ (b.tiket_kode or '') ~ ' ' ~ (b.komoditas or '') ~ ' ' ~ (b.kendaraan or '') ~ ' ' ~ ('jasa' if b.status_jasa else 'bukan jasa' if b.status_jasa is not none else ''))|lower }}" data-sup="{{ b.judul or '' }}"
   {%- endmacro %}
   <div data-blok{% if tabel %} class="antrian-listview antrian-listview--tabel tabel-standar{% if tabel == 'packing' %} antrian-listview--tabel-packing{% endif %}"{% elif listview %} class="antrian-listview daftar-standar"{% else %} class="daftar-standar"{% endif %}>
