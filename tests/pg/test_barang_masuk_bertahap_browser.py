@@ -44,7 +44,12 @@ async def peramban(client, width):
                 await route.abort()
                 return
             if u.path == '/api/aliran':
-                await route.fulfill(status=204, body='')
+                # Respons SSE yang berbentuk benar. 204 tiruan dapat memicu
+                # pageerror CORS WebKit saat reload; jangan menyaring galat
+                # browser aktif untuk menutup artefak transport itu.
+                await route.fulfill(status=200, content_type='text/event-stream',
+                                    headers={'Cache-Control':'no-store'},
+                                    body=': fixture heartbeat\n\n')
                 return
             if request.method != 'GET':
                 posts.append(u.path)
