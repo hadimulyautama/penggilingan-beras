@@ -5,6 +5,7 @@ the same schedule/limits and tested payload parser with an external observer.
 """
 from __future__ import annotations
 import argparse
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -195,6 +196,8 @@ class Run:
         require(memory()['available']>=2240*MIB,'CAPACITY_BELOW_2240_MIB')
         require(not self.docker('ps','-q').stdout.strip(),'HOST_HAS_OTHER_CONTAINERS')
         self.docker('network','create','--internal','--label',self.label,self.net)
+        net=json.loads(self.docker('network','inspect',self.net).stdout)[0]
+        require(net['Internal'] and net['Labels'].get('hmu.rehearsal.owner')==self.owner,'NETWORK_ATTESTATION')
         volume=self.owner+'-data';self.docker('volume','create','--label',self.label,volume)
         pgfile=self.fileenv('pg.env',dict(POSTGRES_USER='fixture',POSTGRES_PASSWORD=self.password,
             POSTGRES_DB=self.db,POSTGRES_INITDB_ARGS='--auth-host=scram-sha-256 --auth-local=trust'))
@@ -253,14 +256,23 @@ class Run:
             '--memory','1024m','--memory-swap','1024m','--cpus','2','--pids-limit','160',
             '--env-file',str(self.envs[label]),self.images[label])
         self.active=cname
-        code="import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2).read().decode())"
+        actual=json.loads(self.docker('inspect',cname).stdout)[0];hc=actual['HostConfig']
+        require(actual['Image']==self.images[label] and actual['Config']['Labels'].get('hmu.rehearsal.owner')==self.owner,'APP_IMAGE_OR_OWNER')
+        require(actual['Config']['Entrypoint']==['/entrypoint.sh'] and actual['Config']['Cmd']==['python','-m','app.server'],'APP_NATIVE_COMMAND')
+        require(hc['Memory']==1024*MIB and hc['MemorySwap']==1024*MIB and hc['NanoCpus']==2000000000 and hc['PidsLimit']==160,'APP_LIMIT_ATTESTATION')
+        require(hc['NetworkMode']==self.net and not hc.get('PortBindings') and not hc.get('Privileged') and not hc.get('Binds'),'APP_NETWORK_OR_MOUNT')
+        code="import urllib.request,json;r=urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2);print(json.dumps(dict(status=r.status,cache_control=r.headers.get('cache-control'),body=json.loads(r.read()))))"
         while time.monotonic()-started<100:
             self.check()
             p=self.docker('exec',cname,'python','-B','-c',code,timeout=4,check=False)
             if p.returncode==0:
-                h=json.loads(p.stdout)
+                wire=json.loads(p.stdout);h=wire['body']
                 if h['status']=='ok':
+                    require(wire['status']==200 and 'no-store' in wire['cache_control'],'HEALTH_CACHE_POLICY')
                     require(h['build']['commit']==COMMITS[label] and h['company_id']==self.company and h['skema']['selaras'],'HEALTH_IDENTITY')
+                    require(h['health_schema']==1 and h['app']=='padiflow','HEALTH_SCHEMA')
+                    stamp=datetime.fromisoformat(h['checked_at'].replace('Z','+00:00'))
+                    require(stamp.tzinfo is not None and -5<=time.time()-stamp.timestamp()<=90,'HEALTH_FRESHNESS')
                     break
             time.sleep(.4)
         else:raise RuntimeError('APP_READINESS_TIMEOUT')
