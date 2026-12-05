@@ -4,7 +4,7 @@ Official PadiFlow app-server READ ONLY configuration probe on exactlive750 found
 
 Pinned official library/postgres:18.6 indexe3d24f69 and amd64e923a22a/config8bca9649 digest-verified overTLS. ImagePGDATA=/var/lib/postgresql/18/docker and volume=/var/lib/postgresql, so nativefixture mount follows this exact metadata. No productionengine/config/schema change. Nativeguard now requires actual18.6/on/4MB/auto. Small PG/browser jobs pin the same image and read actualengine settings before testing. PG16functional artifacts retained as priorproof, not relabeled PG18.
 
-Before native18: new exactPG/browserSUCCESS IDs must replace explicitpending nativegate; pending gate fails beforebuild/seed. HTTPmixed50%100k/page20/N100resource/deadline/thresholds unchanged. PG18plan comparison required before representativeHTTP because optimizerversion differs. No CI/fullproductionload or unmeasured productionclaim.
+Native18 admission reads exactPG47582730695/browser47582733742 onworkflow9addab86 and requiresbothcompletedSUCCESS beforebuild/seed. PG79alreadyPASS; do notdispatchnative untilbrowserfinalSUCCESS. HTTPmixed50%100k/page20/N100resource/deadline/thresholds unchanged. PG18plan comparison required before representativeHTTP because optimizerversion differs. No CI/fullproductionload or unmeasured productionclaim.
 
 ---
 ## Current HTTP benchmark scenario (962, declared before execution)
