@@ -128,7 +128,7 @@ async def test_operator_browser_known_and_historical_rows(pg, lokasi, width):
                 await page.locator('#buka-laci').click()
             await page.locator('#laci a[href="/barang-masuk"]').click()
             root = page.locator('[data-bm-page]')
-            await expect(root.locator('[data-bm-read-status]')).to_contain_text('Data siap')
+            await expect(root.locator('[data-bm-read-status]')).to_have_text('Daftar penerimaan selesai dibaca.')
             await page.locator('nav[aria-label="Bagian Barang Masuk"] a[href*="status=diterima"]').click()
             await expect(root).to_have_attribute('data-bm-status', 'diterima')
             await expect(root).to_have_attribute('data-bm-total', str(expected['jumlah']))
