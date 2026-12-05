@@ -69,6 +69,7 @@ class Run:
         self.label='hmu.rehearsal.owner='+self.owner
         self.password=secrets.token_urlsafe(24);self.secret=secrets.token_urlsafe(32)
         self.envs={};self.images={};self.names=[];self.active=None;self.cancel=None
+        self.app_cpus=1.5;self.pg_cpus=1 if mode=='diagnostic' else 2
         self.observations=[];self.stop_observer=threading.Event();self.thread=None
         self.state=dict(status='PREPARING',owner=self.owner,commits=COMMITS,mode=mode,
             production_access=False,production_image=False,alternative_rebuild=True,
@@ -76,8 +77,8 @@ class Run:
         self.state['executor']=dict(os=platform.platform(),architecture=platform.machine(),
             python=platform.python_version(),cpus=os.cpu_count(),workflow_sha=os.environ.get('GITHUB_SHA'),
             run_id=os.environ.get('GITHUB_RUN_ID'),postgres_image=POSTGRES,python_image=PYTHON)
-        self.state['resource_profile']=dict(name='official_ubuntu_dedicated',app_cpus=2,
-            postgres_cpus=1,driver_cpus=.25,minimum_host_cpus=4,
+        self.state['resource_profile']=dict(name='official_ubuntu_db_resource_trace',app_cpus=self.app_cpus,
+            postgres_cpus=self.pg_cpus,driver_cpus=.25,minimum_host_cpus=4,
             app_mib=1024,postgres_mib=768,driver_mib=192,reserve_mib=256,
             comparable_to_mac_profile=False)
         self.private=self.out/'private';self.private.mkdir(mode=0o700)
@@ -145,7 +146,9 @@ class Run:
                 require((m['swap_in'],m['swap_out'])==(self.before_mem['swap_in'],self.before_mem['swap_out']),'HOST_SWAP_ACTIVITY')
                 allnames=self.docker('ps','--format','{{.Names}}',timeout=2).stdout.splitlines()
                 require(all(n.startswith(self.owner+'-') for n in allnames),'FOREIGN_DOCKER_WORKLOAD')
-                obs=dict(at=time.time(),host=m,app=None,database=self.dbstats())
+                obs=dict(at=time.time(),host=m,app=None,app_name=self.active,
+                    database=self.dbstats(),postgres=self.cg(self.pg))
+                require(obs['postgres']['limit']==768*MIB and obs['postgres']['events'].get('oom',0)==0 and obs['postgres']['events'].get('oom_kill',0)==0,'POSTGRES_MEMORY_OR_OOM')
                 require(obs['database']['waiting_locks']==0,'DATABASE_LOCK_WAIT')
                 require(obs['database']['connections']<=10,'DATABASE_CONNECTION_LIMIT')
                 name=self.active
@@ -211,7 +214,7 @@ class Run:
             POSTGRES_DB=self.db,POSTGRES_INITDB_ARGS='--auth-host=scram-sha-256 --auth-local=trust'))
         self.names.append(self.pg)
         self.docker('run','-d','--name',self.pg,'--label',self.label,'--network',self.net,
-            '--memory','768m','--memory-swap','768m','--cpus','1','--pids-limit','128',
+            '--memory','768m','--memory-swap','768m','--cpus',str(self.pg_cpus),'--pids-limit','128',
             '--env-file',str(pgfile),'--mount','type=volume,src='+volume+',dst=/var/lib/postgresql/data',POSTGRES)
         end=time.monotonic()+50
         while time.monotonic()<end:
@@ -263,13 +266,13 @@ class Run:
         cname=self.owner+'-leg-'+str(leg)+'-'+label.lower();self.names.append(cname)
         started=time.monotonic()
         self.docker('run','-d','--name',cname,'--label',self.label,'--network',self.net,
-            '--memory','1024m','--memory-swap','1024m','--cpus','2','--pids-limit','160',
+            '--memory','1024m','--memory-swap','1024m','--cpus',str(self.app_cpus),'--pids-limit','160',
             '--env-file',str(self.envs[label]),self.images[label])
         self.active=cname
         actual=json.loads(self.docker('inspect',cname).stdout)[0];hc=actual['HostConfig']
         require(actual['Image']==self.images[label] and actual['Config']['Labels'].get('hmu.rehearsal.owner')==self.owner,'APP_IMAGE_OR_OWNER')
         require(actual['Config']['Entrypoint']==['/entrypoint.sh'] and actual['Config']['Cmd']==['python','-m','app.server'],'APP_NATIVE_COMMAND')
-        require(hc['Memory']==1024*MIB and hc['MemorySwap']==1024*MIB and hc['NanoCpus']==2000000000 and hc['PidsLimit']==160,'APP_LIMIT_ATTESTATION')
+        require(hc['Memory']==1024*MIB and hc['MemorySwap']==1024*MIB and hc['NanoCpus']==int(self.app_cpus*1000000000) and hc['PidsLimit']==160,'APP_LIMIT_ATTESTATION')
         require(hc['NetworkMode']==self.net and not hc.get('PortBindings') and not hc.get('Privileged') and not hc.get('Binds'),'APP_NETWORK_OR_MOUNT')
         code="import urllib.request,json;r=urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2);print(json.dumps(dict(status=r.status,cache_control=r.headers.get('cache-control'),body=json.loads(r.read()))))"
         while time.monotonic()-started<100:
@@ -286,7 +289,7 @@ class Run:
                     break
             time.sleep(.4)
         else:raise RuntimeError('APP_READINESS_TIMEOUT')
-        self.state['legs'].append(dict(leg=leg,variant=label,source=COMMITS[label],startup_seconds=time.monotonic()-started,health=h))
+        self.state['legs'].append(dict(leg=leg,variant=label,source=COMMITS[label],startup_seconds=time.monotonic()-started,health=h,postgres_before=self.cg(self.pg),postgres_cpus=self.pg_cpus))
         return cname
 
     def stop(self,name):
@@ -300,7 +303,7 @@ class Run:
         (self.out/(name+'-startup.log')).write_text(self.redact(logs.stdout+logs.stderr))
         self.docker('rm',name)
         self.state['legs'][-1].update(memory=stats,graceful_exit=0,stopped=True,
-            stop_seconds=time.monotonic()-started)
+            stop_seconds=time.monotonic()-started,postgres_after=self.cg(self.pg))
 
     def drive(self,label,leg,count,access):
         name=self.start(label,leg);rows=[]
@@ -308,7 +311,7 @@ class Run:
             cookies={access[label]['cookie_name']:access[label]['cookie'],access[label]['csrf_name']:access[label]['csrf']},
             caps=[x['cap'] for x in access.values()],last_body_mono=self.last_body,
             deadline_mono=self.deadline)
-        cfg['warmups']=4 if count==29 else count
+        cfg['warmups']=4 if count in (20,29) else count
         p=subprocess.Popen(['docker','exec','-i','-w','/tmp',self.driver,'python','-u','-B','/tmp/leg_driver.py'],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         p.stdin.write(json.dumps(cfg));p.stdin.close()
@@ -336,6 +339,22 @@ class Run:
         self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
         before=self.verification('before')
         access={k:self.helper(k,'helper_native.py','access','SERIAL_HELPER_RESULT=') for k in COMMITS}
+        if self.mode=='diagnostic':
+            self.state['diagnostics']=[]
+            for leg,cpus in enumerate((1,2),1):
+                self.check();require(self.active is None,'PG_RESOURCE_CHANGE_WHILE_APP_ACTIVE')
+                pgmeta=json.loads(self.docker('inspect',self.pg).stdout)[0]
+                require(pgmeta['Config']['Labels'].get('hmu.rehearsal.owner')==self.owner,'FOREIGN_POSTGRES_RESOURCE')
+                self.docker('update','--cpus',str(cpus),self.pg)
+                pgmeta=json.loads(self.docker('inspect',self.pg).stdout)[0]
+                require(pgmeta['HostConfig']['NanoCpus']==cpus*1000000000 and pgmeta['HostConfig']['Memory']==768*MIB,'POSTGRES_CPU_ATTESTATION')
+                self.pg_cpus=cpus
+                rows=self.drive('A',leg,20,access)
+                self.state['diagnostics'].append(dict(leg=leg,source=BASELINE,postgres_cpus=cpus,app_cpus=self.app_cpus,rows=rows))
+                self.save();print('NATIVE_STAGE=resource-diagnostic-complete',leg,cpus,flush=True)
+            after=self.verification('after');require(before==after,'DIAGNOSTIC_TABLE_OR_READER_DRIFT')
+            self.check();self.state.update(status='PASS_NATIVE_DIAGNOSTIC',integrity_identical=True,aggregation_allowed=False,elapsed_seconds=time.monotonic()-self.timed_start)
+            self.save();return
         for index,label in enumerate('AB',1):
             rows=self.drive(label,index,8,access)
             self.state['calibration'][label]=dict(rows=rows,decision=calibration(rows));self.save()
@@ -401,7 +420,7 @@ class Run:
         self.save()
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--mode',choices=['calibration','benchmark'],required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--mode',choices=['calibration','benchmark','diagnostic'],required=True);a=p.parse_args()
     require(sys.platform=='linux' and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_OS')=='Linux','OFFICIAL_UBUNTU_ACTIONS_ONLY')
     require(os.environ.get('G1_NATIVE_ADMISSION')=='SYNTHETIC_D306_SERIAL_ONLY','NATIVE_ADMISSION_REQUIRED')
     pre=memory()

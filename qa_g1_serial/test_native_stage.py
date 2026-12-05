@@ -22,7 +22,11 @@ class Contracts(unittest.TestCase):
         c=self.config();c['target']='production';self.assertRaises(AssertionError,d.validate,c)
 
     def test_driver_rejects_changed_volume(self):
-        c=self.config();c['count']=20;self.assertRaises(AssertionError,d.validate,c)
+        c=self.config();c['count']=19;self.assertRaises(AssertionError,d.validate,c)
+
+    def test_diagnostic_count_is_not_a_benchmark_count(self):
+        c=self.config();c['count']=20
+        self.assertEqual(d.validate(c)['count'],20)
 
     def test_driver_rejects_different_warmup(self):
         c=self.config();c['warmups']=0;self.assertRaises(AssertionError,d.validate,c)
