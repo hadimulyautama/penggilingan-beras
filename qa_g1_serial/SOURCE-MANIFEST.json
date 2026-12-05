@@ -35,7 +35,7 @@
     "parameter_probe": "Exact typed statement prepares on empty owned prefix before100k seed, rowcount0 and rollback required"
   },
   "native_stage.py": {
-    "current_sha256": "55477832b606d8f48625346bbfbe92f6dd914e499aedb04b857a55b9c40643b7",
+    "current_sha256": "33426db3e211b8d66c6d979c49b05fdabcb2cbe8cbc12b977a5938cb5ff76962",
     "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
   },
   "test_native_stage.py": {

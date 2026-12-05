@@ -247,6 +247,9 @@ class Run:
             if not self.docker('exec',self.pg,'pg_isready','-U','fixture','-d',self.db,check=False).returncode:break
             time.sleep(.4)
         else:raise RuntimeError('POSTGRES_STARTUP_TIMEOUT')
+        profile_sql="SELECT json_build_object('version',current_setting('server_version_num'),'jit',current_setting('jit'),'work_mem',current_setting('work_mem'),'plan_cache_mode',current_setting('plan_cache_mode'))"
+        self.state['database_profile']=json.loads(self.docker('exec',self.pg,'psql','-U','fixture','-d',self.db,'-Atc',profile_sql).stdout)
+        require(self.state['database_profile']==dict(version='180006',jit='on',work_mem='4MB',plan_cache_mode='auto'),'PRE_SEED_LIVE_ENGINE_PROFILE_MISMATCH')
         room=str(uuid.uuid4())
         self.common=dict(DATABASE_URL=f'postgresql+asyncpg://fixture:{self.password}@{self.pg}:5432/{self.db}',
             SECRET_KEY=self.secret,APP_TIMEZONE='Asia/Jakarta',WEB_CONCURRENCY='1',
