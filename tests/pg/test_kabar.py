@@ -169,7 +169,7 @@ async def test_urutan_tanggal_mendahului_prioritas(pg, orang):
     from app.services.kabar import daftar
 
     await _tulis(pg, tipe="permintaan_pk", untuk="admin", prioritas="merah",
-                 pesan="MERAH", umur_hari=2)
+                 pesan="MERAH", umur_hari=1)
     await _tulis(pg, tipe="permintaan_pk", untuk="admin", pesan="kuning 1")
     await _tulis(pg, tipe="permintaan_pk", untuk="admin", pesan="kuning 2")
 
@@ -180,7 +180,7 @@ async def test_urutan_tanggal_mendahului_prioritas(pg, orang):
     assert [x.pesan for x in k[:2]] == ["kuning 2", "kuning 1"]
 
 
-async def test_histori_lama_tetap_tersedia(pg, orang):
+async def test_kabar_lebih_dua_hari_tidak_tampil(pg, orang):
     """Daftar yang harus dipencet supaya bersih akan menumpuk di layar orang
     yang bekerja dengan satu tangan, lalu berhenti dibuka."""
     from app.models import User
@@ -192,8 +192,8 @@ async def test_histori_lama_tetap_tersedia(pg, orang):
 
     async with pg() as db:
         u = await db.get(User, orang["admin"])
-        assert [x.pesan for x in await daftar(db, u)] == ["baru", "lama"]
-        assert await jumlah_baru(db, u) == 2
+        assert [x.pesan for x in await daftar(db, u)] == ["baru"]
+        assert await jumlah_baru(db, u) == 1
 
 
 async def test_membuka_daftar_tidak_menandai_otomatis(pg, orang):

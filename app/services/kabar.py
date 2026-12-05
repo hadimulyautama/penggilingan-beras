@@ -16,8 +16,7 @@ from hmu_identitas import peran as P
 from app.database import now_local
 from app.models import Notification, User
 
-#: Konstanta kompatibilitas pemanggil lama; daftar baru tidak dibatasi umur.
-HARI = 7
+from app.services.retensi_kabar import HARI, masih_berlaku
 UKURAN_HALAMAN = (10, 20, 50, 100)
 UKURAN_BAWAAN = 20
 
@@ -95,12 +94,12 @@ async def _cakupan(user):
     # Super Admin membaca gabungan seluruh penerima, termasuk kabar operator.
     # Cakupan yang sama dipakai daftar, badge, buka, dan status baca pribadi.
     if P.super_saja(user.role):
-        return []
+        return [masih_berlaku()]
     peran, gudang = await keranjang(user)
     if gudang == P.TANPA:
         # Satu pagar untuk daftar, badge, histori, buka, dan status pribadi.
         return [literal(False)]
-    syarat = [or_(Notification.target_role == peran, Notification.target_role.is_(None))]
+    syarat = [masih_berlaku(), or_(Notification.target_role == peran, Notification.target_role.is_(None))]
     terlarang = [t for t, g in TIPE_GUDANG.items() if gudang and g != gudang]
     if terlarang:
         syarat.append(Notification.tipe.not_in(terlarang))
@@ -141,7 +140,8 @@ async def _pilih(user):
 
 async def daftar(db: AsyncSession, user: User, *, hari=None, jenis="", belum=False,
                  batas=None, offset=0, sampai=None, sebelum=None) -> list[Kabar]:
-    # Histori tidak dibatasi umur. Urutan tanggal dan id membuat halaman stabil
+    # Umur maksimal 48 jam berlaku juga untuk badge, cursor dan status baca.
+    # Urutan tanggal dan id membuat halaman stabil
     # untuk timestamp sama; daftar web memakai jendela id saat pertama dibuka.
     q = await _pilih(user)
     if sebelum is not None:
@@ -221,6 +221,8 @@ async def tandai(db, user, *, dibaca, id_=None):
         sumber = sumber.where(Notification.id == id_)
     # INSERT SELECT: semua histori dalam cakupan, tanpa batas halaman dan tanpa
     # memuat ribuan id ke aplikasi. Upsert aman untuk dua perangkat bersamaan.
+    # Cleanup melewati parent yang sedang ditandai; FK penanda tetap aman.
+    sumber = sumber.with_for_update(read=True, key_share=True, of=Notification)
     sumber = sumber.with_only_columns(
         literal(user.id), Notification.id,
         literal(dibaca))

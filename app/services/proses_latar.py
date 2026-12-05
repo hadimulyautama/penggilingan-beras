@@ -13,11 +13,12 @@ async def hidup(app):
     from app.services.kledo_scheduler import run_kledo_scheduler
     from app.services.scheduler import run_late_drying_scheduler
     from app.services.retur_pekerja import jalankan
+    from app.services.retensi_kabar import jalankan as bersihkan_kabar
     for seed in (seed_master,seed_akun_awal):
         try:await seed()
         except Exception:log.exception('Inisialisasi %s gagal',seed.__name__)
     tasks=[asyncio.create_task(fn()) for fn in
-        (run_late_drying_scheduler,run_sinkron_bobot_poller,run_kledo_scheduler,jalankan)]
+        (run_late_drying_scheduler,run_sinkron_bobot_poller,run_kledo_scheduler,jalankan,bersihkan_kabar)]
     log.info('Pekerja latar siap; satu pemilik untuk seluruh proses web.')
     try:yield
     finally:

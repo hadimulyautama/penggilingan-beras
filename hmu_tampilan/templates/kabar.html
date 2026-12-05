@@ -27,7 +27,7 @@
       <button data-kabar-semua class="kb-link" {% if not baru %}disabled{% endif %}>Tandai semua dibaca</button>
     </form>
   </div>
-  <p class="kb-caption">Kabar mencatat peristiwa. Buka catatan terkait untuk melihat status pekerjaan saat ini.</p>
+  <p class="kb-caption">Kabar disimpan maksimal 2 hari (48 jam); setelah itu dihapus permanen. Kabar mencatat peristiwa. Buka catatan terkait untuk melihat status pekerjaan saat ini.</p>
   <div data-kb-list>
   {% for tanggal, baris in grup.items() %}
   <h2 class="kb-day" data-kabar-day="{{ tanggal }}">{{ tanggal }}</h2>

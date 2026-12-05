@@ -17,11 +17,11 @@ async def test_status_pribadi_seluruh_histori_dan_tidak_mengubah_peristiwa(pg, o
     async with pg() as db:
         a, b = await db.get(User, orang['op1']), await db.get(User, orang['op2'])
         assert len(await svc.daftar(db, a, batas=30)) == 30
-        assert await svc.jumlah_baru(db, a) == 65
+        assert await svc.jumlah_baru(db, a) == 55
         await svc.tandai(db, a, dibaca=True)
         assert await svc.jumlah_baru(db, a) == 0
-        assert await svc.jumlah_baru(db, b) == 65
-        assert len(await svc.daftar(db, a)) == 65
+        assert await svc.jumlah_baru(db, b) == 55
+        assert len(await svc.daftar(db, a)) == 55
         assert set(await db.scalars(select(Notification.status))) == {'baru'}
         assert await db.scalar(select(func.count()).select_from(Notification)) == 65
         id_ = (await svc.daftar(db, a))[0].id

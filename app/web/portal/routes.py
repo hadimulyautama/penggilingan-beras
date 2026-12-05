@@ -280,8 +280,9 @@ async def ownership(request):
 
 def notice_predicate(scope):
     from app.models import Notification
-    return or_(false(),*(and_(Notification.table_name==table,Notification.record_id.in_(ids))
-                 for table,ids in scope.resources.items() if ids))
+    from app.services.retensi_kabar import masih_berlaku
+    return and_(masih_berlaku(), or_(false(),*(and_(Notification.table_name==table,Notification.record_id.in_(ids))
+                 for table,ids in scope.resources.items() if ids)))
 
 
 async def notice_rows(db,scope):
@@ -326,7 +327,7 @@ async def notice_status(request:Request,notice_id:int|None=None,reader=Depends(r
     if ident is not None and ident<1:raise HTTPException(422,'Identitas kabar tidak valid.')
     target=None
     async with SessionLocal() as db:
-        q=select(Notification).where(notice_predicate(scope))
+        q=select(Notification).where(notice_predicate(scope)).with_for_update(read=True,key_share=True)
         if ident:q=q.where(Notification.id==ident)
         notices=(await db.scalars(q)).all()
         if ident and not notices:missing()
