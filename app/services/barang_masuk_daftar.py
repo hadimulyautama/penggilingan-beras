@@ -44,6 +44,13 @@ def sumber_diterima(g1, g2, terbatas=False):
         lokasi=f"coalesce(warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='{old}'))"
         if table=='purchase_batches':
             lokasi="coalesce(warehouse_id,(SELECT warehouse_id FROM dryers WHERE id=purchase_batches.dryer_id),(SELECT d.warehouse_id FROM dryers d JOIN drying_lots dl ON dl.dryer_id=d.id JOIN drying_lot_batches lb ON lb.drying_lot_id=dl.id WHERE lb.purchase_batch_id=purchase_batches.id LIMIT 1),(SELECT id FROM warehouses WHERE kode_fungsi='g1'))"
+        if table=='purchase_batches' and g1 and not g2 and terbatas:
+            # Partisi saling lepas: lokasi eksplisit tetap menang atas riwayat.
+            # Hanya baris tanpa lokasi yang memakai rantai fallback native.
+            # Ini pembaca G1 terbatas saja; tidak mengubah sumber/izin tindakan.
+            sumber.append(f'SELECT {tid} AS tid,jasa_id,warehouse_id FROM {table} WHERE {where} AND warehouse_id IS NOT NULL AND warehouse_id=:lokasi_id')
+            sumber.append(f'SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table} WHERE {where} AND warehouse_id IS NULL AND {lokasi}=:lokasi_id')
+            continue
         if terbatas:where+=' AND '+lokasi+'=:lokasi_id'
         sumber.append(f'SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table} WHERE {where}')
     return ' UNION ALL '.join(sumber) or 'SELECT NULL::integer AS tid,NULL::integer AS jasa_id,NULL::integer AS warehouse_id WHERE false'
