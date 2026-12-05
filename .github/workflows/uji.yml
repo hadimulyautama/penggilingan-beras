@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: g1-baca
-        options: [g1-baca, g1-kalibrasi, g1-benchmark]
+        options: [g1-baca, g1-paritas, g1-kalibrasi, g1-benchmark]
 permissions:
   contents: read
 concurrency:
@@ -41,11 +41,11 @@ jobs:
       OWNER_BROWSER: ${{ matrix.browser }}
       UJI_BROWSER_PEMBARUAN: '1'
       DETAIL_OUT: ${{ github.workspace }}/bukti
-      RAILWAY_GIT_COMMIT_SHA: d3068f04c79a06faf7aad448bd1534b67ec60875
+      RAILWAY_GIT_COMMIT_SHA: 750cfa17b8283daa6be2d9af8a80da998269803c
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d3068f04c79a06faf7aad448bd1534b67ec60875
+          ref: 750cfa17b8283daa6be2d9af8a80da998269803c
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -96,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d3068f04c79a06faf7aad448bd1534b67ec60875
+          ref: 750cfa17b8283daa6be2d9af8a80da998269803c
           fetch-depth: 0
           persist-credentials: false
           path: product
@@ -111,7 +111,7 @@ jobs:
           python-version: '3.11'
       - name: Verifikasi exact product dan harness
         run: |
-          test "$(git -C product rev-parse HEAD)" = d3068f04c79a06faf7aad448bd1534b67ec60875
+          test "$(git -C product rev-parse HEAD)" = 750cfa17b8283daa6be2d9af8a80da998269803c
           test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
           python -m py_compile harness/qa_g1_serial/*.py
       - name: Kalibrasi atau benchmark serial sintetis saja
@@ -127,3 +127,67 @@ jobs:
           path: |
             bukti-native/*.json
             bukti-native/*.log
+
+  g1-pg-parity:
+    if: ${{ github.event.inputs.cakupan == 'g1-paritas' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
+        env:
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_g1_parity
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 10s
+          --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
+      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
+      RAILWAY_GIT_COMMIT_SHA: 750cfa17b8283daa6be2d9af8a80da998269803c
+      DETAIL_OUT: ${{ github.workspace }}/bukti
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 750cfa17b8283daa6be2d9af8a80da998269803c
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Dependensi resmi
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Reproduksi commit lain pada helper lama
+        run: |
+          mkdir -p bukti
+          git show d3068f04c79a06faf7aad448bd1534b67ec60875:app/services/pemilik_silo_baca.py > app/services/pemilik_silo_baca.py
+          set +e
+          python -m pytest -q -o verbosity_assertions=0 tests/pg/test_pemilik_silo_baca.py::test_unrelated_commit_checks_owners_without_rebuilding_cards --junitxml=bukti/red.xml > bukti/red.log 2>&1
+          code=$?
+          set -e
+          git restore app/services/pemilik_silo_baca.py
+          test "$code" = 1
+          python - <<'PYTHON'
+          import xml.etree.ElementTree as E
+          r=E.parse('bukti/red.xml').getroot()
+          assert len(r.findall('.//failure'))==1 and not r.findall('.//error')
+          assert 'assert 2 == 1' in r.find('.//failure').text
+          PYTHON
+      - name: Seluruh paritas G1 dan fallback pada kandidat exact
+        run: |
+          test "$(git rev-parse HEAD)" = "$RAILWAY_GIT_COMMIT_SHA"
+          git diff --exit-code -- app
+          python -m pytest -q -o verbosity_assertions=0 tests/pg/test_barang_masuk_identitas_awal.py tests/pg/test_pemilik_silo_baca.py tests/pg/test_barang_masuk_pencarian.py -k 'not test_operator_browser' --junitxml=bukti/green.xml
+          python - <<'PYTHON'
+          import xml.etree.ElementTree as E
+          r=E.parse('bukti/green.xml').getroot()
+          assert len(r.findall('.//testcase'))==42
+          assert not any(r.findall('.//'+x) for x in ['failure','error','skipped'])
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g1-pg-750cfa1
+          path: bukti/
