@@ -15,7 +15,7 @@
   </form>
  </div>
  <div class="kb-summary"><button type="button" data-kabar-semua class="kb-link" disabled aria-describedby="kabar-baca-status">Tandai semua dibaca</button></div>
- <p class="kb-caption">Kabar mencatat peristiwa. Buka catatan terkait untuk melihat status pekerjaan saat ini.</p>
+ <p class="kb-caption">Kabar disimpan maksimal 2 hari (48 jam); setelah itu dihapus permanen. Kabar mencatat peristiwa. Buka catatan terkait untuk melihat status pekerjaan saat ini.</p>
  <div data-shell-table-wrap data-kb-list aria-busy="true"><div class="kb-feed"><article class="kb-item" data-kabar-placeholder><span class="kb-icon" aria-hidden="true">—</span><div class="kb-content"><h3>Catatan kabar</h3><p class="kb-description">—</p><p class="kb-meta">Waktu · referensi · lokasi menunggu data</p><span class="kb-state">Status baca belum diketahui</span></div><div class="kb-actions"><button type="button" class="kb-link" disabled aria-describedby="kabar-baca-status">Buka catatan →</button></div></article></div></div>
  {% with kabar_menunggu=true %}{% include "_kabar_paginasi.html" %}{% endwith %}
  <div class="halaman-bertahap__status"><p id="kabar-baca-status" data-shell-status role="status">Membaca kabar…</p><button type="button" class="btn btn--kecil" data-shell-retry hidden>Coba lagi</button></div>

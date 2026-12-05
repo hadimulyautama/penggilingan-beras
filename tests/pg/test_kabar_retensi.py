@@ -74,11 +74,19 @@ async def test_mark_read_lock_survives_expiry_then_cleanup(pg,orang,monkeypatch)
     now=now_local();monkeypatch.setattr(retensi,'now_local',lambda:now)
     id_=await _tulis(pg,tipe='uji',pesan='Belum kedaluwarsa',untuk='admin')
     async with pg() as reader:
-        await svc.tandai(reader,await reader.get(User,orang['admin']),dibaca=True,id_=id_)
-        monkeypatch.setattr(retensi,'now_local',lambda:now+timedelta(days=3))
-        async with pg() as worker:
-            async with worker.begin():assert (await retensi.hapus_batch(worker))['kabar']==0
-        await reader.commit()
+        reached=asyncio.Event();release=asyncio.Event();original=AsyncSession.commit
+        async def commit(self):
+            if self is reader:reached.set();await release.wait()
+            return await original(self)
+        monkeypatch.setattr(AsyncSession,'commit',commit)
+        user=await reader.get(User,orang['admin'])
+        task=asyncio.create_task(svc.tandai(reader,user,dibaca=True,id_=id_))
+        try:
+            await asyncio.wait_for(reached.wait(),5)
+            monkeypatch.setattr(retensi,'now_local',lambda:now+timedelta(days=3))
+            async with pg() as worker:
+                async with worker.begin():assert (await retensi.hapus_batch(worker))['kabar']==0
+        finally:release.set();await task
     async with pg() as db:
         async with db.begin():assert (await retensi.hapus_batch(db))['kabar']==1
         assert await db.scalar(select(func.count()).select_from(NotificationRead))==0

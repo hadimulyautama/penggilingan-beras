@@ -67,6 +67,7 @@ async def satu_siklus():
         await asyncio.sleep(.05)
 
 async def jalankan():
+    log.info('Retensi Kabar aktif: 48 jam, pemeriksaan setiap %s detik',INTERVAL_DETIK)
     while True:
         try:
             total=await satu_siklus()
