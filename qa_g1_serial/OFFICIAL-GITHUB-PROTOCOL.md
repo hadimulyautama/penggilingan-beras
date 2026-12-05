@@ -1,3 +1,16 @@
+## Current phase: G1 source-location after released PR154
+
+Exact A750cfa17 / B88651eff. Product runtime changes only7lines in the G1-only warehouse-limited source builder. Existing default page20,100k seed and all native resource/integrity bounds remain. PG run47572665924 (runtime and selected test AST identical to current source, proved inside native gate) and browser47573549386 at workflow38bac6d (PG workflowfcbd189) must both finish SUCCESS before the native job accepts execution. No full CI and no Mac heavy workload.
+
+Plan stage: compare four received SQL stages independently (scope total, name choices, filtered count, page rows). Native reader and server EXPLAIN ANALYZE BUFFERS timings are separate. Seven executions per prepared statement expose custom/generic decisions with plan_cache_mode=auto; these are diagnostic samples, never p95/p99. No JIT/work_mem/plan override, index or schema change.
+
+Data risk cases: fixed0/50/100percent warehouseNULL among the99800 owned BM-PB legacy receipts. A then B, B then A, A then B. Fixture namespace/source/company/volume guard runs before app imports or mutation. Only owned synthetic warehouse columns are altered, stats refreshed on this one fixture table, then exact0percent restored. Full application-table and native-reader fingerprints before/after must match. Failures clean only owned resources. This is not a production writer, migration or maintenance command.
+
+Do not run paired HTTP unless plan/data/browser proof supports benefit without a consistent material regression for historical rows. Final paired protocol stays100samples each,8fresh native apps ABBABAAB,4initial+25measured each,minimum2.2s body spacing,40minute paired deadline; unchanged resource/cleanup gates. Current phase timings cannot reuse PR154's measured values. Synthetic p95 is descriptive and p99 exploratory only.
+
+---
+Historical source of the unchanged serial adapter follows:
+
 # Exact G1 measurement on a dedicated official GitHub Ubuntu host
 
 This is the existing G1 phase, product750cfa17 on baseline4dff7baf. Product source is unchanged. The Mac serial simulator remains dormant with its original30 minute plan. No benchmark from that Mac plan is relabeled.
