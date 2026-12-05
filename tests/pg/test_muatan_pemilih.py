@@ -108,16 +108,17 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
     stock=await _stok(pg,gudang)
     async with await _klien(pg,uid,'picker-browser',mode='operator') as c:
       async with browser_helper.browser_app(pg,c,width,state) as (page,origin):
-        await page.goto(origin+'/pekerjaan',wait_until='load')
+        await page.goto(origin+('/stok' if width==320 else '/pekerjaan'),wait_until='load')
         link=page.locator('#laci a[href="/muatan"]');await expect(link).to_have_count(1)
-        await page.evaluate("()=>{window.doc=document.documentElement;window.side=document.querySelector('#laci');window.header=document.querySelector('.bar');window.clickTime=performance.now()}")
+        await page.evaluate("()=>{window.doc=document.documentElement;window.side=document.querySelector('#laci');window.header=document.querySelector('.bar');window.clickTime=null;document.addEventListener('click',e=>{if(e.target.closest('a[href="/muatan"]'))window.clickTime=performance.now()},{capture:true})}")
         if width<1000:await page.locator('#buka-laci').click()
         await link.click();await asyncio.wait_for(seen.wait(),10)
         await expect(page.locator('[data-muatan-shell] h1')).to_have_text('Pilih kiriman')
         await expect(page.locator('[data-dl-filter] input[type=search]')).to_be_disabled()
         assert await page.evaluate('window.doc===document.documentElement&&window.side===document.querySelector("#laci")&&window.header===document.querySelector(".bar")')
-        shell=await page.evaluate('performance.now()-window.clickTime');await asyncio.sleep(.25);hold=False;release.set()
+        shell=await page.evaluate('performance.now()-window.clickTime');assert shell>=0;await asyncio.sleep(.25);hold=False;release.set()
         await expect(page.locator('[data-muatan-pemilih][data-muatan-loaded="1"]')).to_be_visible()
+        data_ms=await page.evaluate('performance.now()-window.clickTime')
         await expect(page.locator('[data-dl-row]')).to_have_count(20)
         assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'picker-{width}.png'))
@@ -155,7 +156,7 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         await page.get_by_role('button',name='Tetap di halaman ini').click()
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'draft-recovery-{width}.png'))
         assert not state['posts'] and await _stok(pg,gudang)==stock
-        Path(os.environ['PHASE_OUT'],f'browser-{width}.json').write_text(json.dumps(dict(shell_ms=shell,held_response_ms=250,calls=calls,draft_preserved=True,posts=state['posts'],same_chrome=True,fixture_only=True),indent=2))
+        Path(os.environ['PHASE_OUT'],f'browser-{width}.json').write_text(json.dumps(dict(shell_ms=shell,data_ms=data_ms,origin='/stok' if width==320 else '/pekerjaan',held_response_ms=250,calls=calls,draft_preserved=True,posts=state['posts'],same_chrome=True,fixture_only=True),indent=2))
 
 
 async def test_company_claim_rejected_before_picker(pg,gudang,monkeypatch):
