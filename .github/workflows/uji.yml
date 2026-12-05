@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: g1-baca
-        options: [g1-baca]
+        options: [g1-baca, g1-kalibrasi, g1-benchmark]
 permissions:
   contents: read
 concurrency:
@@ -85,3 +85,45 @@ jobs:
         with:
           name: g1-d3068f0-${{ matrix.browser }}
           path: bukti/
+
+  g1-native-serial:
+    if: ${{ github.event.inputs.cakupan == 'g1-kalibrasi' || github.event.inputs.cakupan == 'g1-benchmark' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      G1_NATIVE_ADMISSION: SYNTHETIC_D306_SERIAL_ONLY
+      NATIVE_SCOPE: ${{ github.event.inputs.cakupan }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d3068f04c79a06faf7aad448bd1534b67ec60875
+          fetch-depth: 0
+          persist-credentials: false
+          path: product
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: harness
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verifikasi exact product dan harness
+        run: |
+          test "$(git -C product rev-parse HEAD)" = d3068f04c79a06faf7aad448bd1534b67ec60875
+          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m py_compile harness/qa_g1_serial/*.py
+      - name: Kalibrasi atau benchmark serial sintetis saja
+        working-directory: product
+        run: |
+          mode=calibration
+          if [ "$NATIVE_SCOPE" = g1-benchmark ]; then mode=benchmark; fi
+          python -u ../harness/qa_g1_serial/native_stage.py --mode "$mode" --out "$GITHUB_WORKSPACE/bukti-native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g1-native-${{ github.event.inputs.cakupan }}
+          path: |
+            bukti-native/*.json
+            bukti-native/*.log

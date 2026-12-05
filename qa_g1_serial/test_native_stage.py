@@ -1,0 +1,72 @@
+"""No Docker/network/process launch: admission and analysis unit contracts."""
+import ast
+import copy
+import json
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+import native_stage as n
+import leg_driver as d
+
+class Contracts(unittest.TestCase):
+    def config(self):
+        return dict(owner='g1-serial-abcdef123456',target='g1-serial-abcdef123456-leg-1-a',
+            count=29,warmups=4,caps=['source-cap-a','source-cap-b'])
+
+    def test_driver_admits_exact_serial_request(self):
+        self.assertEqual(d.validate(self.config())['warmups'],4)
+
+    def test_driver_rejects_foreign_target(self):
+        c=self.config();c['target']='production';self.assertRaises(AssertionError,d.validate,c)
+
+    def test_driver_rejects_changed_volume(self):
+        c=self.config();c['count']=20;self.assertRaises(AssertionError,d.validate,c)
+
+    def test_driver_rejects_different_warmup(self):
+        c=self.config();c['warmups']=0;self.assertRaises(AssertionError,d.validate,c)
+
+    def test_source_pins_and_schedule(self):
+        self.assertEqual(n.CANDIDATE,'d3068f04c79a06faf7aad448bd1534b67ec60875')
+        self.assertEqual(n.SCHEDULE,('A','B','B','A','B','A','A','B'))
+        self.assertEqual({k:n.SCHEDULE.count(k)*25 for k in 'AB'},{'A':100,'B':100})
+
+    def test_stable_warmup_rule(self):
+        result=n.calibration([dict(http_ms=x) for x in [180,130,101,100,100,99,100,101]])
+        self.assertTrue(result['stable']);self.assertEqual(result['warmups'],4)
+
+    def test_late_pause_invalidates_calibration(self):
+        self.assertFalse(n.calibration([dict(http_ms=x) for x in [100]*7+[200]])['stable'])
+
+    def test_continued_warming_invalidates_calibration(self):
+        self.assertFalse(n.calibration([dict(http_ms=x) for x in [500]*4+[100]*4])['stable'])
+
+    def test_incomplete_calibration_rejected(self):
+        self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=1)]*7)
+
+    def test_quantile_interpolated_not_small_sample_claim(self):
+        self.assertEqual(n.percentile(list(range(1,101)),.95),95.05)
+        self.assertAlmostEqual(n.percentile(list(range(1,101)),.99),99.01)
+
+    def test_native_entry_not_admitted_on_mac(self):
+        with patch.object(n.sys,'argv',['native_stage','--out','/tmp/not-created','--mode','calibration']),patch.object(n.sys,'platform','darwin'):
+            self.assertRaisesRegex(RuntimeError,'OFFICIAL_UBUNTU_ACTIONS_ONLY',n.main)
+
+    def test_no_generic_native_admission(self):
+        with patch.object(n.sys,'argv',['native_stage','--out','/tmp/not-created','--mode','calibration']),patch.object(n.sys,'platform','linux'),patch.dict(n.os.environ,{'GITHUB_ACTIONS':'true','RUNNER_OS':'Linux','G1_NATIVE_ADMISSION':'wrong'}):
+            self.assertRaisesRegex(RuntimeError,'NATIVE_ADMISSION_REQUIRED',n.main)
+
+    def test_docker_entrypoint_never_overridden_for_app(self):
+        tree=ast.parse(Path(n.__file__).read_text())
+        method=next(x for x in ast.walk(tree) if isinstance(x,ast.FunctionDef) and x.name=='start')
+        strings=[x.value for x in ast.walk(method) if isinstance(x,ast.Constant) and isinstance(x.value,str)]
+        self.assertNotIn('--entrypoint',strings);self.assertNotIn('--publish',strings)
+        self.assertIn('1024m',strings);self.assertIn('--memory-swap',strings)
+
+    def test_seed_synthetic_owner_guard_and_no_loop_volume_reduction(self):
+        text=(Path(n.__file__).parent/'scale_seed.py').read_text()
+        self.assertIn('generate_series(0,{n-1})',text)
+        self.assertIn("owner+'-pg'",text);self.assertIn("owner.removeprefix('g1-serial-')",text)
+        self.assertIn("},100000)",text)
+
+if __name__=='__main__':unittest.main()
