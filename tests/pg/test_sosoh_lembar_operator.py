@@ -1,6 +1,7 @@
 """Dua tampilan, satu sumber dan layanan asli, data PostgreSQL terpisah."""
 from pathlib import Path
 import pytest
+import os
 from sqlalchemy import select, func
 from app.models import PolishingOutputLog, ActivityLog
 from tests.pg.test_koreksi_bahan_berjalan import running, dunia
@@ -41,7 +42,7 @@ async def browser_client(client,width,fault=None):
    await ctx.close();await browser.close()
 
 pytestmark = pytest.mark.asyncio
-OUT = Path('output/sosoh-lembar-operator-20261108')
+OUT = Path(os.environ.get('PHASE_OUT', 'output/sosoh-lembar-operator-20261108'))
 
 @pytest.mark.parametrize('width',[320,390,1440])
 @pytest.mark.parametrize('role,view,operator',[
@@ -288,7 +289,7 @@ async def test_simpan_sekali_banyak_jenis_dan_klik_ganda(pg,running,width):
    await page.goto(BASE+'/proses-aktif/sosoh/'+kode);root=page.locator('[data-sosoh-ringkas]')
    await root.get_by_label('Total kumulatif Medium',exact=True).fill('2100')
    await root.get_by_label('Total kumulatif MedSuper',exact=True).fill('50')
-   await expect(root.locator('.sr-work-result-balance')).to_contain_text('pratinjau: 2.350 kg')
+   await expect(root.locator('.sr-work-result-balance')).to_contain_text('pratinjau: 2.350,00 kg')
    await root.locator('[data-save-output]').evaluate('(b)=>{b.click();b.click()}')
    await expect(root.locator('[data-pesan]')).to_contain_text('tercatat')
    assert sum(x.endswith('/hasil/simpan') for x in writes)==1
@@ -323,7 +324,7 @@ async def test_gagal_tidak_memotong_isian_dan_tidak_simpan_sebagian(pg,running,m
    assert not any(x.endswith('/hasil/simpan') for x in writes)
    if mode=='konflik':
     await root.get_by_role('button',name='Baca status terbaru',exact=True).click()
-    await expect(root.locator('[data-kb-output="medium"]')).to_contain_text('2.050 kg')
+    await expect(root.locator('[data-kb-output="medium"]')).to_contain_text('2.050,00 kg')
     assert await field.input_value()=='2100'
    assert not errors,errors
  async with pg() as db:
@@ -433,7 +434,7 @@ async def test_koreksi_otomatis_satu_simpan_dan_dampak_tanpa_alasan(pg,running,w
    save=dialog.get_by_role('button',name='Simpan koreksi',exact=True);await expect(save).to_be_enabled()
    await save.evaluate('(b)=>{b.click();b.click()}')
    await expect(root.locator('[data-koreksi-bahan]')).to_have_count(0)
-   await expect(root.locator('[data-kb-output="medium"]')).to_contain_text('1.900 kg')
+   await expect(root.locator('[data-kb-output="medium"]')).to_contain_text('1.900,00 kg')
    assert sum(x.endswith('/simpan') and '/koreksi-bahan/' in x for x in writes)==1
    assert not errors,errors
  async with pg() as db:
@@ -475,6 +476,6 @@ async def test_koreksi_otomatis_respons_putus_tidak_kirim_ulang(pg,running):
    await expect(dialog.get_by_label('Total Medium yang benar (kg)',exact=True)).to_have_value('1900')
    await dialog.get_by_role('button',name='Baca data & status terbaru',exact=True).click()
    await expect(root.locator('[data-koreksi-bahan]')).to_have_count(0)
-   await expect(root.locator('[data-kb-output="medium"]')).to_contain_text('1.900 kg')
+   await expect(root.locator('[data-kb-output="medium"]')).to_contain_text('1.900,00 kg')
    assert sum(x.endswith('/simpan') and '/koreksi-bahan/' in x for x in writes)==1
    assert not errors,errors
