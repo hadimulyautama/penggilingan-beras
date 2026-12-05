@@ -42,6 +42,19 @@ class Contracts(unittest.TestCase):
         from plan_native import literal_sql
         self.assertRaises(ValueError,literal_sql,object())
 
+    def test_stdin_plan_script_contains_its_guard_dependency(self):
+        import sys
+        old=sys.modules.get('helper_native')
+        try:
+            scope={'__name__':'qa_plan_composition_only'}
+            exec(n.helper_script('plan_native.py'),scope)
+            self.assertTrue(callable(scope['execute']))
+            self.assertEqual(sys.modules['helper_native'].CANDIDATE,n.CANDIDATE)
+            self.assertEqual(scope['literal_sql']('%%'),"'%%'")
+        finally:
+            if old is None:sys.modules.pop('helper_native',None)
+            else:sys.modules['helper_native']=old
+
     def test_driver_rejects_different_warmup(self):
         c=self.config();c['warmups']=0;self.assertRaises(AssertionError,d.validate,c)
 

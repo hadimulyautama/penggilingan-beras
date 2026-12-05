@@ -37,6 +37,15 @@ def percentile(values,p):
     a=sorted(values);pos=(len(a)-1)*p;i=int(pos)
     return a[i]+(a[min(i+1,len(a)-1)]-a[i])*(pos-i)
 
+def helper_script(name):
+    script=(ROOT/name).read_text()
+    if name=='plan_native.py':
+        dependency=(ROOT/'helper_native.py').read_text()
+        script=("import types,sys\n_qa_helper=types.ModuleType('helper_native')\n"
+                "sys.modules['helper_native']=_qa_helper\nexec(compile("+
+                repr(dependency)+",'/qa-helper-native','exec'),_qa_helper.__dict__)\n"+script)
+    return script
+
 def memory():
     values={x.split(':')[0]:int(x.split()[1])*1024 for x in Path('/proc/meminfo').read_text().splitlines() if x.split()[1].isdigit()}
     pressure=Path('/proc/pressure/memory').read_text()
@@ -197,7 +206,7 @@ class Run:
             '--cpus','.5','--memory','512m','--memory-swap','512m','--pids-limit','128',
             '--env-file',str(self.envs[label]),'-e','FIXTURE_OWNER='+self.owner,'-e','BENCH_OP='+mode,
             '-e','FIXTURE_OP='+mode,'--entrypoint','python','-i',self.images[label],'-B','-']
-        script=(ROOT/name).read_text()
+        script=helper_script(name)
         p=self.docker(*args,input=script,timeout=240)
         rows=[x.split(prefix,1)[1] for x in p.stdout.splitlines() if x.startswith(prefix)]
         require(len(rows)==1,'HELPER_RESULT_MISSING:'+name)
