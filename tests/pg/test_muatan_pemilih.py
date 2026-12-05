@@ -110,7 +110,7 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
       async with browser_helper.browser_app(pg,c,width,state) as (page,origin):
         await page.goto(origin+('/stok' if width==320 else '/pekerjaan'),wait_until='load')
         link=page.locator('#laci a[href="/muatan"]');await expect(link).to_have_count(1)
-        await page.evaluate("()=>{window.doc=document.documentElement;window.side=document.querySelector('#laci');window.header=document.querySelector('.bar');window.clickTime=null;document.addEventListener('click',e=>{if(e.target.closest('a[href="/muatan"]'))window.clickTime=performance.now()},{capture:true})}")
+        await page.evaluate("()=>{window.doc=document.documentElement;window.side=document.querySelector('#laci');window.header=document.querySelector('.bar');window.clickTime=null;document.addEventListener('click',e=>{if(e.target.closest('a')?.getAttribute('href')==='/muatan')window.clickTime=performance.now()},{capture:true})}")
         if width<1000:await page.locator('#buka-laci').click()
         await link.click();await asyncio.wait_for(seen.wait(),10)
         await expect(page.locator('[data-muatan-shell] h1')).to_have_text('Pilih kiriman')
