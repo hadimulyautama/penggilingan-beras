@@ -49,14 +49,32 @@ def sumber_diterima(g1, g2, terbatas=False):
     return ' UNION ALL '.join(sumber) or 'SELECT NULL::integer AS tid,NULL::integer AS jasa_id,NULL::integer AS warehouse_id WHERE false'
 
 
-def dasar_diterima(g1, g2, terbatas=False):
+def dasar_diterima(g1, g2, terbatas=False, *, halaman_g1=False):
     # Semua catatan pada tiket tetap ikut menentukan pemilik; filter pelanggan
     # memakai EXISTS, bukan memangkas catatan pemilik lain dari tiket staf.
     arsip = ('SELECT * FROM ('+penerimaan_historis.SQL+") old WHERE :lokasi_id=(SELECT id FROM warehouses WHERE kode_fungsi='g2')" if terbatas else penerimaan_historis.SQL) if g2 else 'SELECT NULL::integer AS tid WHERE false'
+    # Hanya SELECT baris halaman pertama tanpa filter yang boleh membatasi
+    # identitas sebelum pengayaan. Sumber/lokasi dan seluruh catatan pemilik
+    # tetap sama; G2/arsip, hitungan, pilihan nama dan filter tetap native.
+    pilih = ''
+    tabel_tiket = 'timbangan_transaksi'
+    batas_kelompok = ''
+    if halaman_g1 and g1 and not g2:
+        pilih = '''halaman_ids AS MATERIALIZED (
+ SELECT DISTINCT src.tid AS id FROM sumber src
+ JOIN timbangan_transaksi tiket ON tiket.id=src.tid
+ WHERE tiket.arah='MASUK' ORDER BY src.tid DESC LIMIT :limit),
+ halaman_tiket AS MATERIALIZED (
+ SELECT t.id,t.kode,t.nomor_polisi,t.jenis_kode,t.arah,t.jasa,t.pelanggan_id,
+        t.jasa_id,t.supplier_id,t.pihak_nama,t.nama_sopir
+ FROM timbangan_transaksi t JOIN halaman_ids h ON h.id=t.id),
+ '''
+        tabel_tiket = 'halaman_tiket'
+        batas_kelompok = ' WHERE tid IN (SELECT id FROM halaman_ids)'
     return f'''WITH sumber AS ({sumber_diterima(g1,g2,terbatas)}),
- arsip AS ({arsip}),
+ {pilih}arsip AS ({arsip}),
  kelompok AS (SELECT tid,bool_or(jasa_id IS NULL) AS pabrik,bool_or(jasa_id IS NOT NULL) AS jasa
-              FROM sumber GROUP BY tid UNION ALL
+              FROM sumber{batas_kelompok} GROUP BY tid UNION ALL
  SELECT DISTINCT a.tid,false,false FROM arsip a
  WHERE NOT EXISTS(SELECT 1 FROM sumber src WHERE src.tid=a.tid)),
  dasar AS (SELECT t.id,t.kode,t.nomor_polisi,t.jenis_kode,j.nama AS jenis_nama,
@@ -67,7 +85,7 @@ def dasar_diterima(g1, g2, terbatas=False):
  concat_ws(' ',t.kode,s.nama_supplier,p.nama_pelanggan,t.pihak_nama,t.nomor_polisi,t.nama_sopir,j.nama,t.jenis_kode,ja.kode) AS cari,
  EXISTS(SELECT 1 FROM sumber src JOIN jasa js ON js.id=src.jasa_id
         WHERE src.tid=t.id AND js.pelanggan_id=:pid) AS pelanggan_cocok
- FROM timbangan_transaksi t JOIN kelompok k ON k.tid=t.id {_JOINS}
+ FROM {tabel_tiket} t JOIN kelompok k ON k.tid=t.id {_JOINS}
  WHERE t.arah='MASUK')'''
 
 
@@ -134,7 +152,15 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
     except (ValueError,TypeError): page=1
     p.update(limit=ukuran,offset=(page-1)*ukuran)
     order="(status_tiket='TERBUKA') DESC,tanggal DESC,id DESC" if status=='belum' else 'id DESC'
-    rows=(await db.execute(text(base+' SELECT * FROM dasar WHERE '+where+' ORDER BY '+order+' LIMIT :limit OFFSET :offset'),p)).all()
+    # Semua saringan nonkosong memakai pembaca lama. Jangan membatasi ID
+    # sebelum filter karena itu akan mengubah hasil/hitungan halaman.
+    halaman_awal_g1 = (status == 'diterima' and g1 and not g2 and page == 1
+                       and count >= ukuran
+                       and jenis == pemilik == gudang == pemasok == ''
+                       and pid is None and not cari.strip())
+    base_baris = (dasar_diterima(g1, g2, terbatas, halaman_g1=True)
+                  .replace('j.nama', nama_timbang_sql()) if halaman_awal_g1 else base)
+    rows=(await db.execute(text(base_baris+' SELECT * FROM dasar WHERE '+where+' ORDER BY '+order+' LIMIT :limit OFFSET :offset'),p)).all()
     cards=[];history=[];meta={}
     if status=='diterima':
         history=await masuk.riwayat(db,g1=g1,g2=g2,ids_tiket=[r.id for r in rows],user=user)

@@ -18,6 +18,7 @@ from __future__ import annotations
 from app.services.cakupan_fasilitas import batas as batas_lokasi
 
 from app.performa import baca_sekali, tampilan_singkat
+from app.services.pemilik_silo_baca import selama_penyusunan
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -1390,11 +1391,8 @@ async def _pemilik_silo(db: AsyncSession, silo_id: int,
     `== {jasa_id}` apa adanya — sebangun `_mati_pemilik_dryer` di atas,
     termasuk alasan parameter `tiket`-nya.
     """
-    isi = (await db.execute(
-        select(SiloStorage.jasa_id).where(
-            SiloStorage.silo_id == silo_id,
-            SiloStorage.status == "terisi").distinct()
-    )).scalars().all()
+    from app.services.pemilik_silo_baca import baca
+    isi = await baca(db, silo_id)
     if not isi:
         return None, ""
     pemilik = {j for j in isi}
@@ -1512,6 +1510,8 @@ async def _pilihan_tujuan_gabah(db: AsyncSession, kondisi: str, *,
     if "silo" in sah:
         from app.penggilingan.gudang1.services.silo import _silo_content_kg, silos_g1
         silo = await silos_g1(db,warehouse_id=warehouse_id)
+        from app.services.pemilik_silo_baca import siapkan
+        await siapkan(db, [si.id for si in silo])
         # Disorot HANYA bila memang cuma ada satu. Dua tombol tersorot
         # sekaligus bukan rekomendasi melainkan hiasan — dan sorotan yang
         # muncul di mana-mana berhenti menandakan apa pun. Kalau silonya lebih
@@ -1536,6 +1536,7 @@ async def _pilihan_tujuan_gabah(db: AsyncSession, kondisi: str, *,
     return keluar
 
 
+@selama_penyusunan
 async def _tiket_belum_ditaut(db: AsyncSession, *, tiket=None) -> list[Baris]:
     from app.penggilingan.gudang1.services.timbang_link import (
         adalah_jasa, nama_pihak, tiket_masuk_aktif)
