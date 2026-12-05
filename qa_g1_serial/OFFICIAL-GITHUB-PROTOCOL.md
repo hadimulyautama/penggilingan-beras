@@ -1,3 +1,10 @@
+## Current source refinement402bf7e (only active product candidate)
+
+PG18plan47583724437 on962 passeddata/resource/native+alwayscleanup but mixed50% coldSUM4 +5.87%, allknown-57.77%, historical-4.04%. Reject962 beforefullHTTP18, not released. Productionversion18.6/on/4MB/auto isofficialREADONLYconfirmed. OriginalSQLlocation equality means every accepted historicalrow hasresolvedwarehouse exactly:lokasi_id. New source projects CAST(:lokasi_id ASinteger) afterthecanonicalfallbackWHERE ratherthanmaterializinghistoricalprojection. DirectknownandNULLpartitionsstilldisjoint; allotherroles/sourcesnative. No writer/schema/permission/settings/API changes.
+
+Exact402 lightweight9testsPASS. PG18functional/bootstrap gatingresetpending/failclosed untilnewexactPG/browserSUCCESS IDs inserted. Prior962PG79/browser38 not relabeled402. SamePG18nativeplan0/50/100 andeligiblemixedHTTP100k/page20/N100; no sample/deadline/resource/acceptancechanges. RecordcoldHTTP readsinadditiontomeasuredrows ifplansupports proceeding. Never use75cancelledPG16rows or oldsource962metrics forcurrent402. No productmain/PR/deployyet.
+
+---
 ## Engine profile correction before release
 
 Official PadiFlow app-server READ ONLY configuration probe on exactlive750 found PostgreSQL18.6/server_version_num180006, jit=on/work_mem4MB/plan_cache_modeauto. PG16 fixture differs; run47580357244 cancelled21min in,75partial samples never aggregated or accepted. Cancellation interrupted Python cleanup receipt; job completedcancelled with orphan process cleanup on disposableGitHub hostedVM. Do not claim explicitownedcleanup for this cancelledrun. New always-step requires durableownership+labels and deletes only admitted resources/privatefiles before artifactupload. No Mac fixture or external resource was made.

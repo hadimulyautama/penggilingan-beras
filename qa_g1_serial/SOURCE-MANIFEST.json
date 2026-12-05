@@ -12,14 +12,14 @@
   "helper_native.py": {
     "sha256": "2dd1435e2e471f34d84c01217edc22f938a111198f69d2a644962debfd1011ac",
     "copy_unchanged": false,
-    "current_sha256": "b76d76ece69cce930e94c3ce7f0626c5dcde1b1b9dc4a484e06e85d04a2fb6f1",
-    "change": "Exact A750cfa17 / B962b0d3 source pins only; historical source candidate886 rejected"
+    "current_sha256": "8303b80ca6407285b3a3518265046beec1b957386b5f16c7d4903bc185d58258",
+    "change": "Exact currentsource402bf7e; source962 rejected for+5.87percent coldmixedSQL onPG18. Readfilterproves projectedlocation; no per-sourceCTE materialization. Harnessprofile18.6/admission/cleanupunchanged."
   },
   "serial_runner.py": {
     "sha256": "a3ba89f75804f0d0055c550af24c42c33810b505bd48bc05ef1d3ab19eba5f48",
     "copy_unchanged": false,
-    "current_sha256": "b1f15835c7f3ce8e0eeeb4c8daeb6b8aa394269f359db75fb105753579ec8f88",
-    "change": "Exact A750cfa17 / B962b0d3 source pins only; historical source candidate886 rejected"
+    "current_sha256": "9b4418d65790d1edde1ad351055c484392b7458b4ecac2c321a58f1901a81822",
+    "change": "Exact currentsource402bf7e; source962 rejected for+5.87percent coldmixedSQL onPG18. Readfilterproves projectedlocation; no per-sourceCTE materialization. Harnessprofile18.6/admission/cleanupunchanged."
   },
   "adapters.py": {
     "sha256": "de9d54a9a15fb9818079fa078cb5ce223effe3218c116e38e9be90d6f184c4b2",
@@ -36,14 +36,14 @@
   },
   "native_stage.py": {
     "current_sha256": "ae76fd2e3372c0560365e11d8beeee7f1b85e0fadcb220a2007a54706a194b2e",
-    "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
+    "change": "Exact currentsource402bf7e; source962 rejected for+5.87percent coldmixedSQL onPG18. Readfilterproves projectedlocation; no per-sourceCTE materialization. Harnessprofile18.6/admission/cleanupunchanged."
   },
   "test_native_stage.py": {
-    "current_sha256": "5d7383f664014a5a8ac714c4902f73da224dc24b978f1cf2a1fdca660933e344",
-    "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
+    "current_sha256": "60e87f887dfbc6589fdb744bd766ed8e6b8d8846baaaa30742892f759a2abdfe",
+    "change": "Exact currentsource402bf7e; source962 rejected for+5.87percent coldmixedSQL onPG18. Readfilterproves projectedlocation; no per-sourceCTE materialization. Harnessprofile18.6/admission/cleanupunchanged."
   },
   "cleanup_owned.py": {
     "current_sha256": "746db4fd667db2db45a101a0ccf7e2120e9fcda85b3c92fa5a0525c9c04045a8",
-    "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
+    "change": "Exact currentsource402bf7e; source962 rejected for+5.87percent coldmixedSQL onPG18. Readfilterproves projectedlocation; no per-sourceCTE materialization. Harnessprofile18.6/admission/cleanupunchanged."
   }
 }

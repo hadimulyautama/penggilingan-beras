@@ -42,11 +42,11 @@ jobs:
       OWNER_BROWSER: ${{ matrix.browser }}
       UJI_BROWSER_PEMBARUAN: '1'
       DETAIL_OUT: ${{ github.workspace }}/bukti
-      RAILWAY_GIT_COMMIT_SHA: 962b0d3981020c08e75c28747a10aa0fe12e1b80
+      RAILWAY_GIT_COMMIT_SHA: 402bf7e7a59b674a6e7f5823bfd951043b3e38d5
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 962b0d3981020c08e75c28747a10aa0fe12e1b80
+          ref: 402bf7e7a59b674a6e7f5823bfd951043b3e38d5
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -119,7 +119,7 @@ jobs:
         run: |
           python - <<'PYTHON'
           import json,os,urllib.request
-          for rid,expected in ((47582730695,'9addab86c58263fc92a95632ef889e8bbd0da69a'),(47582733742,'9addab86c58263fc92a95632ef889e8bbd0da69a')):
+          for rid,expected in ((0,'NEW_PRODUCT_GATE_PENDING'),(0,'NEW_PRODUCT_GATE_PENDING')):
               u=f'https://api.github.com/repos/hadimulyautama/penggilingan-beras/actions/runs/{rid}'
               q=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
               with urllib.request.urlopen(q,timeout=20) as response:r=json.load(response)
@@ -130,7 +130,7 @@ jobs:
           PYTHON
       - uses: actions/checkout@v4
         with:
-          ref: 962b0d3981020c08e75c28747a10aa0fe12e1b80
+          ref: 402bf7e7a59b674a6e7f5823bfd951043b3e38d5
           fetch-depth: 0
           persist-credentials: false
           path: product
@@ -145,7 +145,7 @@ jobs:
           python-version: '3.11'
       - name: Verifikasi exact product dan harness
         run: |
-          test "$(git -C product rev-parse HEAD)" = 962b0d3981020c08e75c28747a10aa0fe12e1b80
+          test "$(git -C product rev-parse HEAD)" = 402bf7e7a59b674a6e7f5823bfd951043b3e38d5
           test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
           python -m py_compile harness/qa_g1_serial/*.py
       - name: Kalibrasi atau benchmark serial sintetis saja
@@ -187,12 +187,12 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
       UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
-      RAILWAY_GIT_COMMIT_SHA: 962b0d3981020c08e75c28747a10aa0fe12e1b80
+      RAILWAY_GIT_COMMIT_SHA: 402bf7e7a59b674a6e7f5823bfd951043b3e38d5
       DETAIL_OUT: ${{ github.workspace }}/bukti
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 962b0d3981020c08e75c28747a10aa0fe12e1b80
+          ref: 402bf7e7a59b674a6e7f5823bfd951043b3e38d5
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
