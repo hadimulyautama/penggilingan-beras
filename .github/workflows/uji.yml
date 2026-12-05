@@ -42,11 +42,11 @@ jobs:
       OWNER_BROWSER: ${{ matrix.browser }}
       UJI_BROWSER_PEMBARUAN: '1'
       DETAIL_OUT: ${{ github.workspace }}/bukti
-      RAILWAY_GIT_COMMIT_SHA: 21a052f4ac542e2a681d2033257194d30a7ed884
+      RAILWAY_GIT_COMMIT_SHA: 6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 21a052f4ac542e2a681d2033257194d30a7ed884
+          ref: 6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -104,12 +104,12 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
       UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
-      RAILWAY_GIT_COMMIT_SHA: 21a052f4ac542e2a681d2033257194d30a7ed884
+      RAILWAY_GIT_COMMIT_SHA: 6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3
       DETAIL_OUT: ${{ github.workspace }}/bukti
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 21a052f4ac542e2a681d2033257194d30a7ed884
+          ref: 6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5

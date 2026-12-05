@@ -86,7 +86,7 @@ class Contracts(unittest.TestCase):
         c=self.config();c['warmups']=0;self.assertRaises(AssertionError,d.validate,c)
 
     def test_source_pins_and_schedule(self):
-        self.assertEqual(n.CANDIDATE,'21a052f4ac542e2a681d2033257194d30a7ed884')
+        self.assertEqual(n.CANDIDATE,'6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3')
         self.assertEqual(n.SCHEDULE,('A','B','B','A','B','A','A','B'))
         self.assertEqual({k:n.SCHEDULE.count(k)*25 for k in 'AB'},{'A':100,'B':100})
 
