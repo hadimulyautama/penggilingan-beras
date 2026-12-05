@@ -36,7 +36,7 @@ async def test_limit_search_group_and_legacy_contract(pg,gudang,monkeypatch):
             assert not d.select_one('#lembar-awal') and not d.select_one('[data-editor-perintah]')
             assert [o['value'] for o in d.select('[data-dl-size-form] option')]==['10','20','50','100']
         d=soup(await c.get('/muatan?batas=10&halaman=2'));assert ids(d)==expected[10:20]
-        d=soup(await c.get('/muatan?cari=Penerima+A&batas=10'));assert ids(d)==[shared[-1].rec.id]
+        d=soup(await c.get('/muatan?cari=Penerima+A&batas=10'));assert ids(d)==[shared[0].rec.id]
         assert 'Penerima A' in d.select_one('[data-dl-row]').text and 'Penerima B' in d.select_one('[data-dl-row]').text
         d=soup(await c.get('/muatan?cari=UJI+Muatan+000'));assert ids(d)==[singles[0]]
         d=soup(await c.get('/muatan?cari=%25_no_match'));assert not ids(d) and d.select_one('[data-dl-empty]')
@@ -67,3 +67,82 @@ async def test_same_fixture_profile(pg,gudang):
         finally:event.remove(engine,'before_cursor_execute',before);event.remove(engine,'after_cursor_execute',after)
     assert max(s['sql_count'] for s in profiles[1]['samples'])<min(s['sql_count'] for s in profiles[0]['samples'])-200
     Path(os.environ['PHASE_OUT'],'profile.json').write_text(json.dumps(dict(fixture_groups=26,measurements=profiles,fixture_only=True,no_p95_claim=True),indent=2))
+
+
+async def test_more_than_one_hundred_and_escaped_search(pg,gudang):
+    from app.database import now_local
+    async with pg() as db:
+        for i in range(105):db.add(OutgoingRecord(kode=f'PICK-{i:04}',nama_pembeli='Nama %_ literal' if i==0 else f'Pelanggan {i}',status='perintah',no_polisi='UJI',waktu_perintah=now_local(),created_by=gudang['adm']))
+        await db.commit()
+    async with await _klien(pg,gudang['op'],'picker-boundary',mode='operator') as c:
+        d=soup(await c.get('/muatan?batas=100'));assert len(ids(d))==100
+        last=soup(await c.get('/muatan?batas=100&halaman=2'));assert len(ids(last))==5 and not set(ids(d))&set(ids(last))
+        assert len(ids(soup(await c.get('/muatan?cari=%25_'))))==1
+
+import asyncio
+from playwright.async_api import expect
+from tests.pg import test_qc_pk_luar_paginasi as browser_helper
+
+@pytest.mark.parametrize('width',[390,1440])
+async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatch):
+    singles,shared=await seed(pg,gudang)
+    from app.models import User,Warehouse
+    from hmu_identitas import peran as P
+    async with pg() as db:
+        g1=await db.scalar(select(Warehouse.id).where(Warehouse.kode_fungsi=='g1'))
+        u=User(nama='Operator Muatan G1',role=P.OPERATOR,status='aktif',default_warehouse_id=g1);db.add(u);await db.commit();uid=u.id
+    state=browser_helper.kondisi();seen=asyncio.Event();release=asyncio.Event();hold=True;fail=False;calls=[];native=browser_helper.app
+    async def wrapper(scope,receive,send):
+        nonlocal fail
+        from starlette.requests import Request
+        from starlette.responses import Response
+        if scope['type']=='http':
+            req=Request(scope)
+            if req.url.path=='/muatan':
+                calls.append(req.url.path+'?'+req.url.query)
+                if req.query_params.get('cari')=='NO-MATCH-UJI' and fail:
+                    fail=False;return await Response(status_code=503)(scope,receive,send)
+                if not req.query_params and hold:seen.set();await release.wait()
+        return await native(scope,receive,send)
+    monkeypatch.setattr(browser_helper,'app',wrapper)
+    stock=await _stok(pg,gudang)
+    async with await _klien(pg,uid,'picker-browser',mode='operator') as c:
+      async with browser_helper.browser_app(pg,c,width,state) as (page,origin):
+        await page.goto(origin+'/pekerjaan',wait_until='load')
+        link=page.locator('#laci a[href="/muatan"]');await expect(link).to_have_count(1)
+        await page.evaluate("()=>{window.doc=document.documentElement;window.side=document.querySelector('#laci');window.header=document.querySelector('.bar');window.clickTime=performance.now()}")
+        await link.click(force=True);await asyncio.wait_for(seen.wait(),10)
+        await expect(page.locator('[data-muatan-shell] h1')).to_have_text('Pilih kiriman')
+        await expect(page.locator('[data-dl-filter] input[type=search]')).to_be_disabled()
+        assert await page.evaluate('window.doc===document.documentElement&&window.side===document.querySelector("#laci")&&window.header===document.querySelector(".bar")')
+        shell=await page.evaluate('performance.now()-window.clickTime');await asyncio.sleep(.25);hold=False;release.set()
+        await expect(page.locator('[data-muatan-pemilih][data-muatan-loaded="1"]')).to_be_visible()
+        await expect(page.locator('[data-dl-row]')).to_have_count(20)
+        await page.locator('[data-dl-size-form] select').select_option('10');await expect(page.locator('[data-dl-row]')).to_have_count(10)
+        if width<650:
+            await page.locator('[data-dl-more-button]').scroll_into_view_if_needed();await page.mouse.wheel(0,300)
+            await expect(page.locator('[data-dl-row]')).to_have_count(20)
+            row=page.locator('[data-dl-row]').nth(15)
+        else:
+            await page.get_by_role('link',name='Berikutnya',exact=True).click();await expect(page).to_have_url(__import__('re').compile('halaman=2'));row=page.locator('[data-dl-row]').nth(5)
+        chosen=await row.get_attribute('data-dl-row');await row.locator('[data-pilih-kiriman]').click()
+        await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
+        await expect(page).to_have_url(origin+'/muatan?perintah='+chosen)
+        await page.go_back();await expect(page.locator('[data-muatan-pemilih][data-dl-ready="1"]')).to_be_visible()
+        await expect(page.locator('[data-dl-row="'+chosen+'"]')).to_be_visible()
+        search=page.locator('[data-dl-filter] input[type=search]');await search.fill('Penerima A');await search.press('Enter')
+        await expect(page.locator('[data-dl-row]')).to_have_count(1)
+        await expect(page.locator('[data-dl-row]')).to_contain_text('Penerima B')
+        fail=True;await search.fill('NO-MATCH-UJI');await search.press('Enter');await expect(page.locator('[data-dl-retry]')).to_be_visible()
+        await page.locator('[data-dl-retry]').click();await expect(page.locator('[data-dl-empty]')).to_contain_text('Tidak ada kiriman yang cocok')
+        await search.fill('Penerima A');await search.press('Enter');await expect(page.locator('[data-dl-row]')).to_have_count(1)
+        await page.locator('[data-pilih-kiriman]').click();await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
+        saved=await page.evaluate("""()=>{const r=document.querySelector('[data-lembar-muatan]'),data=JSON.parse(document.querySelector('#lembar-awal').textContent),b=data.kiriman[0].pelanggan[0].barang[0],key='lembar-muatan-v1:'+r.dataset.actor+':'+document.querySelector('#formulir-sesi').dataset.token,value=JSON.stringify({data,drafts:{[b.id]:'2'},reasons:{},knownRows:{[b.id]:b},selected:data.kiriman[0].kunci,uncertain:false,lastRequest:null});sessionStorage.setItem(key,value);return {key,value}}""")
+        await page.goto(origin+'/muatan');await expect(page.locator('[data-muatan-draf]')).to_be_visible()
+        await page.locator('[data-pilih-kiriman]').first.click(force=True);await expect(page).to_have_url(origin+'/muatan')
+        assert await page.evaluate('(key)=>sessionStorage.getItem(key)',saved['key'])==saved['value']
+        await page.get_by_role('link',name='Pulihkan lembar sebelumnya').click();await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
+        assert await page.evaluate('(key)=>JSON.parse(sessionStorage.getItem(key)).drafts',saved['key'])
+        await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'draft-recovery-{width}.png'))
+        assert not state['posts'] and await _stok(pg,gudang)==stock
+        Path(os.environ['PHASE_OUT'],f'browser-{width}.json').write_text(json.dumps(dict(shell_ms=shell,held_response_ms=250,calls=calls,draft_preserved=True,posts=state['posts'],same_chrome=True,fixture_only=True),indent=2))
