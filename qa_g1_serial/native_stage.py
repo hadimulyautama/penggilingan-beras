@@ -73,6 +73,10 @@ class Run:
         self.state['executor']=dict(os=platform.platform(),architecture=platform.machine(),
             python=platform.python_version(),cpus=os.cpu_count(),workflow_sha=os.environ.get('GITHUB_SHA'),
             run_id=os.environ.get('GITHUB_RUN_ID'),postgres_image=POSTGRES,python_image=PYTHON)
+        self.state['resource_profile']=dict(name='official_ubuntu_dedicated',app_cpus=2,
+            postgres_cpus=1,driver_cpus=.25,minimum_host_cpus=4,
+            app_mib=1024,postgres_mib=768,driver_mib=192,reserve_mib=256,
+            comparable_to_mac_profile=False)
         self.private=self.out/'private';self.private.mkdir(mode=0o700)
         self.before_mem=memory();self.timed_start=None;self.deadline=None;self.last_body=0
         self.reference=None;self.interrupt=False
@@ -151,6 +155,7 @@ class Run:
     def build(self,repo):
         inventories={};contexts=self.private/'contexts';contexts.mkdir()
         for label,sha in COMMITS.items():
+            print('NATIVE_STAGE=build-start',label,sha,flush=True)
             require(self.command(['git','rev-parse',sha],timeout=5).stdout.strip()==sha,'SOURCE_ABSENT')
             context=contexts/label;context.mkdir()
             archive=self.private/(label+'.tar')
@@ -168,6 +173,7 @@ class Run:
                 'import importlib.metadata as m,json;print(json.dumps(sorted((d.metadata["Name"],d.version) for d in m.distributions())))').stdout.strip()
             self.state.setdefault('builds',{})[label]=dict(image=meta['Id'],source=sha,layers=meta['RootFS']['Layers'],base=PYTHON)
             self.save()
+            print('NATIVE_STAGE=build-complete',label,meta['Id'],flush=True)
         require(inventories['A']==inventories['B'],'DEPENDENCY_INVENTORIES_DIFFER')
         self.state['package_inventory']=json.loads(inventories['A'])
         shutil.rmtree(contexts)
@@ -215,6 +221,7 @@ class Run:
             self.envs[label]=self.fileenv(label+'.env',dict(self.common,RAILWAY_GIT_COMMIT_SHA=COMMITS[label],
                 HMU_COMPANY_ID=self.company,HMU_RUANG_DATA=room,HMU_SESI_LAMA_SAMPAI='0',FIXTURE_WORLD=json.dumps(world)))
         self.state['seed']=self.helper('A','scale_seed.py','scale','SCALE_RESULT=')
+        print('NATIVE_STAGE=seed-complete',json.dumps(self.state['seed']),flush=True)
         self.names.append(self.driver)
         self.docker('run','-d','--name',self.driver,'--label',self.label,'--network',self.net,
             '--memory','192m','--memory-swap','192m','--cpus','.25','--pids-limit','64',
@@ -243,7 +250,7 @@ class Run:
         cname=self.owner+'-leg-'+str(leg)+'-'+label.lower();self.names.append(cname)
         started=time.monotonic()
         self.docker('run','-d','--name',cname,'--label',self.label,'--network',self.net,
-            '--memory','1024m','--memory-swap','1024m','--cpus','.75','--pids-limit','160',
+            '--memory','1024m','--memory-swap','1024m','--cpus','2','--pids-limit','160',
             '--env-file',str(self.envs[label]),self.images[label])
         self.active=cname
         code="import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2).read().decode())"
@@ -261,7 +268,7 @@ class Run:
         return cname
 
     def stop(self,name):
-        self.check();stats=self.cg(name)
+        self.check();stats=self.cg(name);started=time.monotonic()
         # Stop observation of the cgroup before it disappears, keep all past samples.
         self.active=None
         self.docker('stop','--time','25',name,timeout=30)
@@ -270,7 +277,8 @@ class Run:
         logs=self.docker('logs',name,check=False)
         (self.out/(name+'-startup.log')).write_text(self.redact(logs.stdout+logs.stderr))
         self.docker('rm',name)
-        self.state['legs'][-1].update(memory=stats,graceful_exit=0,stopped=True)
+        self.state['legs'][-1].update(memory=stats,graceful_exit=0,stopped=True,
+            stop_seconds=time.monotonic()-started)
 
     def drive(self,label,leg,count,access):
         name=self.start(label,leg);rows=[]
@@ -300,8 +308,9 @@ class Run:
         return rows
 
     def exercise(self):
-        # Seed/build are preparation. Complete native verification/calibration/measurement
-        # and shutdown are inside the30 minute experiment deadline.
+        # Calibration is preparation, separately bounded and never benchmark data.
+        # Each complete paired experiment retains its own30 minute deadline,
+        # including both verifications, all8 starts/stops and32 warmup reads.
         self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
         before=self.verification('before')
         access={k:self.helper(k,'helper_native.py','access','SERIAL_HELPER_RESULT=') for k in COMMITS}
@@ -315,10 +324,19 @@ class Run:
         # Exact rebuilt baseline starts cleanly again after the candidate. One
         # read-only operator GET also verifies payload after this rollback.
         self.state['rollback_probe']=self.drive('A',3,1,access)
+        after=self.verification('after-calibration');require(before==after,'CALIBRATION_TABLE_OR_READER_DRIFT')
+        self.state['calibration_elapsed_seconds']=time.monotonic()-self.timed_start
+        print('NATIVE_STAGE=calibration-pass',json.dumps({k:x['decision'] for k,x in self.state['calibration'].items()}),flush=True)
         if self.mode=='benchmark':
-            worst=max(r['http_ms'] for x in self.state['calibration'].values() for r in x['rows'][4:])/1000
-            remaining=8*(max(l['startup_seconds'] for l in self.state['legs'])+30)+232*(worst+2.2)+180
-            require(time.monotonic()+remaining<self.deadline,'CALIBRATED_PROTOCOL_EXCEEDS_DEADLINE')
+            # Equal inputs/profile for both variants. This bound uses maxima
+            # only as a feasibility estimate, never as a p95/p99 claim.
+            request_bound=sum(max(r['http_ms'] for r in self.state['calibration'][k]['rows'][4:])/1000*116 for k in COMMITS)
+            lifecycle_bound=8*max(l['startup_seconds']+l['stop_seconds'] for l in self.state['legs'])
+            estimate=request_bound+231*2.2+lifecycle_bound+180
+            self.state['paired_feasibility_seconds']=estimate
+            require(estimate<1800,'CALIBRATED_PROTOCOL_EXCEEDS_DEADLINE')
+            self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
+            before=self.verification('before-paired')
             for leg,label in enumerate(SCHEDULE,4):
                 rows=self.drive(label,leg,29,access)
                 self.state['samples'].extend(r for r in rows if r['measured'])
@@ -361,6 +379,7 @@ def main():
     require(os.environ.get('G1_NATIVE_ADMISSION')=='SYNTHETIC_D306_SERIAL_ONLY','NATIVE_ADMISSION_REQUIRED')
     pre=memory()
     require(pre['available']>=2240*MIB and pre['full_avg10']==0,'PRE_BUILD_MEMORY_GATE')
+    require(os.cpu_count()>=4,'OFFICIAL_HOST_REQUIRES_FOUR_CPUS')
     require(shutil.disk_usage(Path.cwd()).free>=4*1024**3,'PRE_BUILD_DISK_BELOW_4_GIB')
     require(not subprocess.check_output(['docker','ps','-q'],text=True).strip(),'PRE_BUILD_DOCKER_BUSY')
     a.out.mkdir(parents=True,exist_ok=False);r=Run(a.out,a.mode)

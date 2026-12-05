@@ -11,11 +11,15 @@
   },
   "helper_native.py": {
     "sha256": "2dd1435e2e471f34d84c01217edc22f938a111198f69d2a644962debfd1011ac",
-    "copy_unchanged": true
+    "copy_unchanged": false,
+    "current_sha256": "44e6002174ecddccbc8348a141f1b28d7a2f32ee5facfa36dc39d79858d92554",
+    "change": "Only current product commit pin updated to 750cfa17; algorithms unchanged"
   },
   "serial_runner.py": {
     "sha256": "a3ba89f75804f0d0055c550af24c42c33810b505bd48bc05ef1d3ab19eba5f48",
-    "copy_unchanged": true
+    "copy_unchanged": false,
+    "current_sha256": "8e408fb7a59f7b3101664a1c3c5c730dfc14d7748d5c04f1350d9221575fbb12",
+    "change": "Only current product commit pin updated to 750cfa17; algorithms unchanged"
   },
   "adapters.py": {
     "sha256": "de9d54a9a15fb9818079fa078cb5ce223effe3218c116e38e9be90d6f184c4b2",
