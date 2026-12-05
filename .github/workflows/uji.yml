@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: g1-baca
-        options: [g1-baca, g1-paritas, g1-plan, g1-benchmark]
+        options: [g1-baca, g1-paritas]
 permissions:
   contents: read
   actions: read
@@ -42,11 +42,11 @@ jobs:
       OWNER_BROWSER: ${{ matrix.browser }}
       UJI_BROWSER_PEMBARUAN: '1'
       DETAIL_OUT: ${{ github.workspace }}/bukti
-      RAILWAY_GIT_COMMIT_SHA: 88651eff56b440cb4d1545e6fda2d91534a17775
+      RAILWAY_GIT_COMMIT_SHA: 962b0d3981020c08e75c28747a10aa0fe12e1b80
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 88651eff56b440cb4d1545e6fda2d91534a17775
+          ref: 962b0d3981020c08e75c28747a10aa0fe12e1b80
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -87,78 +87,6 @@ jobs:
           name: g1-lokasi-${{ matrix.browser }}
           path: bukti/
 
-  g1-native-serial:
-    if: ${{ github.event.inputs.cakupan == 'g1-benchmark' || github.event.inputs.cakupan == 'g1-plan' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 55
-    env:
-      G1_NATIVE_ADMISSION: SYNTHETIC_D306_SERIAL_ONLY
-      NATIVE_SCOPE: ${{ github.event.inputs.cakupan }}
-    steps:
-      - name: Verifikasi gerbang exact produk sebelum beban native
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'PYTHON'
-          import json,os,urllib.request
-          for rid,expected in ((47572665924,'fcbd189768410313fcce6b01b5193cba6d295fce'),(47573549386,'38bac6d408d81cc06028fe274b25619e3c829b0d')):
-              u=f'https://api.github.com/repos/hadimulyautama/penggilingan-beras/actions/runs/{rid}'
-              q=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
-              with urllib.request.urlopen(q,timeout=20) as response:r=json.load(response)
-              assert r['conclusion']=='success' and r['status']=='completed'
-              assert r['head_sha']==expected
-              assert r['event']=='workflow_dispatch'
-              print('verified prerequisite',rid,r['head_sha'])
-          PYTHON
-      - uses: actions/checkout@v4
-        with:
-          ref: 88651eff56b440cb4d1545e6fda2d91534a17775
-          fetch-depth: 0
-          persist-credentials: false
-          path: product
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          persist-credentials: false
-          path: harness
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Verifikasi exact product dan harness
-        run: |
-          test "$(git -C product rev-parse HEAD)" = 88651eff56b440cb4d1545e6fda2d91534a17775
-          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
-          python - <<'PYTHON'
-          import ast,hashlib,json,subprocess
-          old='6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3';new='88651eff56b440cb4d1545e6fda2d91534a17775'
-          path='tests/pg/test_barang_masuk_lokasi_g1.py'
-          def git(*args):return subprocess.check_output(['git','-C','product',*args],text=True)
-          assert git('diff','--name-only',old,new).splitlines()==[path]
-          def selected(ref):
-              tree=ast.parse(git('show',ref+':'+path))
-              tree.body=[n for n in tree.body if not isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) or n.name!='test_operator_browser_known_and_historical_rows']
-              return ast.dump(tree,include_attributes=False)
-          assert selected(old)==selected(new)
-          print('PG_SELECTED_CODE_IDENTICAL',hashlib.sha256(selected(old).encode()).hexdigest())
-          PYTHON
-          python -m py_compile harness/qa_g1_serial/*.py
-      - name: Kalibrasi atau benchmark serial sintetis saja
-        working-directory: product
-        run: |
-          mode=calibration
-          if [ "$NATIVE_SCOPE" = g1-benchmark ]; then mode=benchmark; fi
-          if [ "$NATIVE_SCOPE" = g1-diagnostik ]; then mode=diagnostic; fi
-          if [ "$NATIVE_SCOPE" = g1-plan ]; then mode=plan; fi
-          python -u ../harness/qa_g1_serial/native_stage.py --mode "$mode" --out "$GITHUB_WORKSPACE/bukti-native"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: g1-lokasi-native-${{ github.event.inputs.cakupan }}
-          path: |
-            bukti-native/*.json
-            bukti-native/*.log
-
   g1-pg-parity:
     if: ${{ github.event.inputs.cakupan == 'g1-paritas' }}
     runs-on: ubuntu-24.04
@@ -176,12 +104,12 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
       UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_parity
-      RAILWAY_GIT_COMMIT_SHA: 88651eff56b440cb4d1545e6fda2d91534a17775
+      RAILWAY_GIT_COMMIT_SHA: 962b0d3981020c08e75c28747a10aa0fe12e1b80
       DETAIL_OUT: ${{ github.workspace }}/bukti
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 88651eff56b440cb4d1545e6fda2d91534a17775
+          ref: 962b0d3981020c08e75c28747a10aa0fe12e1b80
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5

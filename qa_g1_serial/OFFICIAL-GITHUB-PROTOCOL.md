@@ -1,6 +1,13 @@
+## Current source refinement962b0d3
+
+First partition88651eff rejected beforeHTTPbenchmark: default known location serverwork improved58.4%, but50/100percentNULL historical cases increased18.05/11.28percent in7-execution diagnostic47575220935. Alloutput/fingerprints restored and cleanup verified. Do not reuse its timings as current performance.
+
+Current query keeps direct known partition and MATERIALIZED historical projection once before warehouse filter. Source rules/COALESCE/ownership unchanged. ProductSHA962b0d3981020c08e75c28747a10aa0fe12e1b80, baseline750cfa17. New exact PG/browser gates required because runtimechanged; old source-equivalence reuse no longer applies. Native workflow disabled until these gates close. Same seed,0/50/100null plan protocol and resource/integrity bounds retained. No planner/config/index/schema changes.
+
+---
 ## Current phase: G1 source-location after released PR154
 
-Exact A750cfa17 / B88651eff. Product runtime changes only7lines in the G1-only warehouse-limited source builder. Existing default page20,100k seed and all native resource/integrity bounds remain. PG run47572665924 (runtime and selected test AST identical to current source, proved inside native gate) and browser47573549386 at workflow38bac6d (PG workflowfcbd189) must both finish SUCCESS before the native job accepts execution. No full CI and no Mac heavy workload.
+Exact A750cfa17 / B962b0d3. Product runtime changes only7lines in the G1-only warehouse-limited source builder. Existing default page20,100k seed and all native resource/integrity bounds remain. PG run47572665924 (runtime and selected test AST identical to current source, proved inside native gate) and browser47573549386 at workflow38bac6d (PG workflowfcbd189) must both finish SUCCESS before the native job accepts execution. No full CI and no Mac heavy workload.
 
 Plan stage: compare four received SQL stages independently (scope total, name choices, filtered count, page rows). Native reader and server EXPLAIN ANALYZE BUFFERS timings are separate. Seven executions per prepared statement expose custom/generic decisions with plan_cache_mode=auto; these are diagnostic samples, never p95/p99. No JIT/work_mem/plan override, index or schema change.
 

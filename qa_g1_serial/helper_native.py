@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 BASELINE='750cfa17b8283daa6be2d9af8a80da998269803c'
-CANDIDATE='88651eff56b440cb4d1545e6fda2d91534a17775'
+CANDIDATE='962b0d3981020c08e75c28747a10aa0fe12e1b80'
 PAGE_SIZE=20
 STREAM_CHUNK=500
 EXPECTED_COUNTS={'timbangan_transaksi':100000,'purchase_batches':99802,
