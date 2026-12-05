@@ -7,7 +7,24 @@ const body=root.querySelector('[data-proses-isi]'),qc=root.querySelector('[data-
 const tabs=[['ringkasan','Ringkasan'],['bahan','Bahan & silo'],['hasil','Hasil'],['qc','QC'],['riwayat','Riwayat']];
 let selected=location.hash==='#qc-sosoh'?'qc':new URL(location.href).searchParams.get('tab_detail')||'ringkasan';if(!tabs.some(t=>t[0]===selected))selected='ringkasan';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-const kg=v=>v==null?'Belum tersedia':Number(v).toLocaleString('id-ID',{maximumFractionDigits:3})+' kg';
+const kg=v=>v==null?'Belum tersedia':Number(v).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+' kg';
+const pct=v=>v==null?'—':Number(v).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+function liveBalance(d){
+ const value=d.neraca_lembar,section=el('section',null,'sr-card sr-design-overview');section.dataset.srLiveBalance='';
+ const heading=el('div',null,'sr-design-overview-title');heading.append(el('h2','Hasil sementara'),el('span','Proses berlangsung','sr-status'));section.append(heading);
+ const material=el('div',null,'sr-progress-material');material.append(el('span','Bahan proses sementara'),el('strong',kg(value.bahan_kg)));section.append(material);
+ const table=el('table',null,'sr-progress-table');table.setAttribute('aria-label','Hasil dan selisih sementara');
+ const head=el('thead'),tr=el('tr');for(const text of ['Hasil','Berat','Dari bahan']){const th=el('th',text);th.scope='col';tr.append(th);}head.append(tr);table.append(head);const body=el('tbody');
+ function row(label,weight,percent,cls){const tr=el('tr',null,cls),name=el('th',label);name.scope='row';tr.append(name,el('td',weight==null?'Belum dicatat':kg(weight)),el('td',pct(percent)));body.append(tr);}
+ row('Beras (rendemen)',value.beras_kg,value.beras_persen);
+ for(const h of d.hasil.filter(x=>!x.beras)){const item=value.hasil.find(x=>x.jenis===h.jenis);row(h.nama,item?.kg,item?.persen);}
+ if(d.hasil.some(h=>!h.beras&&(value.hasil.find(x=>x.jenis===h.jenis)?.kg||0)!==0))row('Total seluruh hasil',value.total_kg,value.total_persen,'sr-progress-total');
+ row('Selisih sementara',value.susut_kg,value.susut_persen,'sr-progress-gap');table.append(body);section.append(table);
+ if(value.bahan_kg==null)section.append(el('p','Bobot bahan belum tersedia. Periksa catatan sumber untuk menghitung persentase.','sr-help'));
+ else section.append(el('p','Selisih masih dapat mencakup bahan di mesin dan hasil yang belum dicatat; belum merupakan susut final.','sr-help'));
+ if(d.sementara?.timpang)section.append(el('p','Hasil melebihi bahan yang tercatat. Periksa bahan dan hasil.','sr-note'));
+ return section;
+}
 const button=(text,fn,cls='btn')=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b;};
 function show(tab,focus=false){selected=tab;root.dataset.tabSosoh=tab;
  for(const p of body.querySelectorAll('[data-sr-panel]'))p.hidden=p.dataset.srPanel!==tab;
@@ -47,7 +64,7 @@ function outputBalance(d,outputs,compact=false){
  const summary=el('section',null,'sr-note sr-work-result-balance');summary.setAttribute('aria-live','polite');
  if(compact)summary.classList.add('sr-admin-result-balance');
  const status=el('strong'),basis=el('p',null,'sr-help'),totals=el('p'),gap=el('p');summary.append(status,basis,totals,gap);(outputs.querySelector('.sr-metrics')||outputs.querySelector('.sr-help')).after(summary);
- const percent=v=>v==null?'Belum dapat dihitung':Number(v).toLocaleString('id-ID',{maximumFractionDigits:2})+'%';
+ const percent=v=>v==null?'Belum dapat dihitung':Number(v).toLocaleString('id-ID',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
  const marks=new Map();for(const row of outputs.querySelectorAll('[data-kb-output]')){const mark=el('small',null,'sr-work-percent');row.firstElementChild.append(mark);marks.set(row.dataset.kbOutput,mark);}
  function paint(value,draft=false){
   status.textContent=draft?'Pratinjau isian · belum disimpan':'Neraca hasil tercatat';
@@ -161,12 +178,15 @@ function decorate(){const d=root.pfSosohData;if(operator&&d){worksheet(d);return
  const panels={};for(const [key,label]of tabs){const b=button(label,()=>show(key),'');b.disabled=!!locked;b.dataset.srTab=key;b.id='sr-tab-'+key;b.setAttribute('role','tab');b.setAttribute('aria-controls',key==='qc'?'sr-qc-panel':'sr-panel-'+key);nav.append(b);if(key!=='qc'){const p=el('section',null,'sr-design-panel');p.id='sr-panel-'+key;p.dataset.srPanel=key;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',b.id);panels[key]=p;}}
  nav.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;const buttons=[...nav.querySelectorAll('button:not(:disabled)')];if(!buttons.length)return;const current=buttons.indexOf(document.activeElement);let index=e.key==='Home'?0:e.key==='End'?buttons.length-1:(current+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;e.preventDefault();show(buttons[index].dataset.srTab);buttons[index].focus();});
  head.after(...(actions?[actions]:[]),nav);
+ if(d.aktif){panels.ringkasan.append(liveBalance(d));metrics?.remove();balance?.remove();}
+ else{
  const overview=el('section',null,'sr-card sr-design-overview');const title=el('div',null,'sr-design-overview-title');title.append(el('h2','Neraca sementara'),el('span','Belum final','sr-status'));overview.append(title);
  const mass=el('div',null,'sr-design-mass');const basis=d.sisa_lengkap?d.bahan:(d.sementara?kg(d.sementara.bahan):d.bahan),gap=d.sisa_lengkap?d.selisih:d.sementara?.selisih;
  for(const [label,value,small]of [[d.sisa_lengkap?'Bahan terpakai':'Bahan proses · sementara',basis,d.sisa_lengkap?'Sisa seluruh siklus sudah dicatat':'Sisa seluruh siklus belum lengkap'],['Seluruh hasil tercatat',kg(d.total),'Total hasil produksi proses ini'],['Selisih sementara',kg(gap),'Belum berarti susut final']]){const cell=el('div');cell.append(el('span',label),el('strong',value));if(label==='Selisih sementara')cell.append(el('small',gap==null||d.neraca_lembar.susut_persen==null?'Persentase belum dapat dihitung':Number(d.neraca_lembar.susut_persen).toLocaleString('id-ID',{maximumFractionDigits:2})+'% dari bahan'));cell.append(el('small',small));mass.append(cell);}overview.append(mass);
  if(metrics){metrics.classList.add('sr-original-metrics');if(metrics.firstElementChild?.querySelector('strong')?.textContent===basis)metrics.firstElementChild.remove();overview.append(metrics);}
  overview.append(el('p','Selisih sementara dapat mencakup bahan di mesin dan hasil yang belum dicatat. Rendemen dan susut akhir mengikuti kepastian sumber serta pencatatan proses.','sr-help'));
  panels.ringkasan.append(overview);if(balance)panels.ringkasan.append(balance);
+ }
  const links=el('section',null,'sr-card sr-design-shortcuts');links.append(el('h2','Pemeriksaan berikutnya'));
  for(const [key,label,info]of [['bahan','Bahan & silo',d.sumber.filter(u=>u.sisa==null).length+' siklus masih terikat'],['hasil','Rincian hasil',d.hasil.filter(h=>h.tercatat).length+' jenis sudah tercatat'],['qc','QC beras','Sampel, hasil lab dan estimasi sesi'],['riwayat','Riwayat & waktu','Pencatatan, jeda, alasan dan koreksi']]){const b=button('',()=>show(key,true),'sr-shortcut');const text=el('span',label);text.append(el('small',info));b.append(text,el('span','›'));links.append(b);}panels.ringkasan.append(links);
  if(sources){panels.bahan.append(sources);for(const u of d.sumber){const box=[...sources.querySelectorAll('[data-kb-cycle]')].find(n=>n.dataset.kbCycle===String(u.id));if(box)sourceRows(box,u,d);}}

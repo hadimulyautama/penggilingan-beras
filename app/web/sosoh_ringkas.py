@@ -107,10 +107,12 @@ async def baca(db,kode):
                 if title=='Bahan baku masuk per silo':
                     groups=kelompok_bahan_silo(rows,[(u,names[u.silo_id]) for u in ordered])
                     data['kelompok_sumber']=[dict(g,id=u.id) for g,u in zip(groups,ordered)]
-            # Neraca sementara tetap dari kartu lama; tidak disamakan dengan
-            # bahan terpakai final sebelum semua sisa diperiksa.
+            # Seperti portal pelanggan, proses aktif memakai bahan yang sudah
+            # diinput sebagai patokan sementara. Karung dinamis bukan alasan
+            # menyembunyikan angka bila bobotnya tersedia. Tetap tolak basis
+            # yang benar-benar belum diketahui; ini bukan pemakaian akhir.
             n=cards[0].neraca
-            if n and all(x['awal'] is not None and x['tambahan'] is not None for x in data['sumber']) and not any(x['dinamis'] for x in data['sumber']):
+            if n and all(x['awal'] is not None and x['tambahan'] is not None for x in data['sumber']):
                 data['sementara']=dict(bahan=n.bahan_kg,selisih=n.susut.kg,rendemen=cards[0].rendemen_sementara if data['ada_hasil'] else None,timpang=n.timpang)
     else:
         cards=(await p.riwayat_sosoh(db,batas=1,process_id=proc.id))[0]
@@ -154,7 +156,10 @@ def neraca_lembar(data, hasil=None):
         satu = p.neraca_sosoh(basis if tersedia else 0, {h['jenis']: nilai}) if nilai is not None else None
         bagian = (satu.beras if h['beras'] else next((x for x in satu.samping if x.jenis == h['jenis']), None)) if satu else None
         rows.append(dict(jenis=h['jenis'],kg=nilai,persen=bagian.persen if bagian and tersedia else None))
-    return dict(bahan_kg=basis,sementara=data['aktif'] or not data['sumber_final'],
+    beras_tercatat = any(h['beras'] and h['jenis'] in angka for h in data['hasil'])
+    return dict(beras_kg=n.beras.kg if beras_tercatat else None,
+        beras_persen=n.beras.persen if beras_tercatat and tersedia else None,
+        bahan_kg=basis,sementara=data['aktif'] or not data['sumber_final'],
         dasar=data['dasar'],hasil=rows,total_kg=n.keluar_kg if angka else None,
         total_persen=(n.beras.persen + sum(x.persen for x in n.samping)) if tersedia and angka else None,
         susut_kg=n.susut.kg if tersedia and angka else None,
