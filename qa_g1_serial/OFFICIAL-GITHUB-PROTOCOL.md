@@ -1,0 +1,15 @@
+# Exact G1 measurement on a dedicated official GitHub Ubuntu host
+
+This is the existing G1 phase, product750cfa17 on baseline4dff7baf. Product source is unchanged. The Mac serial simulator remains dormant with its original30 minute plan. No benchmark from that Mac plan is relabeled.
+
+Run47556062405 reached the1800second fullpaired deadline with175 complete-leg rows (A100/B75). It is INVALID_NO_AGGREGATE, never p95/p99 release evidence. Its cleanup was verified. Actual complete legs took about247seconds for A and220seconds for B; eight such legs plus before/after verification require over1900seconds, independently of candidate acceptance. This is a measurement-window constraint on a slow reference, not a production request timeout.
+
+Run47560317232 compared20baseline reads at PG1/2CPU, same data. Removing PG quota throttling did not remove the late-request ramp. Run47562847066 then captured actual reader SQL and EXPLAIN ANALYZE BUFFERS under default plan_cache_mode=auto, jit=on and work_mem=4MB. The received source COALESCE warehouse fallbacks cost about2.5million planner units despite never executing the fallback subplans on this distribution. Four relevant queries used JIT; repeated named prepared statements chose generic plans from execution6, with additional compilation/execution cost. No forced plan, JIT toggle, global work_mem, schema or production change was used. This is synthetic evidence, not a production diagnosis.
+
+The dedicated GitHub paired window is therefore40minutes (2400seconds), not30. Its job remains bounded55minutes, leaving preparation and cleanup time. The existing request timeout25seconds and cleanup35seconds remain. PG/app/driver memory and pressure, swap, ownership, tenant/role, lock/pool and data equality guards remain. No performance acceptance threshold is relaxed. This extension only permits complete N100 measurements instead of publishing an incomplete run.
+
+Calibration now observes20requests per source and checks requests13..20, so its feasibility estimate includes the observed late cost. The measurement scenario intentionally remains eight fresh applications in ABBABAAB order, four initial reads and25measured reads per leg,100per source, same100000tickets/page20, minimum2.2seconds after body completion. Automatic prepared-plan transitions are retained; results are not claimed as a pure steady-state or production p99. Calibration rows never become benchmark rows.
+
+The same dedicated host/profile is used for both sources: >=4host CPUs, app1.5CPU/1024MiB, PG2CPU/768MiB, driver0.25CPU/192MiB, minimum256MiB reserve. No new service, budget, infrastructure, data exposure, private registry access or TLS exception is introduced. The QA workflow/harness must never be promoted to main. Existing product workflow and production configuration remain untouched.
+
+Source semantics: PostgreSQL16 PREPARE documentation https://www.postgresql.org/docs/16/sql-prepare.html and current-session statistics https://www.postgresql.org/docs/16/view-pg-prepared-statements.html . The conclusion relies on retained fixture plans, not the documentation alone.

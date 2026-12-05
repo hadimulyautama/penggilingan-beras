@@ -1,0 +1,28 @@
+{
+  "fixture_ops.py": {
+    "original_sha256": "f3532e42b4a7208cc414c48187a5b635e5b3e42c57b4809bf7a129aeb3a0b51d",
+    "copied_sha256": "50120b421a0c2013f2f0e70d1da741ab874568eb746ac8fd16fc73f6b6c34255",
+    "change": "Only synthetic owner/hostname/database guard tightened; seed SQL and volume unchanged"
+  },
+  "scale_seed.py": {
+    "original_sha256": "56ab2aafe3ecfadb810e502607548bb4f4bf8208a1b60f258102a888120d6911",
+    "copied_sha256": "68cf9e69d4087a67d210d33ab8e80f4f30afa7d2df1c033cc608a0ef2fde5f50",
+    "change": "Only synthetic owner/hostname/database guard tightened; seed SQL and volume unchanged"
+  },
+  "helper_native.py": {
+    "sha256": "2dd1435e2e471f34d84c01217edc22f938a111198f69d2a644962debfd1011ac",
+    "copy_unchanged": false,
+    "current_sha256": "b71dadc4be82dc5ab8a3389b738db621dce32fbca22a871a863d591ed3503cb7",
+    "change": "Only exact A750cfa17 / B21a052f pins retargeted for next G1 location read phase; algorithms unchanged"
+  },
+  "serial_runner.py": {
+    "sha256": "a3ba89f75804f0d0055c550af24c42c33810b505bd48bc05ef1d3ab19eba5f48",
+    "copy_unchanged": false,
+    "current_sha256": "0cc80d011eddad6edf91f470313a9b089009aecf14912f1ed2052309ae732766",
+    "change": "Only exact A750cfa17 / B21a052f pins retargeted for next G1 location read phase; algorithms unchanged"
+  },
+  "adapters.py": {
+    "sha256": "de9d54a9a15fb9818079fa078cb5ce223effe3218c116e38e9be90d6f184c4b2",
+    "copy_unchanged": true
+  }
+}
