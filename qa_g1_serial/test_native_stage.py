@@ -64,20 +64,21 @@ class Contracts(unittest.TestCase):
         self.assertEqual({k:n.SCHEDULE.count(k)*25 for k in 'AB'},{'A':100,'B':100})
 
     def test_stable_warmup_rule(self):
-        result=n.calibration([dict(http_ms=x) for x in [180,130,101,100,100,99,100,101]])
-        self.assertTrue(result['stable']);self.assertEqual(result['warmups'],4)
+        result=n.calibration([dict(http_ms=x) for x in [180]*12+[101,100,100,101]+[100,99,100,101]])
+        self.assertTrue(result['stable']);self.assertEqual(result['initial_reads_per_leg'],4)
+        self.assertFalse(result['steady_state_assumed_for_paired'])
 
     def test_late_pause_invalidates_calibration(self):
-        self.assertFalse(n.calibration([dict(http_ms=x) for x in [100]*7+[200]])['stable'])
+        self.assertFalse(n.calibration([dict(http_ms=x) for x in [100]*19+[200]])['stable'])
 
     def test_continued_warming_invalidates_calibration(self):
-        self.assertFalse(n.calibration([dict(http_ms=x) for x in [500]*4+[100]*4])['stable'])
+        self.assertFalse(n.calibration([dict(http_ms=x) for x in [500]*16+[100]*4])['stable'])
 
     def test_incomplete_calibration_rejected(self):
-        self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=1)]*7)
+        self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=1)]*19)
 
     def test_calibration_nonfinite_rejected(self):
-        self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=float('nan'))]*8)
+        self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=float('nan'))]*20)
 
     def command_runner(self):
         obj=object.__new__(n.Run);obj.deadline=100;obj.cleaning=False;obj.cleanup_deadline=None

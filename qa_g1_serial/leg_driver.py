@@ -15,7 +15,7 @@ def validate(config):
     assert re.fullmatch(r'g1-serial-[a-f0-9]{12}',owner)
     assert re.fullmatch(re.escape(owner)+r'-leg-[0-9]+-[ab]',config['target'])
     assert config['count'] in (1,8,20,29)
-    assert config['warmups']==(4 if config['count'] in (20,29) else config['count'])
+    assert (config['count'],config['warmups']) in {(1,1),(8,8),(20,4),(20,20),(29,4)}
     assert len(config['caps'])==2 and all(len(x)>=8 for x in config['caps'])
     return config
 

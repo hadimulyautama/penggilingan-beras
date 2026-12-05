@@ -60,15 +60,17 @@ def calibration(rows):
     This is a predeclared conservative acceptance rule, never a fitted N or
     separate per-variant choice. Insufficient stability means no benchmark.
     """
-    require(len(rows)==8,'CALIBRATION_COUNT')
+    require(len(rows)==20,'CALIBRATION_COUNT')
     require(all(math.isfinite(r['http_ms']) and r['http_ms']>0 for r in rows),'CALIBRATION_NONFINITE_OR_ZERO')
-    late=[r['http_ms'] for r in rows[4:]]
-    middle=[r['http_ms'] for r in rows[2:4]]
+    late=[r['http_ms'] for r in rows[16:20]]
+    middle=[r['http_ms'] for r in rows[12:16]]
     ratio=max(late)/min(late)
     earlier=percentile(middle,.5);later=percentile(late,.5)
     return dict(stable=ratio<=1.25 and .8<=earlier/later<=1.25,
         late_max_min=ratio,middle_median_ms=earlier,late_median_ms=later,
-        rule='late max/min <=1.25; middle/late median within 0.8..1.25',warmups=4)
+        rule='requests17..20 max/min <=1.25; requests13..16/17..20 median within0.8..1.25',
+        initial_reads_per_leg=4,steady_state_assumed_for_paired=False,
+        scenario='Each fresh application receives4initial reads then25measured; automatic prepared-plan transition is retained')
 
 class Run:
     def __init__(self,out,mode):
@@ -90,6 +92,11 @@ class Run:
             postgres_cpus=self.pg_cpus,driver_cpus=.25,minimum_host_cpus=4,
             app_mib=1024,postgres_mib=768,driver_mib=192,reserve_mib=256,
             comparable_to_mac_profile=False)
+        self.state['protocol']=dict(paired_deadline_seconds=2400,calibration_deadline_seconds=1800,
+            cleanup_seconds=35,measured_each=100,legs=8,initial_reads_per_leg=4,
+            measured_per_leg=25,calibration_reads_each=20,minimum_gap_seconds=2.2,
+            scenario='Fresh application29reads; prepared-plan transition included; no steady-state claim',
+            old_mac_30minute_plan_unchanged=True)
         self.private=self.out/'private';self.private.mkdir(mode=0o700)
         self.before_mem=memory();self.timed_start=None;self.deadline=None;self.last_body=0
         self.reference=None;self.interrupt=False
@@ -106,7 +113,7 @@ class Run:
         boundary=self.cleanup_deadline if self.cleaning else self.deadline
         if boundary is not None:
             remaining=boundary-time.monotonic()
-            require(remaining>0,'CLEANUP_DEADLINE' if self.cleaning else 'RUN_DEADLINE_1800_SECONDS')
+            require(remaining>0,'CLEANUP_DEADLINE' if self.cleaning else 'RUN_DEADLINE')
             timeout=min(timeout,remaining)
         p=subprocess.run(args,input=input,capture_output=True,text=True,timeout=timeout)
         if check and p.returncode:raise RuntimeError(self.redact(args[0]+' '+args[1]+': '+p.stderr[-1600:]+p.stdout[-500:]))
@@ -128,7 +135,7 @@ class Run:
     def check(self):
         require(not self.interrupt,'CANCELLED')
         require(self.cancel is None,'RESOURCE_OBSERVER:'+str(self.cancel))
-        if self.deadline:require(time.monotonic()<self.deadline,'RUN_DEADLINE_1800_SECONDS')
+        if self.deadline:require(time.monotonic()<self.deadline,'RUN_DEADLINE')
         if self.thread:
             require(self.thread.is_alive() and self.observations and time.time()-self.observations[-1]['at']<=5,'STALE_OBSERVER')
 
@@ -314,13 +321,13 @@ class Run:
         self.state['legs'][-1].update(memory=stats,graceful_exit=0,stopped=True,
             stop_seconds=time.monotonic()-started,postgres_after=self.cg(self.pg))
 
-    def drive(self,label,leg,count,access):
+    def drive(self,label,leg,count,access,warmups=None):
         name=self.start(label,leg);rows=[]
         cfg=dict(owner=self.owner,target=name,count=count,warmups=8 if count==8 else 4,
             cookies={access[label]['cookie_name']:access[label]['cookie'],access[label]['csrf_name']:access[label]['csrf']},
             caps=[x['cap'] for x in access.values()],last_body_mono=self.last_body,
             deadline_mono=self.deadline)
-        cfg['warmups']=4 if count in (20,29) else count
+        cfg['warmups']=warmups if warmups is not None else (4 if count in (20,29) else count)
         p=subprocess.Popen(['docker','exec','-i','-w','/tmp',self.driver,'python','-u','-B','/tmp/leg_driver.py'],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         p.stdin.write(json.dumps(cfg));p.stdin.close()
@@ -343,7 +350,8 @@ class Run:
 
     def exercise(self):
         # Calibration is preparation, separately bounded and never benchmark data.
-        # Each complete paired experiment retains its own30 minute deadline,
+        # The dedicated official Ubuntu protocol has a40 minute measurement
+        # window, independently bounded from preparation and cleanup,
         # including both verifications, all8 starts/stops and32 warmup reads.
         self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
         before=self.verification('before')
@@ -370,12 +378,14 @@ class Run:
             self.check();self.state.update(status='PASS_NATIVE_DIAGNOSTIC',integrity_identical=True,aggregation_allowed=False,elapsed_seconds=time.monotonic()-self.timed_start)
             self.save();return
         for index,label in enumerate('AB',1):
-            rows=self.drive(label,index,8,access)
+            rows=self.drive(label,index,20,access,warmups=20)
             self.state['calibration'][label]=dict(rows=rows,decision=calibration(rows));self.save()
         require(all(x['decision']['stable'] for x in self.state['calibration'].values()),'WARMUP_NOT_STABLE_NO_BENCHMARK')
         peaks=[l['memory']['peak'] for l in self.state['legs']]
         require(max(peaks)<1024*MIB,'APP_CALIBRATION_MEMORY_LIMIT')
-        self.state['calibration_accepted']=dict(warmups=4,app_memory_mib=1024,criteria='predeclared trace stability, no OOM/swap/pressure; peak below limit')
+        self.state['calibration_accepted']=dict(initial_reads_per_leg=4,app_memory_mib=1024,
+            criteria='requests13..20 stable; no OOM/swap/pressure; peak below limit',
+            steady_state_assumed=False,prepared_transition_included_in_measured_scenario=True)
         # Exact rebuilt baseline starts cleanly again after the candidate. One
         # read-only operator GET also verifies payload after this rollback.
         self.state['rollback_probe']=self.drive('A',3,1,access)
@@ -385,16 +395,16 @@ class Run:
         if self.mode=='benchmark':
             # Equal inputs/profile for both variants. This bound uses maxima
             # only as a feasibility estimate, never as a p95/p99 claim.
-            request_expected=sum(sum(r['http_ms'] for r in self.state['calibration'][k]['rows'][4:])/4/1000*116 for k in COMMITS)
-            request_upper=sum(max(r['http_ms'] for r in self.state['calibration'][k]['rows'][4:])/1000*116 for k in COMMITS)
+            request_expected=sum(sum(r['http_ms'] for r in self.state['calibration'][k]['rows'][12:])/8/1000*116 for k in COMMITS)
+            request_upper=sum(max(r['http_ms'] for r in self.state['calibration'][k]['rows'][12:])/1000*116 for k in COMMITS)
             lifecycle_bound=8*max(l['startup_seconds']+l['stop_seconds'] for l in self.state['legs'])
             verification_bound=2*max(v['seconds'] for v in self.state['verification_stages'])
             estimate=request_expected+231*2.2+lifecycle_bound+verification_bound
             self.state['paired_feasibility']=dict(expected_seconds=estimate,
                 observed_max_scenario_seconds=request_upper+231*2.2+lifecycle_bound+verification_bound,
-                verification_bound_seconds=verification_bound,method='Planning only: equal-volume late diagnostic means and measured lifecycle/verification; hard1800s deadline remains independent of estimate')
-            require(estimate<1800,'CALIBRATED_PROTOCOL_EXCEEDS_DEADLINE')
-            self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
+                verification_bound_seconds=verification_bound,method='Planning only: equal-volume post-transition diagnostic means and measured lifecycle/verification; hard2400s deadline remains independent of estimate')
+            require(estimate<2400,'CALIBRATED_PROTOCOL_EXCEEDS_DEADLINE')
+            self.timed_start=time.monotonic();self.deadline=self.timed_start+2400
             before=self.verification('before-paired')
             for leg,label in enumerate(SCHEDULE,4):
                 rows=self.drive(label,leg,29,access)
