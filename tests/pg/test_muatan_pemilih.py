@@ -124,7 +124,7 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'picker-{width}.png'))
         await page.locator('[data-dl-size-form] select').select_option('10');await expect(page.locator('[data-dl-row]')).to_have_count(10)
         if width<650:
-            await page.locator('[data-dl-more-button]').scroll_into_view_if_needed();await page.mouse.wheel(0,300)
+            await page.locator('[data-dl-more-button]').scroll_into_view_if_needed();await page.evaluate('window.scrollBy(0,300)')
             await expect(page.locator('[data-dl-row]')).to_have_count(20)
             row=page.locator('[data-dl-row]').nth(15)
         else:
