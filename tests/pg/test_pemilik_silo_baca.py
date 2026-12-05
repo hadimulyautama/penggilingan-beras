@@ -276,7 +276,7 @@ async def test_two_tenant_databases_with_colliding_silo_ids(monkeypatch):
 async def test_operator_browser(pg, world, monkeypatch, width):
     from playwright.async_api import expect
     from sqlalchemy.exc import SQLAlchemyError
-    from tests.pg.test_barang_masuk_bertahap_browser import peramban, BASE
+    from tests.pg import test_barang_masuk_bertahap_browser as browser_driver
     from app.services import barang_masuk_daftar
     real = barang_masuk_daftar.daftar
     fail = [False]
@@ -289,10 +289,10 @@ async def test_operator_browser(pg, world, monkeypatch, width):
     async with await _klien(pg, role='operator', gudang_id=world['gudang']['g1']) as client:
         before = await _sidik(pg)
         with queries(pg) as sql:
-            async with peramban(client, width) as (page, transport):
+            async with browser_driver.peramban(client, width) as (page, transport):
                 try:
                     transport['gates']['/api/halaman-bertahap/barang-masuk'] = entered, release
-                    await page.goto(BASE + '/kabar')
+                    await page.goto(browser_driver.BASE + '/kabar')
                     await page.locator('#laci').evaluate('(n)=>window.__ownerSidebar=n')
                     if width < 900: await page.locator('#buka-laci').click()
                     await page.locator('#laci a[href="/barang-masuk"]').click()
