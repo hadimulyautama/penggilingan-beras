@@ -2,7 +2,8 @@
 
 Bukan cache lintas permintaan, izin, saldo atau pengganti validasi penulis.
 Penanda primary sebelum/sesudah mendeteksi commit luar kontainer juga; bila
-berubah, buang hasil bundel dan susun ulang melalui pembacaan native.
+berubah, cocokkan ulang sumber pemilik sebelum menerima hasil bundel.
+Perubahan sumber atau pemeriksaan yang tak pasti memakai pembacaan native.
 """
 from contextvars import ContextVar
 from dataclasses import dataclass,field
@@ -95,6 +96,30 @@ async def baca(db,silo_id):
         SiloStorage.silo_id==silo_id,SiloStorage.status=='terisi').distinct())).scalars().all())
 
 
+async def _pemilik_tetap(db,scope):
+    """WAL global boleh berubah karena tabel lain; cocokkan sumber bundel.
+
+    Ini tetap pembacaan PostgreSQL baru, bukan TTL atau cap izin. Commit
+    yang mengubah pemilik/status sumber mana pun membuang seluruh bundel.
+    Savepoint Core menjaga transaksi pemanggil bila pemeriksaan gagal.
+    """
+    if not scope.sah(db):return False
+    if not scope.loaded:return True
+    from app.performa import dalam
+    try:
+        conn=await db.connection()
+        async with conn.begin_nested():
+            rows=(await conn.execute(select(SiloStorage.silo_id,SiloStorage.jasa_id)
+                .where(dalam(db,SiloStorage.silo_id,scope.loaded),SiloStorage.status=='terisi')
+                .distinct())).all()
+    except SQLAlchemyError:
+        return False
+    actual={sid:set() for sid in scope.loaded}
+    for sid,owner in rows:actual[sid].add(owner)
+    return (scope.sah(db) and all(actual[sid]==set(scope.owners[sid])
+                                   for sid in scope.loaded))
+
+
 def selama_penyusunan(fn):
     @wraps(fn)
     async def baca_kartu(db,*args,**kwargs):
@@ -107,7 +132,12 @@ def selama_penyusunan(fn):
         try:
             result=await fn(db,*args,**kwargs)
             after=await _penanda(db) if scope.sah(db) else None
-            if after is not None and before==after and scope.sah(db):return result
+            if after is not None and scope.sah(db):
+                # Penanda global masih wajib sah dan ruang data tetap diperiksa.
+                # Bila WAL bergerak, baca ulang persis sumber yang dibundel;
+                # hanya perubahan kepemilikannya yang memerlukan susun ulang.
+                if (before==after or await _pemilik_tetap(db,scope)) and scope.sah(db):
+                    return result
         finally:
             _aktif.reset(token)
         # Fn ini khusus penyusun baca. Jangan memakai lagi pilihan/memo yang
