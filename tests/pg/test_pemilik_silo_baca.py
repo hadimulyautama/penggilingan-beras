@@ -156,6 +156,53 @@ async def test_external_commit_discards_bundle_and_request_memo(pg, world, chang
         assert calls == 2 and batch._aktif.get() is None
 
 
+async def test_unrelated_commit_checks_owners_without_rebuilding_cards(pg, world):
+    sid=world['silos'][0];calls=0
+    @batch.selama_penyusunan
+    async def read(db):
+        nonlocal calls
+        calls+=1
+        await batch.siapkan(db,[sid])
+        value=await batch.baca(db,sid)
+        async with pg() as writer:
+            await writer.execute(text("INSERT INTO setelan_pabrik(kunci,nilai) VALUES ('fixture_owner_noise',:v) "
+                "ON CONFLICT(kunci) DO UPDATE SET nilai=excluded.nilai"),{'v':str(calls)})
+            await writer.commit()
+        return value
+    async with pg() as db:
+        with request_scope(),queries(pg) as sql:
+            assert await read(db)==[None]
+        assert calls==1
+        assert owner_counts(sql)['native']==0
+        assert owner_counts(sql)['bundle']==2  # initial bundle + fresh verification
+    assert batch._aktif.get() is None
+
+
+async def test_failed_owner_verification_falls_back_without_poisoning_transaction(pg,world,monkeypatch):
+    sid=world['silos'][0];calls=0
+    async with pg() as db:
+        conn=await db.connection();original=type(conn).execute;fail=[False]
+        async def execute(self,stmt,*a,**kw):
+            if self is conn and fail[0] and str(stmt).startswith('SELECT DISTINCT silo_storage.silo_id'):
+                fail[0]=False
+                return await original(self,text('SELECT missing_owner_verification_column'))
+            return await original(self,stmt,*a,**kw)
+        monkeypatch.setattr(type(conn),'execute',execute)
+        @batch.selama_penyusunan
+        async def read(db):
+            nonlocal calls
+            calls+=1;await batch.siapkan(db,[sid]);value=await batch.baca(db,sid)
+            if calls==1:
+                async with pg() as writer:
+                    await writer.execute(text("INSERT INTO setelan_pabrik(kunci,nilai) VALUES ('fixture_owner_failed_probe','x')"))
+                    await writer.commit()
+                fail[0]=True
+            return value
+        with request_scope():assert await read(db)==[None]
+        assert calls==2 and batch._aktif.get() is None
+        assert await db.scalar(text('SELECT 42'))==42
+
+
 async def test_next_request_and_other_session_do_not_reuse(pg, world):
     sid = world['silos'][0]
     @batch.selama_penyusunan
