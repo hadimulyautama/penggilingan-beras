@@ -60,6 +60,8 @@
      list.replaceChildren(...Array.from(part.childNodes,n=>document.importNode(n,true)));
      const link=document.createElement('a');link.href=url.pathname+url.search;link.className='btn';link.textContent='Kembali ke kabar terbaru';list.append(link);
      next?.remove();root.querySelector('[data-kb-range]').textContent='Halaman lama tidak tersedia';
+     const unread=root.querySelector('[data-kabar-belum]'),freshUnread=fresh.querySelector('[data-kabar-belum]');if(unread&&freshUnread)unread.textContent=freshUnread.textContent;
+     const all=root.querySelector('[data-kabar-semua]'),freshAll=fresh.querySelector('[data-kabar-semua]');if(all&&freshAll)all.disabled=freshAll.disabled;root.dataset.kabarTotal=fresh.dataset.kabarTotal;
      cleanup();root.classList.remove('kb-infinite');more.hidden=true;return;
     }
     if(!fresh||fresh.dataset.kabarKonteks!==context||fresh.dataset.sampai!==snapshot||fresh.dataset.batas!==String(size)||fresh.dataset.tab!==root.dataset.tab||fresh.dataset.jenis!==root.dataset.jenis||fresh.dataset.kabarTotal!==total||!rows.length||rows.length>size||rows.some(n=>seen.has(n.dataset.kabarId)))throw Error('Daftar atau sesi berubah. Muat daftar terbaru.');

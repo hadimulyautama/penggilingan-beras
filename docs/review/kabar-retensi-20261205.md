@@ -45,3 +45,10 @@ atau melakukan VACUUM produksi. Skema tetap, source transaksi/audit tidak hilang
 Paket614 disinkron dari source terisolasi. Caption internal, kerangka dan portal
 menjelaskan dua hari. Dampak Panduan/Pembaruan/contoh ID/EN dicatat terpisah;
 Website tidak ditugaskan atau diterbitkan otomatis.
+
+Tautan pagination dengan anchor kedaluwarsa/terhapus/tidak tersedia menghasilkan
+halaman kosong dan jalan Kembali ke kabar terbaru, bukan404. Cakupan SQL tetap
+sama, tidak membaca anchor melewati izin. Membuka satu Kabar secara langsung
+tetap404. Gulir HP yang kehilangan anchor berhenti, melepas kartu lama, memperbarui
+jumlah dan menyediakan tautan terbaru; tidak menyisipkan halaman pertama ke
+kelompok lama atau menandai pesan dibaca.

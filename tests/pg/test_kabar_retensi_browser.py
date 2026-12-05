@@ -41,6 +41,7 @@ async def test_mobile_expired_anchor_offers_latest_without_404(pg,orang,monkeypa
             async with db.begin():assert (await retensi_kabar.hapus_batch(db))['kabar']==21
         await page.locator('.kb-pagination').scroll_into_view_if_needed();await page.evaluate('window.scrollBy(0,200)')
         await expect(page.get_by_role('heading',name='Halaman Kabar tidak tersedia lagi')).to_be_visible()
+        await expect(page.locator('[data-kabar-belum]')).to_contain_text('(1)')
         await expect(page.locator('.kb-item[data-kabar-id]')).to_have_count(0)
         await page.get_by_role('link',name='Kembali ke kabar terbaru').click()
         await expect(page.locator('.kb-description')).to_contain_text('FRESH-CURSOR')

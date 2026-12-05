@@ -43,9 +43,9 @@ async def test_kabar_prototype_unknown_data_native_parity(pg,lengkap,monkeypatch
                 assert sr['data-stamp']==response.json()['stamp'] and _isi(native.text)==_isi(response.json()['html'])
                 body=BeautifulSoup(_isi(native.text),'html.parser')
                 assert sorted(n['src'].split('/')[-1].split('?')[0] for n in body.select('script[src]'))==sorted(['kabar-kontrol.js','menu-layar.js','kerangka-langsung.js','navigasi-daftar-bertahap.js'])
-            else:
-                # Kerangka bukan izin atas cursor: penjaga native tetap menolak.
-                assert response.json()==native.json()
+            if 'sebelum=999999' in query:
+                assert not body.select('[data-kabar-id]')
+                assert body.select_one('.kb')['data-kabar-anchor-hilang']=='1'
         for query in ('?buka=unknown&nilai=synthetic','?tab=unknown','?tab=belum&tab='):
             r=await c.get('/kabar'+query,headers={'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'})
             assert BeautifulSoup(r.text,'html.parser').select_one('[data-halaman-bertahap]') is None
