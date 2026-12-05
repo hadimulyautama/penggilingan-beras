@@ -339,6 +339,11 @@ class Run:
         self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
         before=self.verification('before')
         access={k:self.helper(k,'helper_native.py','access','SERIAL_HELPER_RESULT=') for k in COMMITS}
+        if self.mode=='plan':
+            self.state['sql_plan_diagnostic']=self.helper('A','plan_native.py','plan','PLAN_RESULT=')
+            after=self.verification('after');require(before==after,'PLAN_TRACE_TABLE_OR_READER_DRIFT')
+            self.check();self.state.update(status='PASS_NATIVE_PLAN_DIAGNOSTIC',integrity_identical=True,aggregation_allowed=False,elapsed_seconds=time.monotonic()-self.timed_start)
+            self.save();return
         if self.mode=='diagnostic':
             self.state['diagnostics']=[]
             for leg,cpus in enumerate((1,2),1):
@@ -420,7 +425,7 @@ class Run:
         self.save()
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--mode',choices=['calibration','benchmark','diagnostic'],required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);p.add_argument('--mode',choices=['calibration','benchmark','diagnostic','plan'],required=True);a=p.parse_args()
     require(sys.platform=='linux' and os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_OS')=='Linux','OFFICIAL_UBUNTU_ACTIONS_ONLY')
     require(os.environ.get('G1_NATIVE_ADMISSION')=='SYNTHETIC_D306_SERIAL_ONLY','NATIVE_ADMISSION_REQUIRED')
     pre=memory()

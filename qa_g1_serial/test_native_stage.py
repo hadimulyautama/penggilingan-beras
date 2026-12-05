@@ -28,6 +28,20 @@ class Contracts(unittest.TestCase):
         c=self.config();c['count']=20
         self.assertEqual(d.validate(c)['count'],20)
 
+    def test_plan_literal_quotes_are_not_executable_separators(self):
+        from plan_native import literal_sql
+        self.assertEqual(literal_sql("x');SELECT 1;--"),"'x'');SELECT 1;--'")
+
+    def test_plan_literal_preserves_null_percent_and_arrays(self):
+        from plan_native import literal_sql
+        self.assertEqual(literal_sql(None),'NULL')
+        self.assertEqual(literal_sql('%%'),"'%%'")
+        self.assertEqual(literal_sql([1,None,2]),'ARRAY[1, NULL, 2]::INTEGER[]')
+
+    def test_plan_unknown_literal_type_refused(self):
+        from plan_native import literal_sql
+        self.assertRaises(ValueError,literal_sql,object())
+
     def test_driver_rejects_different_warmup(self):
         c=self.config();c['warmups']=0;self.assertRaises(AssertionError,d.validate,c)
 
