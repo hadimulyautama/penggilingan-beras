@@ -41,6 +41,7 @@ async def view(client,width):
 @pytest.mark.parametrize('role,width',[('admin',320),('admin',390),('admin',1440),('operator',390),('operator',1440)])
 async def test_running_balance_shared_basis_no_redundant_cards(pg,ongoing,role,width):
  w=ongoing;before=await fakta(pg);engine=pg.kw['bind'].sync_engine
+ out=Path(os.environ['PHASE_OUT']) if os.getenv('PHASE_OUT') else None
  async with await _klien(pg,peran=role,gudang=w['warehouse']) as c:
   def readonly(conn,cursor,sql,*args):assert sql.lstrip().startswith('SELECT')
   event.listen(engine,'before_cursor_execute',readonly)
@@ -57,7 +58,7 @@ async def test_running_balance_shared_basis_no_redundant_cards(pg,ongoing,role,w
      assert await root.locator('.sr-original-metrics,.sr-design-mass').count()==0
      assert await root.get_by_text('Neraca hasil & kepastian data',exact=True).count()==0
      assert await balance.get_by_role('rowheader',name='Total seluruh hasil',exact=True).count()==0
-     await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'ringkasan-{role}-{width}.png'),full_page=True)
+     if out:await page.screenshot(path=str(out/f'ringkasan-{role}-{width}.png'),full_page=True)
      await root.locator('[data-sr-tab=hasil]').click()
     row=root.locator('[data-kb-output=premium]');await expect(row.locator('.sr-work-percent')).to_contain_text('39,51%')
     field=row.locator('input');await field.fill('5500')
@@ -70,7 +71,7 @@ async def test_running_balance_shared_basis_no_redundant_cards(pg,ongoing,role,w
      await root.locator('[data-sr-tab=hasil]').click();assert await field.input_value()=='5500'
     assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
     assert not errors,errors
-    out=Path(os.environ['PHASE_OUT']);await page.screenshot(path=str(out/f'neraca-{role}-{width}.png'),full_page=True)
-    (out/f'browser-{role}-{width}.json').write_text(json.dumps(dict(role=role,width=width,engine=os.environ.get('OWNER_BROWSER'),source=os.environ['RAILWAY_GIT_COMMIT_SHA'],basis=12907.49,beras=5100,gap=7807.49,preview_only_posts=posts,errors=errors,no_horizontal_overflow=True,production=False)))
+    if out:await page.screenshot(path=str(out/f'neraca-{role}-{width}.png'),full_page=True)
+    if out:(out/f'browser-{role}-{width}.json').write_text(json.dumps(dict(role=role,width=width,engine=os.environ.get('OWNER_BROWSER'),source=os.getenv('RAILWAY_GIT_COMMIT_SHA'),basis=12907.49,beras=5100,gap=7807.49,preview_only_posts=posts,errors=errors,no_horizontal_overflow=True,production=False)))
   finally:event.remove(engine,'before_cursor_execute',readonly)
  assert await fakta(pg)==before
