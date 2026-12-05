@@ -5,6 +5,7 @@ melalui anggotanya, sedangkan ringkasan tetap menyebut seluruh penerimanya.
 Tidak memanggil pembaca stok atau mengambil kunci transaksi pengeluaran.
 """
 from math import ceil
+from urllib.parse import urlencode
 from sqlalchemy import select,func,case,or_
 from app.models import OutgoingRecord,KirimanKeluar
 from app.web.paginasi_daftar import ukuran,nomor,metadata
@@ -40,10 +41,12 @@ async def baca(db,request):
         members=[m for m in anggota if (m.kiriman_id==rec.kiriman_id if rec.kiriman_id else m.id==rec.id)]
         aktif=[m for m in members if m.status!='batal']
         status='Sedang dimuat' if any(m.status=='perintah' for m in aktif) else 'Selesai muat · menunggu verifikasi' if any(m.status=='dimuat' for m in aktif) else 'Terverifikasi' if aktif else 'Dibatalkan'
-        rows.append(dict(id=rec.id,plat=rec.no_polisi,status=status,pelanggan=members))
+        target={'perintah':rec.id}
+        if request.query_params.get('kembali_kerja'):
+            target['kembali_kerja']=request.query_params['kembali_kerja']
+        rows.append(dict(id=rec.id,plat=rec.no_polisi,status=status,pelanggan=members,alamat='/muatan?'+urlencode(target)))
     def href(**kw):
         params=dict(request.query_params);params.pop('halaman',None);params.pop('posisi_qc',None)
         params.update(batas=size,cari=cari);params.update(kw)
-        from urllib.parse import urlencode
         return '/muatan?'+urlencode(params)
     return dict(rows=rows,cari=cari,dl_size=size,dl_page=page,dl_total=total,dl_pages=pages,dl_href=href,dl_label='kiriman',dl_nav_label='Halaman daftar kiriman',**metadata(request))

@@ -38,7 +38,9 @@ async def test_limit_search_group_and_legacy_contract(pg,gudang,monkeypatch):
         d=soup(await c.get('/muatan?batas=10&halaman=2'));assert ids(d)==expected[10:20]
         d=soup(await c.get('/muatan?cari=Penerima+A&batas=10'));assert ids(d)==[shared[-1].rec.id]
         assert 'Penerima A' in d.select_one('[data-dl-row]').text and 'Penerima B' in d.select_one('[data-dl-row]').text
-        d=soup(await c.get('/muatan?cari=UJI+Muatan+000'));assert ids(d)==[singles[0]]
+        d=soup(await c.get('/muatan?cari=UJI+Muatan+000&kembali_kerja=%2Fpekerjaan%3Ftab%3Dcatat'));assert ids(d)==[singles[0]]
+        assert d.select_one('[data-dl-filter] input[name=kembali_kerja]')['value']=='/pekerjaan?tab=catat'
+        assert 'kembali_kerja=%2Fpekerjaan%3Ftab%3Dcatat' in d.select_one('[data-pilih-kiriman]')['href']
         d=soup(await c.get('/muatan?cari=%25_no_match'));assert not ids(d) and d.select_one('[data-dl-empty]')
         monkeypatch.setattr(muatan,'papan',original)
         api=await c.get('/api/actions/papan-selesai-muat',params={'perintah':shared[0].rec.id});assert api.status_code==200
@@ -209,10 +211,12 @@ async def test_browser_stale_and_uncertain_storage(pg,gudang,monkeypatch):
     async with await _klien(pg,gudang['op'],'picker-stale',mode='operator') as c:
       async with browser_helper.browser_app(pg,c,390,state) as (page,origin):
         try:
-            await page.goto(origin+'/muatan');await expect(page.locator('[data-daftar-page]')).to_have_attribute('data-dl-ready','1')
+            await page.goto(origin+'/muatan?kembali_kerja=%2Fpekerjaan%3Ftab%3Dcatat');await expect(page.locator('[data-daftar-page]')).to_have_attribute('data-dl-ready','1')
             search=page.locator('[data-dl-filter] input[type=search]');await search.fill('OLD-HOLD-UJI');await search.press('Enter');await asyncio.wait_for(seen.wait(),10)
             await search.fill('Penerima A');await search.press('Enter');await expect(page.locator('[data-dl-row]')).to_have_count(1);await expect(page.locator('[data-dl-row]')).to_contain_text('Penerima B')
             release.set();await asyncio.sleep(.15);await expect(page.locator('[data-dl-row]')).to_have_count(1)
+            assert 'kembali_kerja=' in page.url
+            assert 'kembali_kerja=' in await page.locator('[data-pilih-kiriman]').get_attribute('href')
             for value in ('{broken',json.dumps({'uncertain':True}),json.dumps({'lastRequest':{'kind':'batch'}})):
                 await page.evaluate("""value=>{const root=document.querySelector('[data-muatan-pemilih]');sessionStorage.setItem('lembar-muatan-v1:'+root.dataset.actor+':'+document.querySelector('#formulir-sesi').dataset.token,value)}""",value)
                 await page.locator('[data-pilih-kiriman]').click(force=True);await expect(page.locator('[data-muatan-draf]')).to_be_visible();assert 'perintah=' not in page.url
