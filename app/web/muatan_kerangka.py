@@ -50,7 +50,7 @@ async def pembaca(request, akun):
 @lru_cache(maxsize=1)
 def aset():
     root = Path(__file__).resolve().parents[2]/'app/web/static'
-    css = (root/'muat-ringkas.css').read_text()
+    css = (root/'muat-ringkas.css').read_text()+'\n'+(root/'daftar-paginasi.css').read_text()
     engine = (root/'muat-ringkas.js').read_text()
     controller = (root/'muatan-kerangka.js').read_text()
     pager = (root/'daftar-paginasi.js').read_text()

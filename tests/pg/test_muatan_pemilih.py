@@ -119,13 +119,15 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         shell=await page.evaluate('performance.now()-window.clickTime');await asyncio.sleep(.25);hold=False;release.set()
         await expect(page.locator('[data-muatan-pemilih][data-muatan-loaded="1"]')).to_be_visible()
         await expect(page.locator('[data-dl-row]')).to_have_count(20)
+        assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'picker-{width}.png'))
         await page.locator('[data-dl-size-form] select').select_option('10');await expect(page.locator('[data-dl-row]')).to_have_count(10)
         if width<650:
             await page.locator('[data-dl-more-button]').scroll_into_view_if_needed();await page.mouse.wheel(0,300)
             await expect(page.locator('[data-dl-row]')).to_have_count(20)
             row=page.locator('[data-dl-row]').nth(15)
         else:
-            await page.get_by_role('link',name='Berikutnya',exact=True).click();await expect(page).to_have_url(__import__('re').compile('halaman=2'));row=page.locator('[data-dl-row]').nth(5)
+            await page.get_by_role('link',name='Berikutnya',exact=True).click();await expect(page.locator('[data-muatan-pemilih]')).to_have_attribute('data-dl-page','2');row=page.locator('[data-dl-row]').nth(5)
         chosen=await row.get_attribute('data-dl-row');await row.locator('[data-pilih-kiriman]').click()
         await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
         await expect(page).to_have_url(origin+'/muatan?perintah='+chosen)
@@ -147,3 +149,20 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'draft-recovery-{width}.png'))
         assert not state['posts'] and await _stok(pg,gudang)==stock
         Path(os.environ['PHASE_OUT'],f'browser-{width}.json').write_text(json.dumps(dict(shell_ms=shell,held_response_ms=250,calls=calls,draft_preserved=True,posts=state['posts'],same_chrome=True,fixture_only=True),indent=2))
+
+
+async def test_company_claim_rejected_before_picker(pg,gudang,monkeypatch):
+    from tests.pg.test_ruang_perusahaan import siapkan,aktifkan,konfigurasi,B
+    from hmu_identitas.ruang_data import pasang_pagar
+    from hmu_identitas import token
+    from app.web import security
+    await _perintah(pg,gudang,karung=1)
+    async with await _klien(pg,gudang['op'],'picker-scope',mode='operator') as c:
+        old=c.cookies.get(security.NAMA_COOKIE);r=await siapkan(pg);await aktifkan(pg,r);konfigurasi(monkeypatch,r);pasang_pagar(pg.kw['bind'],wajib=True)
+        assert ids(soup(await c.get('/muatan')))
+        aid,version=security.baca_token(old)
+        foreign=token.buat_token(security._kunci(),akun_id=aid,versi=version,umur_detik=3600,ekstra={'company_id':r.company_id+1,'ruang_id':B})
+        c.cookies.set(security.NAMA_COOKIE,foreign)
+        for path in ('/muatan','/muatan?cari=Toko','/muatan?pulihkan=1'):
+            response=await c.get(path,follow_redirects=False);assert response.status_code in (302,303) and '/masuk' in response.headers['location']
+        c.cookies.set(security.NAMA_COOKIE,old);assert ids(soup(await c.get('/muatan')))

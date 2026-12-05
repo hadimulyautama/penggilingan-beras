@@ -12,7 +12,7 @@
   const rows=[...root.querySelectorAll('[data-dl-row]')],row=a.closest('[data-dl-row]'),index=rows.indexOf(row),u=new URL(location.href);
   const page=Number(root.dataset.dlPage)+Math.floor(index/Number(root.dataset.dlSize));u.searchParams.set('halaman',String(page));u.searchParams.set('posisi_qc',row.dataset.dlRow);history.replaceState(history.state,'',u.pathname+u.search);
  },{capture:true,signal:life.signal});
- new MutationObserver((_,o)=>{if(!root.isConnected){request?.abort();life.abort();o.disconnect();}else guard();}).observe(root,{childList:true,subtree:true});
+ new MutationObserver((_,o)=>{if(!root.isConnected){request?.abort();life.abort();o.disconnect();}else guard();}).observe(document.body,{childList:true,subtree:true});
  guard();if(!root.hasAttribute('data-muatan-shell'))return;
  const valid=n=>!abandoned&&root.isConnected&&n===sequence&&location.pathname+location.search===address&&document.getElementById('formulir-sesi')?.dataset.token===token&&document.documentElement.dataset.versi===cap;
  const stop=()=>{abandoned=true;++sequence;request?.abort();};
