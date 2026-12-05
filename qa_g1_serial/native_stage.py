@@ -46,6 +46,13 @@ def helper_script(name):
                 repr(dependency)+",'/qa-helper-native','exec'),_qa_helper.__dict__)\n"+script)
     return script
 
+def benchmark_distribution(mode, marker):
+    if mode == 'benchmark':
+        require(marker == 'LEGACY_NULL_50', 'BENCHMARK_DISTRIBUTION_REQUIRED')
+        return 50
+    require(marker is None, 'DISTRIBUTION_MARKER_OUTSIDE_BENCHMARK')
+    return None
+
 def memory():
     values={x.split(':')[0]:int(x.split()[1])*1024 for x in Path('/proc/meminfo').read_text().splitlines() if x.split()[1].isdigit()}
     pressure=Path('/proc/pressure/memory').read_text()
@@ -75,6 +82,7 @@ def calibration(rows):
 
 class Run:
     def __init__(self,out,mode):
+        self.benchmark_pct=benchmark_distribution(mode,os.environ.get('G1_BENCHMARK_DISTRIBUTION'))
         self.out=out;self.mode=mode;self.owner='g1-serial-'+secrets.token_hex(6)
         self.net=self.owner+'-net';self.pg=self.owner+'-pg';self.driver=self.owner+'-driver'
         self.db='uji_g1_serial_'+self.owner.removeprefix('g1-serial-')
@@ -251,9 +259,13 @@ class Run:
         for label in COMMITS:
             self.envs[label]=self.fileenv(label+'.env',dict(self.common,RAILWAY_GIT_COMMIT_SHA=COMMITS[label],
                 HMU_COMPANY_ID=self.company,HMU_RUANG_DATA=room,HMU_SESI_LAMA_SAMPAI='0',FIXTURE_WORLD=json.dumps(world)))
-        if self.mode=='plan':
+        if self.mode in ('plan','benchmark'):
             self.state['distribution_parameter_probe']=self.helper('A','distribution_native.py','distribution-probe','DISTRIBUTION_RESULT=')
         self.state['seed']=self.helper('A','scale_seed.py','scale','SCALE_RESULT=')
+        if self.benchmark_pct is not None:
+            self.state['benchmark_distribution']=self.helper('A','distribution_native.py','distribution-'+str(self.benchmark_pct),'DISTRIBUTION_RESULT=')
+            self.state['protocol']['fixture_warehouse_null_percent']=self.benchmark_pct
+            self.state['protocol']['distribution_reason']='Mixed historical scenario chosen before HTTP benchmark: current plan shows cold +2.45% median sum4 but post-prepare improvement; HTTP gate unchanged'
         print('NATIVE_STAGE=seed-complete',json.dumps(self.state['seed']),flush=True)
         self.names.append(self.driver)
         self.docker('run','-d','--name',self.driver,'--label',self.label,'--network',self.net,

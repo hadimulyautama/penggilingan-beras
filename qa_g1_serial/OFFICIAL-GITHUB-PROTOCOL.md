@@ -1,3 +1,12 @@
+## Current HTTP benchmark scenario (962, declared before execution)
+
+Native plan47577687485 passed parity and cleanup at0/50/100percentNULL. Seven-execution median sum4 SQL: known -59.09%, mixed +2.45% (cold slight regression, generic-plan transition later improves), historical -6.53%. These are not HTTP percentiles. Historical100% additionally writes219temporary blocks per query; no settings changed.
+
+Full HTTP benchmark uses exactly50percent historicalNULL among99800owned BM-PB receipts, same100000tickets/page20, both sources and all200measured reads. Explicit LEGACY_NULL_50 admission; empty-prefix typed probe before seed, guarded distribution update after seed before fingerprints/calibration. Before/after fingerprints compare the same50percent fixture; owned DB dropped at cleanup. No product changes. This is the mixed risk case; no HTTP p95 claim for0/100percent distributions.
+
+All existing sample/deadline/resource/performance gates unchanged. Calibration must pass feasibility under2400seconds before paired stage. Do not lower volume or samples or force planner to pass. Current exact PG79 and browser38 gates remain valid; this edit changes only synthetic QA preparation. OfficialUbuntu isolated runner, no Mac heavy slot or production access.
+
+---
 ## Current source refinement962b0d3
 
 First partition88651eff rejected beforeHTTPbenchmark: default known location serverwork improved58.4%, but50/100percentNULL historical cases increased18.05/11.28percent in7-execution diagnostic47575220935. Alloutput/fingerprints restored and cleanup verified. Do not reuse its timings as current performance.

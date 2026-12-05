@@ -33,5 +33,13 @@
     "current_sha256": "34326fbad4ee9750200b2a44b26ee7510e5eb205db13b8b0f31c87366934d8c3",
     "change": "Owned synthetic BM-PB legacy distribution0/50/100 percentNULL, then restore0; full before/after fingerprint required",
     "parameter_probe": "Exact typed statement prepares on empty owned prefix before100k seed, rowcount0 and rollback required"
+  },
+  "native_stage.py": {
+    "current_sha256": "f408c78ad689c922c4be69613fa2e594e09f97e532c8a42951ff3803c6ae2e8e",
+    "change": "Explicit mixed50% historical HTTP fixture and admission/guard tests; no product change"
+  },
+  "test_native_stage.py": {
+    "current_sha256": "a72bc0e05e20256caffbe9ba854f44fb9f9a966b56174ed938f72eda43648bd6",
+    "change": "Explicit mixed50% historical HTTP fixture and admission/guard tests; no product change"
   }
 }

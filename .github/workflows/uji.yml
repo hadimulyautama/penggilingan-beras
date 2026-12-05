@@ -134,7 +134,7 @@ jobs:
         working-directory: product
         run: |
           mode=calibration
-          if [ "$NATIVE_SCOPE" = g1-benchmark ]; then mode=benchmark; fi
+          if [ "$NATIVE_SCOPE" = g1-benchmark ]; then mode=benchmark; export G1_BENCHMARK_DISTRIBUTION=LEGACY_NULL_50; fi
           if [ "$NATIVE_SCOPE" = g1-diagnostik ]; then mode=diagnostic; fi
           if [ "$NATIVE_SCOPE" = g1-plan ]; then mode=plan; fi
           python -u ../harness/qa_g1_serial/native_stage.py --mode "$mode" --out "$GITHUB_WORKSPACE/bukti-native"

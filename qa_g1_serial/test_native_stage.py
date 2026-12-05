@@ -51,6 +51,13 @@ class Contracts(unittest.TestCase):
         self.assertEqual(category(prefix+' SELECT * FROM dasar LIMIT $1'),'page_rows')
         self.assertEqual(category('SELECT count(*) FROM purchase_batches'),'other')
 
+    def test_benchmark_fixture_must_be_declared_before_execution(self):
+        self.assertEqual(n.benchmark_distribution('benchmark','LEGACY_NULL_50'),50)
+        for marker in (None,'LEGACY_NULL_0','production'):
+            self.assertRaises(RuntimeError,n.benchmark_distribution,'benchmark',marker)
+        self.assertIsNone(n.benchmark_distribution('plan',None))
+        self.assertRaises(RuntimeError,n.benchmark_distribution,'plan','LEGACY_NULL_50')
+
     def test_distribution_accepts_only_fixed_owned_fixture_cases(self):
         from distribution_native import percentage
         for n in (0,50,100):self.assertEqual(percentage('distribution-'+str(n)),n)
