@@ -58,6 +58,15 @@ async def test_hasil_ringkas_angka_tetap_terbaca(pg,mixed,width):
     if out:
      await root.locator('#hasil').screenshot(path=str(out/f'hasil-{width}.png'))
      (out/f'layout-{width}.json').write_text(json.dumps(result,indent=2))
+    await page.evaluate("document.body.classList.remove('terik')")
+    for row in await root.locator('[data-kb-output]').all():
+     if not await row.is_visible():continue
+     await expect(row.locator('.sr-work-percent')).to_be_visible()
+     if width<=650:
+      assert await row.locator('[data-kb-output-action]').evaluate("e=>getComputedStyle(e,'::before').maskImage")!='none'
+      assert await row.locator('.sr-work-percent').evaluate("e=>{const a=e.getBoundingClientRect();const r=document.createRange();r.selectNodeContents(e);return [...r.getClientRects()].every(b=>b.left>=a.left-1&&b.right<=a.right+1)}")
+    if out:await root.locator('#hasil').screenshot(path=str(out/f'hasil-gelap-{width}.png'))
+    await page.evaluate("document.body.classList.add('terik')")
     field=root.locator('[data-kb-output=medium] input');await field.fill('1100')
     await expect(root.locator('[data-kb-output=medium] .sr-work-percent')).to_contain_text('11,00%')
     await expect(root.locator('[data-kb-output=medium]>span:last-child')).to_contain_text('100,00 kg')
