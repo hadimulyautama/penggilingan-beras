@@ -83,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: g1-d3068f0-${{ matrix.browser }}
+          name: g1-750cfa1-${{ matrix.browser }}
           path: bukti/
 
   g1-native-serial:
