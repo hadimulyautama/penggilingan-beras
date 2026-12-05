@@ -45,17 +45,13 @@ def sumber_diterima(g1, g2, terbatas=False):
         if table=='purchase_batches':
             lokasi="coalesce(warehouse_id,(SELECT warehouse_id FROM dryers WHERE id=purchase_batches.dryer_id),(SELECT d.warehouse_id FROM dryers d JOIN drying_lots dl ON dl.dryer_id=d.id JOIN drying_lot_batches lb ON lb.drying_lot_id=dl.id WHERE lb.purchase_batch_id=purchase_batches.id LIMIT 1),(SELECT id FROM warehouses WHERE kode_fungsi='g1'))"
         if table=='purchase_batches' and g1 and not g2 and terbatas:
-            # Partisi saling lepas: lokasi eksplisit tetap menang atas riwayat.
-            # Hanya baris tanpa lokasi yang memakai rantai fallback native.
-            # Materialisasikan sekali agar SELECT dan saringan tidak perlu
-            # merencanakan/menghitung ulang pencarian historis yang sama.
-            # Ini pembaca G1 terbatas saja; tidak mengubah sumber/izin tindakan.
-            sumber.append(f'''WITH lokasi_g1_lama AS MATERIALIZED (
- SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table}
- WHERE {where} AND warehouse_id IS NULL)
- SELECT {tid} AS tid,jasa_id,warehouse_id FROM {table}
+            # Partisi saling lepas; lokasi eksplisit tetap menang atas riwayat.
+            # Fallback yang lolos saringan pasti sama dengan :lokasi_id.
+            # Proyeksikan nilai itu tanpa mengulang hitungan atau materialisasi.
+            sumber.append(f'''SELECT {tid} AS tid,jasa_id,warehouse_id FROM {table}
  WHERE {where} AND warehouse_id IS NOT NULL AND warehouse_id=:lokasi_id
- UNION ALL SELECT tid,jasa_id,warehouse_id FROM lokasi_g1_lama WHERE warehouse_id=:lokasi_id''')
+ UNION ALL SELECT {tid} AS tid,jasa_id,CAST(:lokasi_id AS integer) AS warehouse_id FROM {table}
+ WHERE {where} AND warehouse_id IS NULL AND {lokasi}=:lokasi_id''')
             continue
         if terbatas:where+=' AND '+lokasi+'=:lokasi_id'
         sumber.append(f'SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table} WHERE {where}')
