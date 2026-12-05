@@ -70,6 +70,10 @@ async def halaman(request:Request,perintah:int|None=None,akun=Depends(butuh_akun
     if perintah is None and not any(k in request.query_params for k in ('pulihkan','item','semua')):
         from app.web.pemilih_muatan import baca
         async with SessionLocal() as db:
+            # COUNT, identitas halaman dan nama anggota memakai snapshot yang
+            # sama. Tidak menahan transaksi ini selama editor atau jaringan.
+            if db.get_bind().dialect.name == 'postgresql':
+                await db.connection(execution_options={'isolation_level':'REPEATABLE READ'})
             data=await baca(db,request)
         return await render_laci(request,'muatan_pemilih.html',MENU_AKTIF='barang_keluar',**data)
     async with SessionLocal() as db:

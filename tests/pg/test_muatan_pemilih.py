@@ -58,7 +58,7 @@ async def test_same_fixture_profile(pg,gudang):
     async with await _klien(pg,gudang['op'],'pemilih-profile',mode='operator') as c:
         event.listen(engine,'before_cursor_execute',before);event.listen(engine,'after_cursor_execute',after)
         try:
-            for path in ('/muatan?pulihkan=1','/muatan','/muatan?perintah=26'):
+            for path in ('/muatan?pulihkan=1','/muatan','/muatan?perintah=26','/muatan?batas=50'):
                 samples=[]
                 for _ in range(3):
                     queries.clear();t=time.perf_counter();d=soup(await c.get(path,headers={'X-Pindah':'1'}));elapsed=(time.perf_counter()-t)*1000
@@ -83,7 +83,7 @@ import asyncio
 from playwright.async_api import expect
 from tests.pg import test_qc_pk_luar_paginasi as browser_helper
 
-@pytest.mark.parametrize('width',[390,1440])
+@pytest.mark.parametrize('width',[320,390,1440])
 async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatch):
     singles,shared=await seed(pg,gudang)
     from app.models import User,Warehouse
@@ -146,6 +146,11 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         assert await page.evaluate('(key)=>sessionStorage.getItem(key)',saved['key'])==saved['value']
         await page.get_by_role('link',name='Pulihkan lembar sebelumnya').click();await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
         assert await page.evaluate('(key)=>JSON.parse(sessionStorage.getItem(key)).drafts',saved['key'])
+        await expect(page.locator('[data-item]').first).to_have_value('2')
+        if width<1000:await page.locator('#buka-laci').click()
+        await page.locator('#laci a[href="/muatan"]').click()
+        await expect(page.get_by_role('heading',name='Isian belum disimpan')).to_be_visible()
+        await page.get_by_role('button',name='Tetap di halaman ini').click()
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'draft-recovery-{width}.png'))
         assert not state['posts'] and await _stok(pg,gudang)==stock
         Path(os.environ['PHASE_OUT'],f'browser-{width}.json').write_text(json.dumps(dict(shell_ms=shell,held_response_ms=250,calls=calls,draft_preserved=True,posts=state['posts'],same_chrome=True,fixture_only=True),indent=2))
@@ -166,3 +171,47 @@ async def test_company_claim_rejected_before_picker(pg,gudang,monkeypatch):
         for path in ('/muatan','/muatan?cari=Toko','/muatan?pulihkan=1'):
             response=await c.get(path,follow_redirects=False);assert response.status_code in (302,303) and '/masuk' in response.headers['location']
         c.cookies.set(security.NAMA_COOKIE,old);assert ids(soup(await c.get('/muatan')))
+
+
+async def test_count_page_and_members_share_snapshot(pg,gudang,monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from app.database import now_local
+    singles,shared=await seed(pg,gudang);old=AsyncSession.scalar;inserted=False
+    async def scalar(self,statement,*a,**k):
+        nonlocal inserted
+        result=await old(self,statement,*a,**k)
+        if not inserted and 'count(' in str(statement).lower() and 'outgoing_records' in str(statement):
+            inserted=True
+            async with pg() as other:
+                other.add(OutgoingRecord(kode='SNAP-PICK-NEW',nama_pembeli='New concurrent shipment',status='perintah',tanggal=now_local().date(),waktu=now_local(),input_by=gudang['adm']))
+                await other.commit()
+        return result
+    async with await _klien(pg,gudang['op'],'picker-snapshot',mode='operator') as c:
+        monkeypatch.setattr(AsyncSession,'scalar',scalar)
+        d=soup(await c.get('/muatan?batas=10',headers={'X-Pindah':'1'}))
+        assert inserted and d.select_one('[data-daftar-page]')['data-dl-total']=='26'
+        assert ids(d)==[shared[-1].rec.id,*reversed(singles)][:10]
+        fresh=soup(await c.get('/muatan?batas=10',headers={'X-Pindah':'1'}));assert fresh.select_one('[data-daftar-page]')['data-dl-total']=='27'
+    async with pg() as db:assert await (await db.connection()).get_isolation_level()=='READ COMMITTED'
+
+async def test_browser_stale_and_uncertain_storage(pg,gudang,monkeypatch):
+    await seed(pg,gudang,2);state=browser_helper.kondisi();seen=asyncio.Event();release=asyncio.Event();native=browser_helper.app
+    async def wrapper(scope,receive,send):
+        from starlette.requests import Request
+        if scope['type']=='http':
+            req=Request(scope)
+            if req.url.path=='/muatan' and req.query_params.get('cari')=='OLD-HOLD-UJI':seen.set();await release.wait()
+        return await native(scope,receive,send)
+    monkeypatch.setattr(browser_helper,'app',wrapper)
+    async with await _klien(pg,gudang['op'],'picker-stale',mode='operator') as c:
+      async with browser_helper.browser_app(pg,c,390,state) as (page,origin):
+        try:
+            await page.goto(origin+'/muatan');await expect(page.locator('[data-daftar-page]')).to_have_attribute('data-dl-ready','1')
+            search=page.locator('[data-dl-filter] input[type=search]');await search.fill('OLD-HOLD-UJI');await search.press('Enter');await asyncio.wait_for(seen.wait(),10)
+            await search.fill('Penerima A');await search.press('Enter');await expect(page.locator('[data-dl-row]')).to_have_count(1);await expect(page.locator('[data-dl-row]')).to_contain_text('Penerima B')
+            release.set();await asyncio.sleep(.15);await expect(page.locator('[data-dl-row]')).to_have_count(1)
+            for value in ('{broken',json.dumps({'uncertain':True}),json.dumps({'lastRequest':{'kind':'batch'}})):
+                await page.evaluate("""value=>{const root=document.querySelector('[data-muatan-pemilih]');sessionStorage.setItem('lembar-muatan-v1:'+root.dataset.actor+':'+document.querySelector('#formulir-sesi').dataset.token,value)}""",value)
+                await page.locator('[data-pilih-kiriman]').click(force=True);await expect(page.locator('[data-muatan-draf]')).to_be_visible();assert 'perintah=' not in page.url
+            assert not state['posts']
+        finally:release.set()
