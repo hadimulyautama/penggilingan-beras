@@ -47,9 +47,15 @@ def sumber_diterima(g1, g2, terbatas=False):
         if table=='purchase_batches' and g1 and not g2 and terbatas:
             # Partisi saling lepas: lokasi eksplisit tetap menang atas riwayat.
             # Hanya baris tanpa lokasi yang memakai rantai fallback native.
+            # Materialisasikan sekali agar SELECT dan saringan tidak perlu
+            # merencanakan/menghitung ulang pencarian historis yang sama.
             # Ini pembaca G1 terbatas saja; tidak mengubah sumber/izin tindakan.
-            sumber.append(f'SELECT {tid} AS tid,jasa_id,warehouse_id FROM {table} WHERE {where} AND warehouse_id IS NOT NULL AND warehouse_id=:lokasi_id')
-            sumber.append(f'SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table} WHERE {where} AND warehouse_id IS NULL AND {lokasi}=:lokasi_id')
+            sumber.append(f'''WITH lokasi_g1_lama AS MATERIALIZED (
+ SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table}
+ WHERE {where} AND warehouse_id IS NULL)
+ SELECT {tid} AS tid,jasa_id,warehouse_id FROM {table}
+ WHERE {where} AND warehouse_id IS NOT NULL AND warehouse_id=:lokasi_id
+ UNION ALL SELECT tid,jasa_id,warehouse_id FROM lokasi_g1_lama WHERE warehouse_id=:lokasi_id''')
             continue
         if terbatas:where+=' AND '+lokasi+'=:lokasi_id'
         sumber.append(f'SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table} WHERE {where}')
