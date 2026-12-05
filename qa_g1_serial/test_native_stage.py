@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 import native_stage as n
 import leg_driver as d
@@ -43,6 +44,29 @@ class Contracts(unittest.TestCase):
 
     def test_incomplete_calibration_rejected(self):
         self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=1)]*7)
+
+    def test_calibration_nonfinite_rejected(self):
+        self.assertRaises(RuntimeError,n.calibration,[dict(http_ms=float('nan'))]*8)
+
+    def command_runner(self):
+        obj=object.__new__(n.Run);obj.deadline=100;obj.cleaning=False;obj.cleanup_deadline=None
+        return obj
+
+    def test_process_timeout_clamped_to_whole_experiment(self):
+        with patch.object(n.time,'monotonic',return_value=90),patch.object(n.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='',stderr='')) as call:
+            self.command_runner().command(['fake','probe'],timeout=30)
+            self.assertEqual(call.call_args.kwargs['timeout'],10)
+
+    def test_expired_experiment_starts_no_process(self):
+        with patch.object(n.time,'monotonic',return_value=101),patch.object(n.subprocess,'run') as call:
+            self.assertRaisesRegex(RuntimeError,'RUN_DEADLINE',self.command_runner().command,['fake','probe'])
+            call.assert_not_called()
+
+    def test_cleanup_uses_separate_bounded_window(self):
+        obj=self.command_runner();obj.cleaning=True;obj.cleanup_deadline=110
+        with patch.object(n.time,'monotonic',return_value=105),patch.object(n.subprocess,'run',return_value=SimpleNamespace(returncode=0,stdout='',stderr='')) as call:
+            obj.command(['fake','cleanup'],timeout=30)
+            self.assertEqual(call.call_args.kwargs['timeout'],5)
 
     def test_quantile_interpolated_not_small_sample_claim(self):
         self.assertEqual(n.percentile(list(range(1,101)),.95),95.05)

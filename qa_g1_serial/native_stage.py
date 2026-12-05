@@ -8,6 +8,7 @@ import argparse
 from datetime import datetime
 import hashlib
 import json
+import math
 import os
 import platform
 from pathlib import Path
@@ -51,6 +52,7 @@ def calibration(rows):
     separate per-variant choice. Insufficient stability means no benchmark.
     """
     require(len(rows)==8,'CALIBRATION_COUNT')
+    require(all(math.isfinite(r['http_ms']) and r['http_ms']>0 for r in rows),'CALIBRATION_NONFINITE_OR_ZERO')
     late=[r['http_ms'] for r in rows[4:]]
     middle=[r['http_ms'] for r in rows[2:4]]
     ratio=max(late)/min(late)
@@ -81,6 +83,7 @@ class Run:
         self.private=self.out/'private';self.private.mkdir(mode=0o700)
         self.before_mem=memory();self.timed_start=None;self.deadline=None;self.last_body=0
         self.reference=None;self.interrupt=False
+        self.cleaning=False;self.cleanup_deadline=None
 
     def redact(self,value):
         return str(value).replace(self.password,'[synthetic-password]').replace(self.secret,'[synthetic-secret]')
@@ -90,6 +93,11 @@ class Run:
         (self.out/'RESULT.json').write_text(self.redact(json.dumps(self.state,indent=2)))
 
     def command(self,args,*,input=None,timeout=30,check=True):
+        boundary=self.cleanup_deadline if self.cleaning else self.deadline
+        if boundary is not None:
+            remaining=boundary-time.monotonic()
+            require(remaining>0,'CLEANUP_DEADLINE' if self.cleaning else 'RUN_DEADLINE_1800_SECONDS')
+            timeout=min(timeout,remaining)
         p=subprocess.run(args,input=input,capture_output=True,text=True,timeout=timeout)
         if check and p.returncode:raise RuntimeError(self.redact(args[0]+' '+args[1]+': '+p.stderr[-1600:]+p.stdout[-500:]))
         return p
@@ -239,6 +247,7 @@ class Run:
         self.check();self.save()
 
     def verification(self,phase):
+        started=time.monotonic()
         self.check();require(self.active is None,'VERIFY_APP_OVERLAP')
         snapshot=self.helper('A','helper_native.py','snapshot','SERIAL_HELPER_RESULT=')
         readers={k:self.helper(k,'helper_native.py','reader','SERIAL_HELPER_RESULT=') for k in COMMITS}
@@ -246,6 +255,7 @@ class Run:
         require({k:readers['A'][k] for k in keys}=={k:readers['B'][k] for k in keys},'NATIVE_READER_PARITY')
         result=dict(tables=snapshot['tables'],settings=snapshot['settings'],reader={k:readers['A'][k] for k in keys})
         (self.out/('VERIFICATION-'+phase+'.json')).write_text(json.dumps(result,indent=2))
+        self.state.setdefault('verification_stages',[]).append(dict(phase=phase,seconds=time.monotonic()-started))
         return result
 
     def start(self,label,leg):
@@ -342,10 +352,14 @@ class Run:
         if self.mode=='benchmark':
             # Equal inputs/profile for both variants. This bound uses maxima
             # only as a feasibility estimate, never as a p95/p99 claim.
-            request_bound=sum(max(r['http_ms'] for r in self.state['calibration'][k]['rows'][4:])/1000*116 for k in COMMITS)
+            request_expected=sum(sum(r['http_ms'] for r in self.state['calibration'][k]['rows'][4:])/4/1000*116 for k in COMMITS)
+            request_upper=sum(max(r['http_ms'] for r in self.state['calibration'][k]['rows'][4:])/1000*116 for k in COMMITS)
             lifecycle_bound=8*max(l['startup_seconds']+l['stop_seconds'] for l in self.state['legs'])
-            estimate=request_bound+231*2.2+lifecycle_bound+180
-            self.state['paired_feasibility_seconds']=estimate
+            verification_bound=2*max(v['seconds'] for v in self.state['verification_stages'])
+            estimate=request_expected+231*2.2+lifecycle_bound+verification_bound
+            self.state['paired_feasibility']=dict(expected_seconds=estimate,
+                observed_max_scenario_seconds=request_upper+231*2.2+lifecycle_bound+verification_bound,
+                verification_bound_seconds=verification_bound,method='Planning only: equal-volume late diagnostic means and measured lifecycle/verification; hard1800s deadline remains independent of estimate')
             require(estimate<1800,'CALIBRATED_PROTOCOL_EXCEEDS_DEADLINE')
             self.timed_start=time.monotonic();self.deadline=self.timed_start+1800
             before=self.verification('before-paired')
@@ -366,6 +380,7 @@ class Run:
         self.save()
 
     def cleanup(self):
+        self.cleaning=True;self.cleanup_deadline=time.monotonic()+35
         self.stop_observer.set()
         if self.thread:self.thread.join(timeout=5)
         errors=[]
@@ -400,6 +415,11 @@ def main():
         r.build(Path.cwd());r.prepare();r.exercise()
     except BaseException as e:
         r.state.update(status='INVALID_NO_AGGREGATE',aggregation_allowed=False,error=r.redact(type(e).__name__+': '+str(e)));r.save();raise
-    finally:r.cleanup()
+    finally:
+        try:r.cleanup()
+        except BaseException as e:
+            r.state.update(status='CLEANUP_UNCERTAIN',aggregation_allowed=False,
+                cleanup=dict(verified=False,error=r.redact(str(e))))
+            r.save();raise
 
 if __name__=='__main__':main()

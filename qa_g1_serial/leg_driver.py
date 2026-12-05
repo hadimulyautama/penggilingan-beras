@@ -29,11 +29,12 @@ async def run(config):
             await asyncio.sleep(max(0,last+2.2-time.monotonic()))
             assert time.monotonic()<config['deadline_mono'],'DEADLINE'
             start=time.perf_counter()
-            async with client.stream('GET','/barang-masuk?status=diterima&batas=20',
-                headers={'X-Barang-Masuk-Cari':'1'}) as response:
-                headers_ms=(time.perf_counter()-start)*1000
-                body=await response.aread()
-                elapsed=(time.perf_counter()-start)*1000
+            async with asyncio.timeout(min(25,config['deadline_mono']-time.monotonic())):
+                async with client.stream('GET','/barang-masuk?status=diterima&batas=20',
+                    headers={'X-Barang-Masuk-Cari':'1'}) as response:
+                    headers_ms=(time.perf_counter()-start)*1000
+                    body=await response.aread()
+                    elapsed=(time.perf_counter()-start)*1000
             last=time.monotonic()
             assert response.status_code==200
             assert response.headers['content-type'].split(';')[0]=='text/html'

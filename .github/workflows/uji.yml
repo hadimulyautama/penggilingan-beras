@@ -11,6 +11,7 @@ on:
         options: [g1-baca, g1-paritas, g1-kalibrasi, g1-benchmark]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: g1-browser-d3068f0
   cancel-in-progress: false
@@ -94,6 +95,21 @@ jobs:
       G1_NATIVE_ADMISSION: SYNTHETIC_D306_SERIAL_ONLY
       NATIVE_SCOPE: ${{ github.event.inputs.cakupan }}
     steps:
+      - name: Verifikasi gerbang exact produk sebelum beban native
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PYTHON'
+          import json,os,urllib.request
+          for rid in (47555135490,47555139021):
+              u=f'https://api.github.com/repos/hadimulyautama/penggilingan-beras/actions/runs/{rid}'
+              q=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(q,timeout=20) as response:r=json.load(response)
+              assert r['conclusion']=='success' and r['status']=='completed'
+              assert r['head_sha']=='43678de63d38838d502cf9916506078df6f37a12'
+              assert r['event']=='workflow_dispatch'
+              print('verified prerequisite',rid,r['head_sha'])
+          PYTHON
       - uses: actions/checkout@v4
         with:
           ref: 750cfa17b8283daa6be2d9af8a80da998269803c
