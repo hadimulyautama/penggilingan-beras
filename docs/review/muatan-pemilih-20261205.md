@@ -27,8 +27,10 @@ diulang, respons lama diabaikan. Back dari kartu mobile kembali ke halaman
 server dan posisi kartu terpilih, bukan memuat semua kelompok sebelumnya.
 
 Memilih kartu membuka /muatan?perintah=ID. Pembaca editor, dua API papan,
-pratinjau, Simpan, validasi, stok, penyelesaian dan pemulihan native tidak
-berubah. Parameter editor lama tanpa ID (item/semua) tetap native. Draf sesi
+pratinjau, Simpan, validasi, stok, penyelesaian dan format pemulihan native tidak
+berubah. Setelah GET pembanding sukses, penanda lastRequest dilepas bersama
+uncertain; isian yang belum cocok tetap disimpan. GET gagal tidak melepas
+penanda. Ini hanya metadata UI, tanpa Simpan ulang atau perubahan writer. Parameter editor lama tanpa ID (item/semua) tetap native. Draf sesi
 lama tidak dipangkas menjadi data pemilih dan tidak ditulis oleh pemilih.
 Jika masih ada isian, alasan, permintaan yang belum pasti, atau penyimpanan
 tidak dapat dibaca, pemilihan kiriman lain diblokir dan tersedia pemulihan

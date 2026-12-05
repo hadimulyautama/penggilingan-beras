@@ -233,3 +233,47 @@ async def test_search_finds_terminal_member_of_active_group(pg,gudang):
         assert ids(d)==[shared[-1].rec.id]
         row=d.select_one('[data-dl-row]');assert 'Dibatalkan' in row.text and 'Penerima B' in row.text
         assert d.select_one('[data-daftar-page]')['data-dl-total']=='1'
+
+
+@pytest.mark.parametrize('outcome',['committed','not_committed','unsaved'])
+async def test_browser_recovery_releases_only_reconciled_request(pg,gudang,outcome,monkeypatch):
+    from app.services import barang_keluar as bk
+    from app.models import User
+    shared=await _buat(pg,gudang,await _data(pg,gudang,(4,3)))
+    async with await _klien(pg,gudang['op'],'picker-reconcile',mode='operator') as c:
+        initial=(await c.get('/api/actions/papan-selesai-muat',params={'perintah':shared[0].rec.id})).json()
+        item=initial['kiriman'][0]['pelanggan'][0]['barang'][0]
+        if outcome=='committed':
+            async with pg() as db:
+                rec=await db.get(OutgoingRecord,shared[0].rec.id);snap=await bk.ringkasan_muat(db,rec)
+                await bk.muat_semua(db,user=await db.get(User,gudang['op']),rec_id=rec.id,dasar=snap['dasar'])
+        stock=await _stok(pg,gudang);before=await _sidik(pg);state=browser_helper.kondisi();native=browser_helper.app;fail=True
+        async def wrapper(scope,receive,send):
+            nonlocal fail
+            from starlette.requests import Request
+            from starlette.responses import JSONResponse
+            if scope['type']=='http' and Request(scope).url.path=='/api/actions/papan-selesai-muat' and fail:
+                fail=False;return await JSONResponse({'detail':'GET uji gagal'},status_code=503)(scope,receive,send)
+            return await native(scope,receive,send)
+        monkeypatch.setattr(browser_helper,'app',wrapper)
+        async with browser_helper.browser_app(pg,c,390,state) as (page,origin):
+            await page.goto(origin+'/muatan')
+            value=dict(data=initial,selected=initial['kiriman'][0]['kunci'],drafts={str(item['id']):str(item['perintah'] if outcome=='committed' else 1)} if outcome!='not_committed' else {},reasons={},knownRows={str(item['id']):item},uncertain=True,lastRequest={'kind':'all','body':{'perintah':shared[0].rec.id}})
+            key=await page.evaluate("""value=>{const root=document.querySelector('[data-muatan-pemilih]'),key='lembar-muatan-v1:'+root.dataset.actor+':'+document.querySelector('#formulir-sesi').dataset.token;sessionStorage.setItem(key,JSON.stringify(value));return key}""",value)
+            await page.locator('[data-pilih-kiriman]').first.click(force=True);await expect(page.locator('[data-muatan-draf]')).to_be_visible()
+            await page.get_by_role('link',name='Pulihkan lembar sebelumnya').click();await expect(page.get_by_role('button',name='Periksa muatan terbaru',exact=True)).to_be_visible()
+            await page.get_by_role('button',name='Periksa muatan terbaru',exact=True).click();await expect(page.locator('[data-galat]')).to_contain_text('GET uji gagal')
+            retained=await page.evaluate('key=>JSON.parse(sessionStorage.getItem(key))',key);assert retained['lastRequest'] and retained['uncertain']
+            await page.get_by_role('button',name='Periksa muatan terbaru',exact=True).click()
+            await expect(page.locator('[data-pesan]')).to_contain_text('Muatan terbaru sudah dibaca')
+            retained=await page.evaluate('key=>JSON.parse(sessionStorage.getItem(key))',key);assert retained['lastRequest'] is None and retained['uncertain'] is False
+            assert bool(retained['drafts'])==(outcome=='unsaved')
+            assert await page.locator('[data-lembar-muatan]').evaluate('(r)=>r.pfCanNavigateRead()')==(outcome!='unsaved')
+            # This is explicit navigation with a retained draft, never a Save.
+            await page.evaluate("""()=>{const a=document.createElement('a');a.href='/muatan';a.id='fixture-back-picker';a.textContent='Kembali ke pemilih';document.querySelector('[data-lembar-muatan]').append(a)}""")
+            await page.locator('#fixture-back-picker').click()
+            if outcome=='unsaved':await page.get_by_role('button',name='Lanjut dengan draf tersimpan').click()
+            await expect(page.locator('[data-muatan-pemilih]')).to_be_visible()
+            await expect(page.locator('[data-muatan-draf]')).to_be_visible() if outcome=='unsaved' else await expect(page.locator('[data-muatan-draf]')).to_be_hidden()
+            assert not state['posts'] and await _stok(pg,gudang)==stock
+            assert await _sidik(pg)==before

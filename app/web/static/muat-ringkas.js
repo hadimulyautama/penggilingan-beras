@@ -43,7 +43,10 @@ async function saveClose(){if(busy||blocked||uncertain||!closing)return;const bo
 async function refresh(saved=false){if(busy&&!saved)return;if(!saved)lock(true);try{const j=await call('/api/actions/papan-selesai-muat'+(root.dataset.perintah?'?perintah='+encodeURIComponent(root.dataset.perintah):''));if(!Array.isArray(j.kiriman))throw Error('Muatan terbaru belum lengkap.');const wasUncertain=uncertain;
 // Cocokkan setiap hasil terbaru. Total yang sudah tercatat tidak dikirim lagi.
 const freshRows=j.kiriman.flatMap(k=>k.pelanggan.flatMap(p=>p.barang));for(const b of rows())if(!changed(b))knownRows[b.id]=b;for(const [id,v] of Object.entries(drafts)){const b=freshRows.find(x=>String(x.id)===id);if(b&&v!==''&&Number(v)===b.dimuat)delete drafts[id];}
-data=j;plan=null;closing=null;quick=null;blocked=false;uncertain=false;prepared=false;recover.hidden=true;error.hidden=true;
+// GET berhasil sudah merekonsiliasi aktual dan mempertahankan isian yang
+// belum cocok. Penanda permintaan lama tidak lagi berarti hasil belum dibaca;
+// kegagalan GET tetap mempertahankannya. Ini tidak mengirim ulang Simpan.
+data=j;plan=null;closing=null;quick=null;blocked=false;uncertain=false;lastRequest=null;prepared=false;recover.hidden=true;error.hidden=true;
 if(!saved)say(wasUncertain?'Muatan terbaru sudah dibaca. Bandingkan hasil dengan isian; jumlah yang sudah cocok tidak dikirim ulang. Periksa riwayat untuk memastikan permintaan sebelumnya sebelum pemeriksaan baru.':'Data pembanding terbaru sudah dibaca. Isian dipertahankan; baca perubahan lalu periksa dan konfirmasi ulang.');persist();}
 catch(e){blocked=true;recover.hidden=false;say(saved?'Server sudah mengonfirmasi penyimpanan, tetapi daftar terbaru belum dapat dibaca. Periksa status sebelum tindakan berikutnya.':e.message,true);}finally{if(!saved)lock(false);}}
 async function previewAll(k,p){
