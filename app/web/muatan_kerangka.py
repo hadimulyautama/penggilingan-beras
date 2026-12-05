@@ -57,7 +57,7 @@ def aset():
     picker = (root/'muatan-pemilih.js').read_text()
     if ('</style' in css.lower() or re.search(r'@import|url\s*\(', css, re.I)
             or any('</script' in s.lower() for s in (engine, controller, pager, picker))
-            or sum(len(s.encode()) for s in (css, engine, controller, pager, picker)) > 131072):
+            or sum(len(s.encode()) for s in (css, engine, controller, pager, picker)) > 98304):
         raise ValueError('Batas aset Muatan belum sesuai')
     return dict(css=css, engine=engine, controller=controller, pager=pager, picker=picker)
 

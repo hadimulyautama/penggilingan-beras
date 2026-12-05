@@ -61,7 +61,7 @@ async def test_same_fixture_profile(pg,gudang):
             for path in ('/muatan?pulihkan=1','/muatan','/muatan?perintah=26'):
                 samples=[]
                 for _ in range(3):
-                    queries.clear();t=time.perf_counter();d=soup(await c.get(path));elapsed=(time.perf_counter()-t)*1000
+                    queries.clear();t=time.perf_counter();d=soup(await c.get(path,headers={'X-Pindah':'1'}));elapsed=(time.perf_counter()-t)*1000
                     samples.append(dict(http_ms=elapsed,sql_count=len(queries),cursor_sql_ms=sum(x[1] for x in queries),bytes=len(str(d).encode()),groups=len(ids(d)) if ids(d) else len(json.loads(d.select_one('#lembar-awal').text)['kiriman'])))
                 profiles.append(dict(path=path,samples=samples))
         finally:event.remove(engine,'before_cursor_execute',before);event.remove(engine,'after_cursor_execute',after)
@@ -72,7 +72,7 @@ async def test_same_fixture_profile(pg,gudang):
 async def test_more_than_one_hundred_and_escaped_search(pg,gudang):
     from app.database import now_local
     async with pg() as db:
-        for i in range(105):db.add(OutgoingRecord(kode=f'PICK-{i:04}',nama_pembeli='Nama %_ literal' if i==0 else f'Pelanggan {i}',status='perintah',no_polisi='UJI',waktu_perintah=now_local(),created_by=gudang['adm']))
+        for i in range(105):db.add(OutgoingRecord(kode=f'PICK-{i:04}',nama_pembeli='Nama %_ literal' if i==0 else f'Pelanggan {i}',status='perintah',no_polisi='UJI',waktu_perintah=now_local(),tanggal=now_local().date(),waktu=now_local(),input_by=gudang['adm']))
         await db.commit()
     async with await _klien(pg,gudang['op'],'picker-boundary',mode='operator') as c:
         d=soup(await c.get('/muatan?batas=100'));assert len(ids(d))==100
