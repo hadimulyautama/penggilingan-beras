@@ -366,6 +366,9 @@ class Run:
         finally:
             if p.poll() is None:p.kill();p.wait(timeout=5)
         self.stop(name)
+        # Preserve the already-issued initial reads for a separate cold-read
+        # guard. This adds no requests and stays outside each HTTP timer.
+        self.state.setdefault('http_legs',[]).append(dict(leg=leg,variant=label,source=COMMITS[label],rows=rows))
         return rows
 
     def exercise(self):

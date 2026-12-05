@@ -119,7 +119,7 @@ jobs:
         run: |
           python - <<'PYTHON'
           import json,os,urllib.request
-          for rid,expected in ((0,'NEW_PRODUCT_GATE_PENDING'),(0,'NEW_PRODUCT_GATE_PENDING')):
+          for rid,expected in ((47584532309,'5abb097d9559c93ccd2d37ea08d55d08dd3a0406'),(47584535746,'5abb097d9559c93ccd2d37ea08d55d08dd3a0406')):
               u=f'https://api.github.com/repos/hadimulyautama/penggilingan-beras/actions/runs/{rid}'
               q=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
               with urllib.request.urlopen(q,timeout=20) as response:r=json.load(response)

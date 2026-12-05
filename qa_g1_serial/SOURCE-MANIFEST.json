@@ -35,7 +35,7 @@
     "parameter_probe": "Exact typed statement prepares on empty owned prefix before100k seed, rowcount0 and rollback required"
   },
   "native_stage.py": {
-    "current_sha256": "ae76fd2e3372c0560365e11d8beeee7f1b85e0fadcb220a2007a54706a194b2e",
+    "current_sha256": "5a8b938d856d6e32537ce68dc060b6a6afbe89f4c9fa5a302c3b732cd81880f0",
     "change": "Exact currentsource402bf7e; source962 rejected for+5.87percent coldmixedSQL onPG18. Readfilterproves projectedlocation; no per-sourceCTE materialization. Harnessprofile18.6/admission/cleanupunchanged."
   },
   "test_native_stage.py": {

@@ -1,8 +1,13 @@
+## Additional cold-HTTP observation, declared before402 benchmark
+
+Retain all already-issued29rows perpairedleg inhttp_legs, including4initial reads that remain excluded fromN100measured. No extrarequests/warmup/changedtiming. Evaluate initial4/read16pervariant andfirstread4pervariant separately; require bothaggregate medians B<=1.05*A, andreportpairs/ranges. These smallcold samples aredescriptive, no p95/p99claim. OriginalmeasuredN100 p50better,p95>=5%better,p99notworse,4pairbenefit/resource/rollback/parity/cleanup gates unchanged. This guard addresses actualinitialreadrisk; no acceptanceboundrelaxed.
+
+---
 ## Current source refinement402bf7e (only active product candidate)
 
 PG18plan47583724437 on962 passeddata/resource/native+alwayscleanup but mixed50% coldSUM4 +5.87%, allknown-57.77%, historical-4.04%. Reject962 beforefullHTTP18, not released. Productionversion18.6/on/4MB/auto isofficialREADONLYconfirmed. OriginalSQLlocation equality means every accepted historicalrow hasresolvedwarehouse exactly:lokasi_id. New source projects CAST(:lokasi_id ASinteger) afterthecanonicalfallbackWHERE ratherthanmaterializinghistoricalprojection. DirectknownandNULLpartitionsstilldisjoint; allotherroles/sourcesnative. No writer/schema/permission/settings/API changes.
 
-Exact402 lightweight9testsPASS. PG18functional/bootstrap gatingresetpending/failclosed untilnewexactPG/browserSUCCESS IDs inserted. Prior962PG79/browser38 not relabeled402. SamePG18nativeplan0/50/100 andeligiblemixedHTTP100k/page20/N100; no sample/deadline/resource/acceptancechanges. RecordcoldHTTP readsinadditiontomeasuredrows ifplansupports proceeding. Never use75cancelledPG16rows or oldsource962metrics forcurrent402. No productmain/PR/deployyet.
+Exact402 lightweight9testsPASS. Nativeadmission nowrequires402 PG47584532309 andbrowser47584535746 atworkflow5abb097 completedSUCCESS beforebuild/seed. Prior962PG79/browser38 not relabeled402. SamePG18nativeplan0/50/100 andeligiblemixedHTTP100k/page20/N100; no sample/deadline/resource/acceptancechanges. RecordcoldHTTP readsinadditiontomeasuredrows ifplansupports proceeding. Never use75cancelledPG16rows or oldsource962metrics forcurrent402. No productmain/PR/deployyet.
 
 ---
 ## Engine profile correction before release
