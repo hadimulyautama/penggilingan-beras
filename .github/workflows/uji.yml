@@ -1,583 +1,87 @@
-# Uji penuh + uji Postgres, hanya atas perintah manual pengguna.
-#
-# Temuan QA UJI-02, 11 September 2026. Bug khusus Postgres dan balapan harus
-# tertangkap di sini, bukan di pos timbang: SQLite mengubah NaN jadi NULL, tak
-# menegakkan panjang VARCHAR, mematikan foreign key, dan memakai satu koneksi —
-# jadi lima temuan (T-03, T-04, T-08, T-09, T-12) lolos di suite lalu gagal di
-# server.
-#
-# Alur ini TIDAK menyentuh Railway: tak ada rahasia yang dipakai, tak ada
-# deploy. Ia hanya menjalankan uji di database sementara milik runner-nya
-# sendiri.
+# QA-only branch. Never promote this replacement workflow to main.
 name: uji
-
-permissions:
-  contents: read
-
 on:
   workflow_dispatch:
     inputs:
       cakupan:
-        description: Cakupan pemeriksaan manual
-        type: choice
+        description: Hanya gerbang baca G1 sintetis; bukan CI penuh
         required: true
-        default: semua
-        options:
-          - semua
-          - koreksi-bahan
-
+        type: choice
+        default: g1-baca
+        options: [g1-baca]
+permissions:
+  contents: read
+concurrency:
+  group: g1-browser-d3068f0
+  cancel-in-progress: false
 jobs:
-  uji:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Uji ${{ matrix.profil }}
-    timeout-minutes: 20
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        profil: [satuan, postgresql-0, postgresql-1, postgresql-2, postgresql-3, postgresql-4, postgresql-5, postgresql-6, postgresql-7]
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_ci
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    env:
-      # Pagar yang sama dengan di laptop: loopback, dan nama berawalan "uji_".
-      # Uji Postgres MENOLAK jalan bila salah satunya tak terpenuhi — lihat
-      # tests/pg/conftest.py.
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
-      KARUNG_OUT: ${{ github.workspace }}/bukti/transfer-peran
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-
-      - name: Pasang dependensi
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements-dev.txt
-
-      - name: Pasang Chromium untuk pengujian antarmuka
-        run: python -m playwright install --with-deps chromium
-
-      - name: Migrasi dari database KOSONG
-        run: alembic upgrade head
-
-      # `alembic check` adalah PENJAGA, bukan laporan.
-      #
-      # Selisih model ↔ migrasi sudah dirapikan (migrasi 0043 & 0044, temuan
-      # QA X-19): 33 kolom yang dijanjikan model NOT NULL kini benar-benar
-      # NOT NULL di basis data, 21 indeks dideklarasikan apa adanya di model,
-      # dan dua kolom `deleted_at` akhirnya bertipe sama.
-      #
-      # Sejak itu `check` bersih, jadi ia bisa menahan. Selisih BARU berarti
-      # seseorang mengubah model tanpa menulis migrasinya — dan itu ketahuan
-      # di sini, bukan saat deploy.
-      - name: Periksa selisih model ↔ migrasi
-        run: alembic check
-
-      - name: Uji satu aplikasi tanpa mengurangi cakupan
-        env:
-          PROFIL_CI: ${{ matrix.profil }}
-          UJI_BROWSER_PILIHAN_SILO: "1"
-        run: |
-          python - <<'PYTHON'
-          import os,subprocess,sys
-          from pathlib import Path
-          profil=os.environ['PROFIL_CI']
-          if profil=='satuan':
-              paths=['tests','--ignore=tests/pg']
-          else:
-              # Delapan daftar berkas saling lepas; gabungannya seluruh tests/pg.
-              files=sorted(set(Path('tests/pg').rglob('test_*.py')) | set(Path('tests/pg').rglob('*_test.py')))
-              paths=[str(p) for p in files[int(profil[-1])::8]]
-          Path('bukti').mkdir(exist_ok=True)
-          Path(os.environ['KARUNG_OUT']).mkdir(parents=True,exist_ok=True)
-          Path('bukti/berkas-'+profil+'.txt').write_text('\n'.join(paths)+'\n')
-          raise SystemExit(subprocess.call([sys.executable,'-m','pytest',*paths,'-vv','-o','verbosity_assertions=0','-o','faulthandler_timeout=120','-m','not dua_aplikasi','--junitxml=bukti/satu-aplikasi.xml']))
-          PYTHON
-
-      - name: Simpan hasil satu aplikasi
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-${{ matrix.profil }}
-          path: bukti/
-
-  dua-aplikasi:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Integrasi HTTP PadiFlow dan TeraFlow terpin
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_tf_kiriman_ci
-        ports: ["56627:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:56627/uji_tf_kiriman_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:56627/uji_tf_kiriman_ci
-      UJI_TF_ROOT: ${{ github.workspace }}/timbangan
-      UJI_TF_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
-      UJI_KIRIMAN_OUT: ${{ github.workspace }}/bukti/dua-aplikasi
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          path: padiflow
-      # Pin kode rilis master dinamis; SHA diperiksa sebelum migrasi.
-      - uses: actions/checkout@v4
-        with:
-          repository: hadimulyautama/timbangan
-          ref: 5b230a4e4417f90f0752019f88846d54d4049752
-          path: timbangan
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            padiflow/requirements*.txt
-            timbangan/requirements.txt
-      - name: Periksa revisi TeraFlow terpin
-        run: test "$(git -C timbangan rev-parse HEAD)" = "5b230a4e4417f90f0752019f88846d54d4049752"
-      - name: Pasang dua interpreter terpisah
-        run: |
-          python -m pip install -r padiflow/requirements.txt -r padiflow/requirements-dev.txt -r padiflow/tests/pg/requirements-dua-aplikasi.txt
-          python -m venv timbangan/.venv
-          timbangan/.venv/bin/pip install -r timbangan/requirements.txt
-      - name: Pasang Chromium untuk PWA dan luring
-        run: python -m playwright install --with-deps chromium
-      - name: Migrasi nyata, integrasi HTTP dan navigasi muat browser
-        working-directory: padiflow
-        run: >-
-          python -m pytest -q -m dua_aplikasi
-          tests/pg/test_teraflow_kiriman.py tests/pg/test_teraflow_penerimaan_sementara.py tests/pg/test_master_dua_app.py tests/pg/test_integrasi_verifikasi473.py
-          tests/pg/test_muat_navigasi_browser.py tests/pg/test_pengiriman_pk_dua_aplikasi.py tests/pg/test_organisasi_dua_aplikasi.py tests/pg/test_ruang_dua_aplikasi.py tests/pg/test_console_monitoring_dua_aplikasi.py
-          --junitxml=../bukti/dua-aplikasi/junit.xml
-      - name: Audit transfer historis lewat browser dan kedua aplikasi nyata
-        working-directory: padiflow
-        env:
-          UJI_AUDIT_TRANSFER: "1"
-          UJI_AUDIT_OUT: ${{ github.workspace }}/bukti/dua-aplikasi/audit-transfer
-          UJI_TERAFLOW_ROOT: ${{ github.workspace }}/timbangan
-          UJI_TERAFLOW_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
-        run: >-
-          python -m pytest -q -o verbosity_assertions=0
-          tests/pg/test_audit_transfer_bertahap_browser.py
-          --junitxml=../bukti/dua-aplikasi/audit-transfer.xml
-      - name: Simpan hasil dua aplikasi
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-dua-aplikasi
-          path: bukti/dua-aplikasi/
-
-  retur-dua-aplikasi:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Integrasi HTTP retur PadiFlow dan TeraFlow terpin
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_tf_retur_ci
-        ports: ["56639:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:56639/uji_tf_retur_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:56639/uji_tf_retur_ci
-      UJI_TF_ROOT: ${{ github.workspace }}/timbangan
-      UJI_TF_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
-      UJI_RETUR_OUT: ${{ github.workspace }}/bukti/retur-dua-aplikasi
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          path: padiflow
-      # Retur dan pengiriman memakai revisi TeraFlow yang sama.
-      - uses: actions/checkout@v4
-        with:
-          repository: hadimulyautama/timbangan
-          ref: 5b230a4e4417f90f0752019f88846d54d4049752
-          path: timbangan
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            padiflow/requirements*.txt
-            timbangan/requirements.txt
-      - name: Periksa revisi TeraFlow terpin
-        run: test "$(git -C timbangan rev-parse HEAD)" = "5b230a4e4417f90f0752019f88846d54d4049752"
-      - name: Pasang dua interpreter terpisah untuk retur
-        run: |
-          python -m pip install -r padiflow/requirements.txt -r padiflow/requirements-dev.txt
-          python -m venv timbangan/.venv
-          timbangan/.venv/bin/pip install -r timbangan/requirements.txt
-      - name: Migrasi nyata dan integrasi HTTP retur
-        working-directory: padiflow
-        run: >-
-          python -m pytest -q -m dua_aplikasi tests/pg/test_retur_dua_app.py
-          --junitxml=../bukti/retur-dua-aplikasi/junit.xml
-      - name: Simpan bukti integrasi retur
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-retur-dua-aplikasi
-          path: bukti/retur-dua-aplikasi/
-
-  supplier-dua-aplikasi:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Integrasi HTTP retur pemasok dan koreksi terpin
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_rsp_retur_ci
-        ports: ["56641:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:56641/uji_rsp_retur_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:56641/uji_rsp_retur_ci
-      UJI_TF_ROOT: ${{ github.workspace }}/timbangan
-      UJI_TF_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
-      UJI_RSP_DUA_APP: "1"
-      UJI_RSP_OUT: ${{ github.workspace }}/bukti/retur-dua-aplikasi/supplier
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          path: padiflow
-      # Retur dan pengiriman memakai revisi TeraFlow yang sama.
-      - uses: actions/checkout@v4
-        with:
-          repository: hadimulyautama/timbangan
-          ref: 5b230a4e4417f90f0752019f88846d54d4049752
-          path: timbangan
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            padiflow/requirements*.txt
-            timbangan/requirements.txt
-      - name: Periksa revisi TeraFlow terpin
-        run: test "$(git -C timbangan rev-parse HEAD)" = "5b230a4e4417f90f0752019f88846d54d4049752"
-      - name: Pasang dua interpreter terpisah untuk retur
-        run: |
-          python -m pip install -r padiflow/requirements.txt -r padiflow/requirements-dev.txt
-          python -m venv timbangan/.venv
-          timbangan/.venv/bin/pip install -r timbangan/requirements.txt
-      - name: Migrasi nyata dan integrasi HTTP retur
-        working-directory: padiflow
-        run: >-
-          python -m pytest -q -m dua_aplikasi tests/pg/test_retur_supplier_dua_app.py tests/pg/test_retur_supplier_koreksi_dua_app.py
-          --junitxml=../bukti/retur-dua-aplikasi/junit.xml
-      - name: Simpan bukti integrasi retur
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-retur-pemasok-dua-aplikasi
-          path: bukti/retur-dua-aplikasi/
-
-  # Dua profil consumer Console dijalankan di repo privat hadimulya-website,
-  # workflow console.yml, dengan checkout backend dipin ke SHA kandidat.
-  # Token publik workflow ini tidak membaca repo privat. Promosi memerlukan
-  # kedua run (18 profil di sini + 2 consumer privat) SUCCESS pada SHA yang
-  # sama; lihat docs/ci-lengkap.md. Tidak menyalin kode atau secret antarrepo.
-
-  audit-browser:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Regresi browser opt-in (${{ matrix.shard }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2]
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_browser_audit_ci
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 10s
-          --health-timeout 5s --health-retries 5
-    env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_browser_audit_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_browser_audit_ci
-      AUDIT_SHARD: ${{ matrix.shard }}
-      UJI_AUDIT_OUT: ${{ github.workspace }}/bukti/browser-audit
-      BUKTI_HISTORI: ${{ github.workspace }}/bukti/browser-audit
-      BUKTI_BROWSER_AUDIT: ${{ github.workspace }}/bukti/browser-audit
-      UJI_BREADCRUMB: "1"
-      UJI_BROWSER_DAFTAR_RETUR_SUPPLIER: "1"
-      UJI_BROWSER_DAFTAR_RIWAYAT_PROSES: "1"
-      UJI_BROWSER_HISTORI: "1"
-      UJI_BROWSER_PENDINGINAN_DESAIN: "1"
-      UJI_BROWSER_PENGERINGAN_DESAIN: "1"
-      UJI_BROWSER_PRESISI: "1"
-      UJI_BROWSER_QC: "1"
-      UJI_BROWSER_QC_PAGINASI: "1"
-      UJI_BROWSER_RETUR_SUPPLIER_DESAIN: "1"
-      UJI_BROWSER_RIWAYAT_GILING: "1"
-      UJI_BROWSER_RIWAYAT_PENGERINGAN: "1"
-      UJI_BROWSER_RIWAYAT_QC_DESAIN: "1"
-      UJI_BROWSER_RIWAYAT_SOSOH: "1"
-      UJI_BROWSER_TRANSFER_DESAIN: "1"
-      UJI_VERIFIKASI_BROWSER: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Pasang dependensi dan kedua browser untuk audit eksplisit
-        run: |
-          python -m pip install -r requirements.txt -r requirements-dev.txt
-          python -m playwright install --with-deps chromium webkit
-      - name: Migrasi database audit sementara dari kosong
-        run: alembic upgrade head
-      - name: Seluruh modul audit browser tanpa mengurangi assertion
-        run: |
-          python - <<'PYTHON'
-          import os,subprocess,sys
-          from pathlib import Path
-          files=['tests/pg/test_breadcrumb_browser.py', 'tests/pg/test_daftar_retur_supplier_desain_browser.py', 'tests/pg/test_daftar_riwayat_proses_desain_browser.py', 'tests/pg/test_giling_kembali_browser.py', 'tests/pg/test_histori_retur_paginasi_browser.py', 'tests/pg/test_pendinginan_aktif_desain_browser.py', 'tests/pg/test_pengeringan_desain_browser.py', 'tests/pg/test_presisi_hasil_sosoh_browser.py', 'tests/pg/test_qc_paginasi_responsif.py', 'tests/pg/test_qc_sosoh_browser.py', 'tests/pg/test_riwayat_giling_desain_browser.py', 'tests/pg/test_riwayat_pengeringan_desain_browser.py', 'tests/pg/test_riwayat_qc_desain_browser.py', 'tests/pg/test_riwayat_retur_supplier_desain_browser.py', 'tests/pg/test_riwayat_sosoh_desain_browser.py', 'tests/pg/test_riwayat_transfer_desain_browser.py', 'tests/pg/test_verifikasi_detail_browser.py']
-          paths=files[int(os.environ['AUDIT_SHARD'])::3]
-          Path('bukti/browser-audit').mkdir(parents=True,exist_ok=True)
-          Path('bukti/browser-audit/berkas.txt').write_text('\n'.join(paths)+'\n')
-          raise SystemExit(subprocess.call([sys.executable,'-m','pytest','-q','-o','verbosity_assertions=0',*paths,'--junitxml=bukti/browser-audit/junit.xml']))
-          PYTHON
-      - name: Simpan hasil audit browser
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-audit-browser-${{ matrix.shard }}
-          path: bukti/browser-audit/
-
-  audit-peran:
-    if: ${{ github.event.inputs.cakupan != 'koreksi-bahan' }}
-    name: Audit browser peran dan kontrol tindakan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_audit_peran_ci
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 10s
-          --health-timeout 5s --health-retries 5
-    env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_audit_peran_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_audit_peran_ci
-      HMU_AUDIT_UI_OUT: ${{ github.workspace }}/bukti/audit-peran
-      HMU_AUDIT_UI_BASE: http://127.0.0.1:8882
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Pasang dependensi dan Chromium audit peran
-        run: |
-          python -m pip install -r requirements.txt -r requirements-dev.txt
-          python -m playwright install --with-deps chromium
-      - name: Migrasi database audit peran dari kosong
-        run: alembic upgrade head
-      - name: Peran asli, kontrol, dan transaksi fixture
-        run: |
-          mkdir -p bukti/audit-peran
-          python -m uvicorn app.main:app --host 127.0.0.1 --port 8882 --lifespan off >bukti/audit-peran/server.log 2>&1 &
-          audit_server_pid=$!
-          trap 'kill "$audit_server_pid" 2>/dev/null || true' EXIT
-          python - <<'PYTHON'
-          import time,urllib.request
-          for _ in range(100):
-              try:
-                  with urllib.request.urlopen('http://127.0.0.1:8882/health',timeout=1) as response:
-                      assert response.status==200
-                  break
-              except OSError:time.sleep(.1)
-          else:raise SystemExit('Server audit lokal belum siap')
-          PYTHON
-          python -m pytest -q -o verbosity_assertions=0 tests/pg/test_audit_lokal_peran.py --junitxml=bukti/audit-peran/junit.xml
-      - name: Simpan hasil audit peran
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hasil-audit-peran
-          path: bukti/audit-peran/
-
-  # Profil fokus tidak mengganti cakupan penuh; default tetap semua.
-  koreksi-bahan:
-    if: ${{ github.event.inputs.cakupan == 'koreksi-bahan' }}
-    name: Koreksi atomik, stok, akses, dan regresi portal
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_koreksi
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_koreksi
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_koreksi
-      MODE_UJI: "1"
-      SECRET_KEY: kunci-uji-ci-koreksi-bukan-produksi
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
-      - name: Pasang dependensi
-        run: pip install -r requirements.txt -r requirements-dev.txt
-      - name: Migrasi dan keselarasan model
-        run: |
-          alembic upgrade head
-          alembic check
-      - name: Uji koreksi dan regresi terkait
-        run: >-
-          python -m pytest -q --junitxml=bukti/koreksi-aktif.xml
-          tests/pg/test_koreksi_bahan_berjalan.py
-          tests/pg/test_koreksi_bahan_curah.py
-          tests/pg/test_cermin_bertanda.py
-          tests/pg/test_giling_ringkas.py
-          tests/pg/test_sosoh_ringkas.py
-          tests/pg/test_beras_silo_berat_nyata.py
-          tests/pg/test_curah_beras_ke_silo.py
-          tests/pg/test_konsolidasi_stok.py
-          tests/pg/test_portal_stok_karung.py
-          tests/pg/test_portal_alur_hp.py
-          tests/pg/test_stok_penerimaan.py
-          tests/test_antrean.py::test_tiap_layar_berlaci_membawa_ketiga_lencana
-      - name: Simpan bukti
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: koreksi-bahan-hasil-aktif
-          path: bukti/
-
-  safari:
-    name: Operator Safari/iPhone (${{ matrix.browser }})
+  g1-browser:
+    if: ${{ github.event.inputs.cakupan == 'g1-baca' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        browser: [webkit, chromium]
+        browser: [chromium, webkit]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
         env:
           POSTGRES_PASSWORD: uji
-          POSTGRES_DB: uji_ci
-        ports: ["5432:5432"]
+          POSTGRES_DB: uji_g1_browser
+        ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 10s
           --health-timeout 5s --health-retries 5
     env:
-      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
-      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_ci
-      KARUNG_OUT: ${{ github.workspace }}/bukti/transfer-peran
+      UJI_PG_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_browser
+      DATABASE_URL: postgresql+asyncpg://postgres:uji@127.0.0.1:5432/uji_g1_browser
       UJI_BROWSER: ${{ matrix.browser }}
-      UJI_IPHONE: "1"
-      UJI_BROWSER_PILIHAN_SILO: "1"
-      UJI_BROWSER_DRYER_GUDANG: "1"
-      UJI_BROWSER_GILING_DESAIN: "1"
-      UJI_BROWSER_SOSOH_DESAIN: "1"
-      UJI_BROWSER_PEMBARUAN: "1"
-      UJI_BROWSER_ORGANISASI: "1"
-      BUKTI_ORGANISASI: bukti/organisasi
-      BUKTI_GILING_DESAIN: bukti/giling
-      BUKTI_SOSOH_DESAIN: bukti/sosoh
+      OWNER_BROWSER: ${{ matrix.browser }}
+      UJI_BROWSER_PEMBARUAN: '1'
+      DETAIL_OUT: ${{ github.workspace }}/bukti
+      RAILWAY_GIT_COMMIT_SHA: d3068f04c79a06faf7aad448bd1534b67ec60875
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: d3068f04c79a06faf7aad448bd1534b67ec60875
+          fetch-depth: 1
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
           cache: pip
-      - name: Pasang dependensi dan mesin browser yang diminta
+      - name: Pin dan provenance
+        run: |
+          test "$(git rev-parse HEAD)" = "$RAILWAY_GIT_COMMIT_SHA"
+          mkdir -p bukti
+          python - <<'PYTHON'
+          import json,os,platform,subprocess
+          from pathlib import Path
+          Path('bukti/provenance.json').write_text(json.dumps(dict(product_sha=os.environ['RAILWAY_GIT_COMMIT_SHA'],workflow_sha=os.environ['GITHUB_SHA'],run_id=os.environ['GITHUB_RUN_ID'],browser=os.environ['UJI_BROWSER'],os=platform.platform(),python=platform.python_version(),synthetic_only=True,full_ci=False,production_access=False),indent=2))
+          PYTHON
+      - name: Dependensi dan browser resmi
         run: |
           python -m pip install -r requirements.txt -r requirements-dev.txt
-          python -m playwright install --with-deps "${{ matrix.browser }}"
-      - name: Migrasi database sementara dari kosong
-        run: alembic upgrade head
-      - name: Gudang kerja, dryer, silo, giling, sosoh, stok dan portal di iPhone
+          python -m pip freeze > bukti/dependencies.txt
+          python -m playwright install --with-deps "$UJI_BROWSER"
+      - name: Browser baca G1, fallback, retry dan pemulihan
         run: |
-          python -m pytest -q tests/test_kepemilikan_tampilan.py \
-            tests/test_portal_angka_browser.py \
-            tests/pg/test_dryer_gudang_kerja_browser.py \
-            tests/pg/test_pilihan_silo_giling_browser.py \
-            tests/pg/test_pilihan_sosoh_browser.py \
-            tests/pg/test_status_alat.py \
-            tests/pg/test_giling_desain_browser.py \
-            tests/pg/test_sosoh_desain_browser.py \
-            tests/pg/test_kiriman_samping_browser.py \
-            tests/pg/test_muat_navigasi_browser.py \
-            tests/pg/test_pembaruan_aset_browser.py \
-            tests/pg/test_safari_portal.py \
-            tests/pg/test_browser_izolasi.py \
-            tests/pg/test_pengaturan_organisasi_browser.py \
-            --junitxml=bukti/safari.xml
+          python -m pytest -q -o verbosity_assertions=0 -o faulthandler_timeout=120             tests/pg/test_pemilik_silo_baca.py::test_operator_browser             tests/pg/test_barang_masuk_bertahap_browser.py             tests/pg/test_pembaruan_aset_browser.py             --junitxml=bukti/junit.xml
+      - name: Tidak boleh dilewati
+        run: |
+          python - <<'PYTHON'
+          import xml.etree.ElementTree as ET
+          root=ET.parse('bukti/junit.xml').getroot()
+          cases=root.findall('.//testcase')
+          assert len(cases)==19, len(cases)
+          assert not root.findall('.//skipped')
+          assert not root.findall('.//failure')
+          assert not root.findall('.//error')
+          PYTHON
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: safari-padiflow-${{ matrix.browser }}
+          name: g1-d3068f0-${{ matrix.browser }}
           path: bukti/
-
