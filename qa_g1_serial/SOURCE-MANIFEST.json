@@ -30,7 +30,8 @@
     "change": "Classify four received stages; compare both sources on same owned fixture without forcing planner"
   },
   "distribution_native.py": {
-    "current_sha256": "6b044cedbc5fafd499d32acfbd3aa59a321faffe3995ca94b0c0d1ba97bd8188",
-    "change": "Owned synthetic BM-PB legacy distribution0/50/100 percentNULL, then restore0; full before/after fingerprint required"
+    "current_sha256": "34326fbad4ee9750200b2a44b26ee7510e5eb205db13b8b0f31c87366934d8c3",
+    "change": "Owned synthetic BM-PB legacy distribution0/50/100 percentNULL, then restore0; full before/after fingerprint required",
+    "parameter_probe": "Exact typed statement prepares on empty owned prefix before100k seed, rowcount0 and rollback required"
   }
 }

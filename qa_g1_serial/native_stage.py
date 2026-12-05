@@ -251,6 +251,8 @@ class Run:
         for label in COMMITS:
             self.envs[label]=self.fileenv(label+'.env',dict(self.common,RAILWAY_GIT_COMMIT_SHA=COMMITS[label],
                 HMU_COMPANY_ID=self.company,HMU_RUANG_DATA=room,HMU_SESI_LAMA_SAMPAI='0',FIXTURE_WORLD=json.dumps(world)))
+        if self.mode=='plan':
+            self.state['distribution_parameter_probe']=self.helper('A','distribution_native.py','distribution-probe','DISTRIBUTION_RESULT=')
         self.state['seed']=self.helper('A','scale_seed.py','scale','SCALE_RESULT=')
         print('NATIVE_STAGE=seed-complete',json.dumps(self.state['seed']),flush=True)
         self.names.append(self.driver)
