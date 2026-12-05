@@ -3,7 +3,7 @@
 {% block judul %}Kabar{% endblock %}
 {% block isi %}
 <link rel="stylesheet" href="/static/kabar-feed.css?v={{ VERSI }}">
-<section class="kb" data-sampai="{{ sampai }}" data-kabar-konteks="{{ konteks_kabar }}" data-batas="{{ batas }}" data-tab="{{ tab }}" data-jenis="{{ jenis }}" data-kabar-total="{{ total_kabar }}" aria-label="Kabar">
+<section class="kb" data-sampai="{{ sampai }}" data-kabar-konteks="{{ konteks_kabar }}" data-batas="{{ batas }}" data-tab="{{ tab }}" data-jenis="{{ jenis }}" data-kabar-total="{{ total_kabar }}" data-kabar-anchor-hilang="{{ '1' if kabar_anchor_hilang else '0' }}" aria-label="Kabar">
 
 
   <div class="kontrol-halaman">
@@ -55,7 +55,7 @@
       </div>
     </article>{% endfor %}
   </div>
-  {% else %}<div class="kb-empty"><h2>{{ 'Tidak ada kabar belum dibaca' if tab else 'Tidak ada kabar' }}</h2><p>Tidak ada kabar yang sesuai pilihan ini.</p></div>{% endfor %}
+  {% else %}<div class="kb-empty"><h2>{{ 'Halaman Kabar tidak tersedia lagi' if kabar_anchor_hilang else ('Tidak ada kabar belum dibaca' if tab else 'Tidak ada kabar') }}</h2><p>Tidak ada kabar yang sesuai pilihan ini.</p></div>{% endfor %}
   </div>
   {% include "_kabar_paginasi.html" %}
 {% from '_panduan.html' import panel as panduan %}

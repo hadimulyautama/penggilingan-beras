@@ -40,6 +40,7 @@ async def halaman_kabar(request: Request, akun=Depends(butuh_akun),
         tersisa = (await svc.jumlah_hasil(db, akun.user, **filter_, sebelum=sebelum)
                    if sebelum is not None else total)
         baris = await svc.daftar(db, akun.user, **filter_, batas=batas, sebelum=sebelum)
+        anchor_hilang=sebelum is not None and not baris and await svc.titik_paginasi(db,akun.user,sebelum) is None
         await svc.lengkapi(db, baris)
         baru = await svc.jumlah_baru(db, akun.user)
     lagi = bool(baris) and tersisa > len(baris)
@@ -55,7 +56,7 @@ async def halaman_kabar(request: Request, akun=Depends(butuh_akun),
     return await render_laci(request, "kabar.html", layar='kabar', grup=grup,
         baru=baru, KABAR=baru, tab=tab, jenis=jenis, jenis_semua=jenis_semua, href_kabar=href,
         lagi=lagi, batas=batas, konteks=konteks, sampai=sampai, sebelum=sebelum,
-        total_kabar=total, awal_kabar=total-tersisa+1 if baris else 0,
+        kabar_anchor_hilang=anchor_hilang,total_kabar=total, awal_kabar=total-tersisa+1 if baris else 0,
         akhir_kabar=total-tersisa+len(baris) if baris else 0,
         ukuran_kabar=svc.UKURAN_HALAMAN,
         konteks_kabar=penanda_konteks(request,akun),

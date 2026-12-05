@@ -137,3 +137,26 @@ async def test_expired_all_statuses_are_deleted(pg,orang,status):
     async with pg() as db:
         async with db.begin():assert (await retensi.hapus_batch(db))['kabar']==1
     async with pg() as db:assert await db.get(Notification,id_) is None
+
+@pytest.mark.parametrize('physical',[False,True])
+async def test_expired_or_deleted_pagination_anchor_is_empty_not_404(pg,orang,monkeypatch,physical):
+    from bs4 import BeautifulSoup
+    from tests.pg.test_grup_keputusan_http import _klien
+    now=now_local();monkeypatch.setattr(retensi,'now_local',lambda:now)
+    async with pg() as db:
+        notes=[Notification(tipe='uji',pesan=f'ANCHOR-{i}',target_role='admin',created_at=now-timedelta(hours=47)) for i in range(21)]
+        db.add_all(notes+[Notification(tipe='uji',pesan='MASIH-BARU',target_role='admin',created_at=now)]);await db.commit()
+    async with await _klien(pg,orang['admin']) as c:
+        first=BeautifulSoup((await c.get('/kabar?batas=10',headers={'X-Pindah':'1'})).text,'html.parser');href=first.select_one('[data-kb-older]')['href']
+        monkeypatch.setattr(retensi,'now_local',lambda:now+timedelta(hours=2))
+        if physical:
+            async with pg() as db:
+                async with db.begin():assert (await retensi.hapus_batch(db))['kabar']==21
+        response=await c.get(href,headers={'X-Pindah':'1'});assert response.status_code==200
+        doc=BeautifulSoup(response.text,'html.parser');assert not doc.select('[data-kabar-id]')
+        assert doc.select_one('.kb')['data-kabar-anchor-hilang']=='1'
+        latest=doc.select_one('[data-kb-latest]')['href'];assert 'sebelum=' not in latest and 'sampai=' not in latest
+        assert 'MASIH-BARU' in (await c.get(latest,headers={'X-Pindah':'1'})).text
+        async with pg() as db:
+            with pytest.raises(HTTPException) as e:await svc.ambil(db,await db.get(User,orang['admin']),notes[-1].id)
+            assert e.value.status_code==404

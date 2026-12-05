@@ -146,7 +146,8 @@ async def daftar(db: AsyncSession, user: User, *, hari=None, jenis="", belum=Fal
     q = await _pilih(user)
     if sebelum is not None:
         from sqlalchemy import tuple_
-        titik = await ambil(db, user, sebelum)
+        titik = await titik_paginasi(db, user, sebelum)
+        if titik is None:return []
         q = q.where(tuple_(Notification.created_at, Notification.id) <
                     tuple_(titik.created_at, titik.id))
     if sampai is not None:
@@ -182,7 +183,8 @@ async def jumlah_hasil(db, user, *, jenis='', belum=False, sampai=None, sebelum=
         q = q.where(Notification.id <= sampai)
     if sebelum is not None:
         from sqlalchemy import tuple_
-        titik = await ambil(db, user, sebelum)
+        titik = await titik_paginasi(db, user, sebelum)
+        if titik is None:return 0
         q = q.where(tuple_(Notification.created_at, Notification.id) <
                     tuple_(titik.created_at, titik.id))
     return int(await db.scalar(select(func.count()).select_from(q.subquery())))
@@ -202,13 +204,20 @@ async def jenis_tersedia(db, user):
                 .where(*await _cakupan(user)).distinct().order_by(Notification.tipe))).all())
 
 
-async def ambil(db, user, id_):
+async def titik_paginasi(db, user, id_):
+    # Cursor dapat hilang karena retensi. Tidak melewati scope untuk menebak
+    # milik siapa atau apakah sudah dihapus; semua yang tidak tersedia sama.
     q = (await _pilih(user)).where(Notification.id == id_)
     row = (await db.execute(q)).first()
+    return row[0] if row else None
+
+
+async def ambil(db, user, id_):
+    row = await titik_paginasi(db, user, id_)
     if row is None:
         from fastapi import HTTPException
         raise HTTPException(404, "Kabar tidak ditemukan atau tidak tersedia untuk Anda.")
-    return row[0]
+    return row
 
 
 async def tandai(db, user, *, dibaca, id_=None):

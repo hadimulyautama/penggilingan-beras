@@ -36,7 +36,7 @@ async def test_kabar_prototype_unknown_data_native_parity(pg,lengkap,monkeypatch
             shell=await c.get('/kabar'+query,headers={'Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document'})
             native=await c.get('/kabar'+query,headers={'X-Pindah':'1'})
             response=await c.get('/api/halaman-bertahap/kabar'+query)
-            expected=404 if 'sebelum=999999' in query else 200
+            expected=200
             assert shell.status_code==200 and native.status_code==response.status_code==expected, (query,shell.status_code,native.status_code,response.status_code,response.text[:300])
             sr=BeautifulSoup(shell.text,'html.parser').select_one('[data-kind=kabar]');assert sr
             if expected==200:

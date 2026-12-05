@@ -51,6 +51,17 @@
     const doc=new DOMParser().parseFromString(await response.text(),'text/html'),fresh=doc.querySelector('section.kb');
     if(berubah())return;
     const rows=Array.from(fresh?.querySelectorAll('[data-kabar-id]')||[]);
+    // Retensi dapat menghapus cursor saat halaman masih terbuka. Hentikan
+    // kelompok lama tanpa mencampurkan halaman pertama ke kartu yang tersisa.
+    if(fresh?.dataset.kabarAnchorHilang==='1'){
+     const csrf=root.querySelector('input[name="_csrf"]')?.value,latest=fresh.querySelector('[data-kb-latest]'),part=fresh.querySelector('[data-kb-list]');
+     if(fresh.dataset.kabarKonteks!==context||fresh.dataset.sampai!==snapshot||fresh.dataset.batas!==String(size)||fresh.dataset.tab!==root.dataset.tab||doc.documentElement.dataset.versi!==document.documentElement.dataset.versi||!csrf||fresh.querySelector('input[name="_csrf"]')?.value!==csrf||rows.length||!part||part.querySelector('script,form')||!latest)throw Error('Sesi berubah. Muat ulang halaman.');
+     const url=new URL(latest.getAttribute('href'),location.href);if(url.origin!==location.origin||url.pathname!=='/kabar'||url.searchParams.has('sebelum')||url.searchParams.has('sampai'))throw Error('Tujuan Kabar berubah.');
+     list.replaceChildren(...Array.from(part.childNodes,n=>document.importNode(n,true)));
+     const link=document.createElement('a');link.href=url.pathname+url.search;link.className='btn';link.textContent='Kembali ke kabar terbaru';list.append(link);
+     next?.remove();root.querySelector('[data-kb-range]').textContent='Halaman lama tidak tersedia';
+     cleanup();root.classList.remove('kb-infinite');more.hidden=true;return;
+    }
     if(!fresh||fresh.dataset.kabarKonteks!==context||fresh.dataset.sampai!==snapshot||fresh.dataset.batas!==String(size)||fresh.dataset.tab!==root.dataset.tab||fresh.dataset.jenis!==root.dataset.jenis||fresh.dataset.kabarTotal!==total||!rows.length||rows.length>size||rows.some(n=>seen.has(n.dataset.kabarId)))throw Error('Daftar atau sesi berubah. Muat daftar terbaru.');
     const csrf=root.querySelector('input[name="_csrf"]')?.value;
     if(!csrf||rows.some(n=>Array.from(n.querySelectorAll('input[name="_csrf"]')).some(x=>x.value!==csrf)))throw Error('Sesi berubah. Muat ulang halaman.');
