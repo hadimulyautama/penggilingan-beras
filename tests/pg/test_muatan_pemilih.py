@@ -151,6 +151,7 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         if width<1000:await page.locator('#buka-laci').click()
         await page.locator('#laci a[href="/muatan"]').click()
         await expect(page.get_by_role('heading',name='Isian belum disimpan')).to_be_visible()
+        if width<1000:await page.keyboard.press('Escape')
         await page.get_by_role('button',name='Tetap di halaman ini').click()
         await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'draft-recovery-{width}.png'))
         assert not state['posts'] and await _stok(pg,gudang)==stock

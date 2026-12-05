@@ -7,8 +7,8 @@
  function retained(){try{const raw=sessionStorage.getItem(storage);if(!raw)return false;const s=JSON.parse(raw);if(!s||typeof s!=='object'||Array.isArray(s))return true;return !!s.uncertain||!!s.lastRequest||Object.keys(s.drafts||{}).length>0||Object.values(s.reasons||{}).some(x=>String(x).trim());}catch(_){return true;}}
  function guard(){const blocked=retained();root.querySelector('[data-muatan-draf]').hidden=!blocked;for(const a of root.querySelectorAll('[data-pilih-kiriman]')){if(blocked){a.setAttribute('aria-disabled','true');a.tabIndex=-1;}else{a.removeAttribute('aria-disabled');a.removeAttribute('tabindex');}}return blocked;}
  root.addEventListener('click',e=>{const a=e.target.closest('[data-pilih-kiriman]');if(!a)return;if(guard()){e.preventDefault();e.stopImmediatePropagation();root.querySelector('[data-muatan-draf]').scrollIntoView({block:'center'});return;}if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-  // Back returns to the exact server group containing the chosen card,
-  // including cards appended on mobile. No editor or draft parameters change.
+  // Kembali menuju kelompok server yang memuat kartu terpilih, termasuk
+  // tambahan gulir HP. Parameter editor dan draf tidak diubah.
   const rows=[...root.querySelectorAll('[data-dl-row]')],row=a.closest('[data-dl-row]'),index=rows.indexOf(row),u=new URL(location.href);
   const page=Number(root.dataset.dlPage)+Math.floor(index/Number(root.dataset.dlSize));u.searchParams.set('halaman',String(page));u.searchParams.set('posisi_qc',row.dataset.dlRow);history.replaceState(history.state,'',u.pathname+u.search);
  },{capture:true,signal:life.signal});
