@@ -268,8 +268,10 @@ async def test_tujuan_giling_dan_hasil_qc_sesuai_identitas(pg, giling):
         assert (await db.get(MillingProcess,giling['id'])).status == 'proses'
 
 
-async def test_pengelompokan_waktu_memakai_zona_pabrik(pg, orang):
+async def test_pengelompokan_waktu_memakai_zona_pabrik(pg, orang, monkeypatch):
     from datetime import datetime, timezone
+    from app.services import retensi_kabar
+    monkeypatch.setattr(retensi_kabar,'now_local',lambda:datetime(2026,10,23,0,tzinfo=timezone.utc))
     id_ = await _tulis(pg, tipe='uji', untuk='admin', pesan='tengah malam WIB')
     async with pg() as db:
         await db.execute(update(Notification).where(Notification.id == id_).values(created_at=datetime(2026,10,22,18,3,tzinfo=timezone.utc)))
