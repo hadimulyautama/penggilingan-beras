@@ -62,14 +62,14 @@ async def test_tampilan_peran_efektif_dan_draf(pg,running,width,role,view,operat
     assert 'sr-worksheet' in await root.get_attribute('class')
     assert await root.locator('[data-sr-tab]').count()==0
     await expect(root.locator('[data-kb-output="medium"] input')).to_be_visible()
-    await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih sementara: 300 kg')
-    await expect(root.locator('.sr-work-result-balance')).to_contain_text('12%')
-    await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('80%')
+    await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih sementara: 300,00 kg')
+    await expect(root.locator('.sr-work-result-balance')).to_contain_text('12,00%')
+    await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('80,00%')
     assert await root.get_by_role('tab').count()==0
     field=root.locator('[data-kb-output="medium"] input');await field.fill('2100')
     await expect(root.locator('.sr-work-result-balance')).to_contain_text('belum disimpan')
-    await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('84%')
-    await expect(root.locator('.sr-work-result-balance')).to_contain_text('8%')
+    await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('84,00%')
+    await expect(root.locator('.sr-work-result-balance')).to_contain_text('8,00%')
     await root.locator('[data-sr-fold="qcTerbuka"]>summary').click()
     await expect(root.locator('.sr-work-result-balance')).to_be_visible()
     assert await field.input_value()=='2100'
@@ -81,10 +81,10 @@ async def test_tampilan_peran_efektif_dan_draf(pg,running,width,role,view,operat
     assert await root.locator('.sr-design-overview').count()==1
     await expect(root.get_by_role('button',name='Catat hasil',exact=True)).to_be_visible()
     await root.get_by_role('button',name='Catat hasil',exact=True).click()
-    await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih sementara: 300 kg')
+    await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih sementara: 300,00 kg')
     field=root.locator('[data-kb-output="medium"] input');await field.fill('2100')
-    await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('84%')
-    await expect(root.locator('.sr-work-result-balance')).to_contain_text('pratinjau: 200 kg')
+    await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('84,00%')
+    await expect(root.locator('.sr-work-result-balance')).to_contain_text('pratinjau: 200,00 kg')
     await field.fill('2000')
     await expect(root.locator('.sr-work-result-balance')).to_contain_text('Neraca hasil tercatat')
    assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
@@ -113,7 +113,7 @@ async def test_operator_simpan_dan_respons_putus(pg,running,width):
    assert await field.input_value()=='2100'
    await root.get_by_role('button',name='Baca status terbaru',exact=True).click()
    await expect(field).to_have_value('2100')
-   await expect(root.locator('.sr-work-result-balance')).to_contain_text('8%')
+   await expect(root.locator('.sr-work-result-balance')).to_contain_text('8,00%')
    assert sum(path.endswith('/hasil/simpan') for path in writes)==1
    assert not errors,errors
  async with pg() as db:
@@ -164,13 +164,13 @@ async def test_jeda_sisa_dan_selesai_susut_tetap(pg,proses,width):
    await root.get_by_label('Sisa fisik di silo (kg)',exact=True).fill('500')
    await root.get_by_role('button',name='Simpan sisa & bebaskan silo',exact=True).click()
    await expect(root.locator('.sr-silo .sr-status').first).to_contain_text('Dilepas')
-   await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih sementara: 1.300 kg')
+   await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih sementara: 1.300,00 kg')
    await root.get_by_role('button',name='Periksa & selesaikan penyosohan',exact=True).click()
    await expect(root.locator('[data-sr-finish-balance]')).to_contain_text('Susut/selisih sementara')
    await root.locator('[data-confirm-finish]').check()
    await root.get_by_role('button',name='Konfirmasi selesai penyosohan',exact=True).click()
    await expect(root.get_by_role('heading',name='Penyosohan selesai',exact=True)).to_be_visible()
-   await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih akhir: 1.300 kg')
+   await expect(root.locator('.sr-work-result-balance')).to_contain_text('Susut/selisih akhir: 1.300,00 kg')
    assert not await root.locator('[data-save-output]').count()
    assert not errors,errors
    OUT.mkdir(parents=True,exist_ok=True);await page.screenshot(path=str(OUT/f'selesai-{width}.png'),full_page=True)
@@ -232,7 +232,7 @@ async def test_mockup_operator_modal_dua_aktif_dua_bebas(pg,empat_silo,width,vie
    assert await root.locator('[data-sr-output-samping] [data-kb-output]').count()==4
    assert await root.locator('[data-sr-output-samping] [data-kb-output="sayur"]').count()==0
    field=root.get_by_label('Total kumulatif Medium',exact=True);await field.fill('2100')
-   await expect(root.locator('.sr-work-result-balance')).to_contain_text('pratinjau: 2.300 kg')
+   await expect(root.locator('.sr-work-result-balance')).to_contain_text('pratinjau: 2.300,00 kg')
    toggle=root.locator('.sr-work-source-toggle');await toggle.click()
    await expect(root.locator('#sr-work-silos')).to_be_hidden()
    add=root.get_by_role('button',name='Tambah silo / mix bahan',exact=True)
@@ -407,7 +407,7 @@ async def test_tema_gelap_geometri_dan_isian_operator(pg,running,width):
     assert a['x']+a['width']<=b['x']+1
    assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
    field=root.locator('[data-kb-output="medium"] input');await field.fill('2100')
-   await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('84%')
+   await expect(root.locator('[data-kb-output="medium"] .sr-work-percent')).to_contain_text('84,00%')
    OUT.mkdir(parents=True,exist_ok=True);await root.locator('#hasil').screenshot(path=str(OUT/f'hasil-gelap-{width}.png'))
    assert not errors,errors
    assert not any(x.endswith('/simpan') for x in writes)
