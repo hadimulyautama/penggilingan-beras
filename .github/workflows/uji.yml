@@ -27,7 +27,7 @@ jobs:
         browser: [chromium, webkit]
     services:
       postgres:
-        image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
         env:
           POSTGRES_PASSWORD: uji
           POSTGRES_DB: uji_g1_browser
@@ -67,6 +67,24 @@ jobs:
           python -m pip install -r requirements.txt -r requirements-dev.txt
           python -m pip freeze > bukti/dependencies.txt
           python -m playwright install --with-deps "$UJI_BROWSER"
+          python - <<'PYTHON'
+          import asyncio,json,os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import asyncpg
+          async def check():
+              url=os.environ['UJI_PG_URL'].replace('postgresql+asyncpg://','postgresql://',1)
+              u=urlsplit(url);assert u.hostname=='127.0.0.1' and u.path.startswith('/uji_g1_')
+              c=await asyncpg.connect(url,timeout=5)
+              try:
+                  async with c.transaction(readonly=True):
+                      x=dict(await c.fetchrow("SELECT current_setting('server_version_num') AS version,current_setting('jit') AS jit,current_setting('work_mem') AS work_mem,current_setting('plan_cache_mode') AS plan_cache_mode"))
+                      assert x==dict(version='180006',jit='on',work_mem='4MB',plan_cache_mode='auto'),x
+                      Path('bukti').mkdir(exist_ok=True)
+                      Path('bukti/engine.json').write_text(json.dumps(x))
+              finally:await c.close()
+          asyncio.run(check())
+          PYTHON
       - name: Browser baca G1, fallback, retry dan pemulihan
         run: |
           python -m pytest -q -o verbosity_assertions=0 -o faulthandler_timeout=120             tests/pg/test_barang_masuk_lokasi_g1.py::test_operator_browser_known_and_historical_rows             tests/pg/test_barang_masuk_bertahap_browser.py             tests/pg/test_pembaruan_aset_browser.py             --junitxml=bukti/junit.xml
@@ -101,7 +119,7 @@ jobs:
         run: |
           python - <<'PYTHON'
           import json,os,urllib.request
-          for rid,expected in ((47576609792,'b5f6855c32d55457b05d2e657312a47f6c990c20'),(47576781641,'b5f6855c32d55457b05d2e657312a47f6c990c20')):
+          for rid,expected in ((0,'PG18_GATE_PENDING'),(0,'PG18_GATE_PENDING')):
               u=f'https://api.github.com/repos/hadimulyautama/penggilingan-beras/actions/runs/{rid}'
               q=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
               with urllib.request.urlopen(q,timeout=20) as response:r=json.load(response)
@@ -138,6 +156,12 @@ jobs:
           if [ "$NATIVE_SCOPE" = g1-diagnostik ]; then mode=diagnostic; fi
           if [ "$NATIVE_SCOPE" = g1-plan ]; then mode=plan; fi
           python -u ../harness/qa_g1_serial/native_stage.py --mode "$mode" --out "$GITHUB_WORKSPACE/bukti-native"
+      - name: Pembersihan fixture milik job meski proses terputus
+        if: always()
+        run: |
+          if test -f harness/qa_g1_serial/cleanup_owned.py; then
+            python harness/qa_g1_serial/cleanup_owned.py "$GITHUB_WORKSPACE/bukti-native"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -152,7 +176,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
         env:
           POSTGRES_PASSWORD: uji
           POSTGRES_DB: uji_g1_parity
@@ -176,7 +200,26 @@ jobs:
           python-version: '3.11'
           cache: pip
       - name: Dependensi resmi
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+        run: |
+          python -m pip install -r requirements.txt -r requirements-dev.txt
+          python - <<'PYTHON'
+          import asyncio,json,os
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import asyncpg
+          async def check():
+              url=os.environ['UJI_PG_URL'].replace('postgresql+asyncpg://','postgresql://',1)
+              u=urlsplit(url);assert u.hostname=='127.0.0.1' and u.path.startswith('/uji_g1_')
+              c=await asyncpg.connect(url,timeout=5)
+              try:
+                  async with c.transaction(readonly=True):
+                      x=dict(await c.fetchrow("SELECT current_setting('server_version_num') AS version,current_setting('jit') AS jit,current_setting('work_mem') AS work_mem,current_setting('plan_cache_mode') AS plan_cache_mode"))
+                      assert x==dict(version='180006',jit='on',work_mem='4MB',plan_cache_mode='auto'),x
+                      Path('bukti').mkdir(exist_ok=True)
+                      Path('bukti/engine.json').write_text(json.dumps(x))
+              finally:await c.close()
+          asyncio.run(check())
+          PYTHON
       - name: Seluruh paritas G1 dan fallback pada kandidat exact
         run: |
           test "$(git rev-parse HEAD)" = "$RAILWAY_GIT_COMMIT_SHA"

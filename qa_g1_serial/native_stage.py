@@ -27,7 +27,7 @@ from serial_runner import BASELINE,CANDIDATE,SCHEDULE
 ROOT=Path(__file__).resolve().parent
 COMMITS={'A':BASELINE,'B':CANDIDATE}
 PYTHON='python@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535'
-POSTGRES='postgres@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f'
+POSTGRES='postgres@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42'
 MIB=1024**2
 
 def require(value,reason):
@@ -106,6 +106,7 @@ class Run:
             measured_per_leg=25,calibration_reads_each=20,minimum_gap_seconds=2.2,
             scenario='Fresh application29reads; prepared-plan transition included; no steady-state claim',
             old_mac_30minute_plan_unchanged=True)
+        (self.out/'OWNERSHIP.json').write_text(json.dumps(dict(owner=self.owner,commits=COMMITS,synthetic_only=True)))
         self.private=self.out/'private';self.private.mkdir(mode=0o700)
         self.before_mem=memory();self.timed_start=None;self.deadline=None;self.last_body=0
         self.reference=None;self.interrupt=False
@@ -240,7 +241,7 @@ class Run:
         self.names.append(self.pg)
         self.docker('run','-d','--name',self.pg,'--label',self.label,'--network',self.net,
             '--memory','768m','--memory-swap','768m','--cpus',str(self.pg_cpus),'--pids-limit','128',
-            '--env-file',str(pgfile),'--mount','type=volume,src='+volume+',dst=/var/lib/postgresql/data',POSTGRES)
+            '--env-file',str(pgfile),'--mount','type=volume,src='+volume+',dst=/var/lib/postgresql',POSTGRES)
         end=time.monotonic()+50
         while time.monotonic()<end:
             if not self.docker('exec',self.pg,'pg_isready','-U','fixture','-d',self.db,check=False).returncode:break
@@ -287,6 +288,7 @@ class Run:
         readers={k:self.helper(k,'helper_native.py','reader','SERIAL_HELPER_RESULT=') for k in COMMITS}
         keys=('received_hash','pending_hash','total_received','pending_count','page_size')
         require({k:readers['A'][k] for k in keys}=={k:readers['B'][k] for k in keys},'NATIVE_READER_PARITY')
+        require(snapshot['settings']['server_version'].split()[0]=='18.6' and snapshot['settings']['jit']=='on' and snapshot['settings']['work_mem']=='4MB' and snapshot['settings']['plan_cache_mode']=='auto','LIVE_ENGINE_PROFILE_MISMATCH')
         result=dict(tables=snapshot['tables'],settings=snapshot['settings'],reader={k:readers['A'][k] for k in keys})
         (self.out/('VERIFICATION-'+phase+'.json')).write_text(json.dumps(result,indent=2))
         self.state.setdefault('verification_stages',[]).append(dict(phase=phase,seconds=time.monotonic()-started))

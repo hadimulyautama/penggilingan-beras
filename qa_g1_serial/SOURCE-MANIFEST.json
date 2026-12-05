@@ -35,11 +35,15 @@
     "parameter_probe": "Exact typed statement prepares on empty owned prefix before100k seed, rowcount0 and rollback required"
   },
   "native_stage.py": {
-    "current_sha256": "f408c78ad689c922c4be69613fa2e594e09f97e532c8a42951ff3803c6ae2e8e",
-    "change": "Explicit mixed50% historical HTTP fixture and admission/guard tests; no product change"
+    "current_sha256": "55477832b606d8f48625346bbfbe92f6dd914e499aedb04b857a55b9c40643b7",
+    "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
   },
   "test_native_stage.py": {
-    "current_sha256": "a72bc0e05e20256caffbe9ba854f44fb9f9a966b56174ed938f72eda43648bd6",
-    "change": "Explicit mixed50% historical HTTP fixture and admission/guard tests; no product change"
+    "current_sha256": "5d7383f664014a5a8ac714c4902f73da224dc24b978f1cf2a1fdca660933e344",
+    "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
+  },
+  "cleanup_owned.py": {
+    "current_sha256": "746db4fd667db2db45a101a0ccf7e2120e9fcda85b3c92fa5a0525c9c04045a8",
+    "change": "QA-only live-equivalent PG18.6 pin/mount/engineguard and durableownedcleanup; product unchanged"
   }
 }

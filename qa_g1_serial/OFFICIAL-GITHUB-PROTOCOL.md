@@ -1,3 +1,12 @@
+## Engine profile correction before release
+
+Official PadiFlow app-server READ ONLY configuration probe on exactlive750 found PostgreSQL18.6/server_version_num180006, jit=on/work_mem4MB/plan_cache_modeauto. PG16 fixture differs; run47580357244 cancelled21min in,75partial samples never aggregated or accepted. Cancellation interrupted Python cleanup receipt; job completedcancelled with orphan process cleanup on disposableGitHub hostedVM. Do not claim explicitownedcleanup for this cancelledrun. New always-step requires durableownership+labels and deletes only admitted resources/privatefiles before artifactupload. No Mac fixture or external resource was made.
+
+Pinned official library/postgres:18.6 indexe3d24f69 and amd64e923a22a/config8bca9649 digest-verified overTLS. ImagePGDATA=/var/lib/postgresql/18/docker and volume=/var/lib/postgresql, so nativefixture mount follows this exact metadata. No productionengine/config/schema change. Nativeguard now requires actual18.6/on/4MB/auto. Small PG/browser jobs pin the same image and read actualengine settings before testing. PG16functional artifacts retained as priorproof, not relabeled PG18.
+
+Before native18: new exactPG/browserSUCCESS IDs must replace explicitpending nativegate; pending gate fails beforebuild/seed. HTTPmixed50%100k/page20/N100resource/deadline/thresholds unchanged. PG18plan comparison required before representativeHTTP because optimizerversion differs. No CI/fullproductionload or unmeasured productionclaim.
+
+---
 ## Current HTTP benchmark scenario (962, declared before execution)
 
 Native plan47577687485 passed parity and cleanup at0/50/100percentNULL. Seven-execution median sum4 SQL: known -59.09%, mixed +2.45% (cold slight regression, generic-plan transition later improves), historical -6.53%. These are not HTTP percentiles. Historical100% additionally writes219temporary blocks per query; no settings changed.

@@ -51,6 +51,15 @@ class Contracts(unittest.TestCase):
         self.assertEqual(category(prefix+' SELECT * FROM dasar LIMIT $1'),'page_rows')
         self.assertEqual(category('SELECT count(*) FROM purchase_batches'),'other')
 
+    def test_interrupt_cleanup_rejects_foreign_and_unreviewed_owner(self):
+        from cleanup_owned import validate,assert_owned
+        identity=dict(owner='g1-serial-abcdef123456',synthetic_only=True,commits=dict(A=n.BASELINE,B=n.CANDIDATE))
+        self.assertEqual(validate(identity),identity['owner'])
+        for delta in [dict(owner='production'),dict(synthetic_only=False),dict(commits=dict(A=n.BASELINE,B='other'))]:
+            self.assertRaises(AssertionError,validate,dict(identity,**delta))
+        assert_owned(dict(Labels={'hmu.rehearsal.owner':identity['owner']}),identity['owner'])
+        self.assertRaises(AssertionError,assert_owned,dict(Labels={'hmu.rehearsal.owner':'foreign'}),identity['owner'])
+
     def test_benchmark_fixture_must_be_declared_before_execution(self):
         self.assertEqual(n.benchmark_distribution('benchmark','LEGACY_NULL_50'),50)
         for marker in (None,'LEGACY_NULL_0','production'):
