@@ -149,6 +149,11 @@ async def test_operator_browser_known_and_historical_rows(pg, lokasi, width):
             search = root.locator('[data-bm-search] input[name=cari]')
             await search.fill('TB-CARI-0000')
             await search.press('Enter')
+            # Native menahan pemasangan saat isian masih difokuskan.
+            await expect(root.locator('[data-bm-read-status]')).to_contain_text('Isian pilihan tetap dipertahankan')
+            await expect(search).to_be_focused()
+            await expect(search).to_have_value('TB-CARI-0000')
+            await search.press('Tab')
             await expect(root).to_have_attribute('data-bm-total', '1')
             await expect(root.locator('.masuk-baris')).to_have_count(1)
             await page.go_back()
