@@ -77,7 +77,8 @@ async def test_tampilan_peran_efektif_dan_draf(pg,running,width,role,view,operat
     await expect(root.locator('.sr-work-result-balance')).to_contain_text('Neraca hasil tercatat')
    else:
     assert await root.locator('[data-sr-tab]').count()==5
-    await expect(root.locator('.sr-design-mass')).to_contain_text('12% dari bahan')
+    await expect(root.locator('[data-sr-live-balance] .sr-progress-gap')).to_contain_text('300,00 kg')
+    await expect(root.locator('[data-sr-live-balance] .sr-progress-gap')).to_contain_text('12,00%')
     assert await root.locator('.sr-design-overview').count()==1
     await expect(root.get_by_role('button',name='Catat hasil',exact=True)).to_be_visible()
     await root.get_by_role('button',name='Catat hasil',exact=True).click()
