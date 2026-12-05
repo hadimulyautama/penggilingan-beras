@@ -65,6 +65,13 @@ async def papan(db, perintah=None):
 async def halaman(request:Request,perintah:int|None=None,akun=Depends(butuh_akun)):
     boleh=await boleh_catat(akun.user)
     wajib(boleh or can_see_financials(akun.user))
+    # Parameter editor lama tanpa ID dan pemulihan eksplisit tetap native.
+    # JSON sesi lama dapat berisi beberapa kiriman; jangan memangkas drafnya.
+    if perintah is None and not any(k in request.query_params for k in ('pulihkan','item','semua')):
+        from app.web.pemilih_muatan import baca
+        async with SessionLocal() as db:
+            data=await baca(db,request)
+        return await render_laci(request,'muatan_pemilih.html',MENU_AKTIF='barang_keluar',**data)
     async with SessionLocal() as db:
         from app.web.selesai_muatan import papan_selesai
         data=await papan_selesai(db,perintah)

@@ -369,10 +369,11 @@
   }
   function muatanLangsung(pilihan,context,cap,token){
    const u=new URL(pilihan.alamat,location.href),match=/^\/barang-keluar\/([1-9]\d{0,9})\/(muatan|selesai-muat)$/.exec(u.pathname),q=u.searchParams;
-   const path=match?'/'+match[2]:u.pathname,finish=path==='/selesai-muat',keys=['perintah','kembali_kerja',...(finish?['buka']:['item','semua'])];
+   const path=match?'/'+match[2]:u.pathname,finish=path==='/selesai-muat',keys=['perintah','kembali_kerja',...(finish?['buka']:['item','semua','cari','batas','halaman','posisi_qc'])];
    if(u.origin!==location.origin||u.hash||u.search.length>4096||!['/muatan','/selesai-muat'].includes(path)||Array.from(q.keys()).some(k=>!keys.includes(k)||q.getAll(k).length!==1)||match&&q.has('perintah'))return null;
    for(const key of ['perintah','item'])if(q.get(key)&&(!/^[1-9]\d{0,9}$/.test(q.get(key))||Number(q.get(key))>2147483647))return null;
    if(match&&Number(match[1])>2147483647||['semua','buka'].some(k=>!['','0','1'].includes(q.get(k)||'')))return null;
+   if(!finish&&((match||q.get('perintah'))&&['cari','batas','halaman','posisi_qc'].some(k=>q.has(k))||!match&&!q.get('perintah')&&['item','semua'].some(k=>q.has(k))))return null;
    const work=q.get('kembali_kerja')||'';if(work&&(!(work==='/pekerjaan'||work.startsWith('/pekerjaan?'))||new URL(work,location.href).hash))return null;
    const id=match?.[1]||q.get('perintah')||'',host=document.getElementById('padi-muatan-kerangka');let data;
    if(!host?.isConnected||host.dataset.konteks!==context||host.dataset.cap!==cap||host.textContent.length>393216)return null;

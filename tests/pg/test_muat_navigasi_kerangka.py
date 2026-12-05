@@ -42,6 +42,12 @@ async def test_kerangka_nol_data_dan_hasil_native_tetap(pg, gudang, monkeypatch,
         for key in data['frames']:
             doc = BeautifulSoup(''.join(data['potongan'][i] for i in data['frames'][key]), 'html.parser')
             root = doc.select_one('[data-muatan-shell]')
+            if key == '/muatan':
+                assert root and root.has_attr('data-muatan-pemilih')
+                assert not doc.select('#lembar-awal,[data-editor-perintah]')
+                assert all(x.has_attr('disabled') for x in root.select('input,select,button:not([data-dl-retry])'))
+                assert root.select_one('[data-dl-empty]')
+                continue
             assert root and not root.has_attr('data-editor-perintah')
             assert not root.has_attr('data-lembar-muatan') and root['data-boleh'] == '0'
             assert root['data-perintah'] == ''

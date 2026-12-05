@@ -20,7 +20,7 @@ def alamat_kerangka(raw):
         return False
     match = re.fullmatch(r'/barang-keluar/([1-9]\d{0,9})/(muatan|selesai-muat)', u.path)
     path = '/'+match[2] if match else u.path
-    keys = {'perintah', 'kembali_kerja'} | ({'buka'} if path == SELESAI else {'item', 'semua'})
+    keys = {'perintah', 'kembali_kerja'} | ({'buka'} if path == SELESAI else {'item', 'semua', 'cari', 'batas', 'halaman', 'posisi_qc'})
     if (u.scheme or u.netloc or u.fragment or path not in (PATH, SELESAI)
             or set(q) - keys or any(len(v) != 1 for v in q.values())
             or match and 'perintah' in q):
@@ -31,6 +31,10 @@ def alamat_kerangka(raw):
         if q.get(key, [''])[0] and int(q[key][0]) > 2147483647:
             return False
     if match and int(match[1]) > 2147483647 or any(q.get(k, [''])[0] not in ('', '0', '1') for k in ('semua', 'buka')):
+        return False
+    if path == PATH and (match or q.get('perintah', [''])[0]) and any(k in q for k in ('cari','batas','halaman','posisi_qc')):
+        return False
+    if path == PATH and not match and not q.get('perintah', [''])[0] and any(k in q for k in ('item','semua')):
         return False
     back = q.get('kembali_kerja', [''])[0]
     return not back or (back == '/pekerjaan' or back.startswith('/pekerjaan?')) and not urlsplit(back).fragment
@@ -49,11 +53,13 @@ def aset():
     css = (root/'muat-ringkas.css').read_text()
     engine = (root/'muat-ringkas.js').read_text()
     controller = (root/'muatan-kerangka.js').read_text()
+    pager = (root/'daftar-paginasi.js').read_text()
+    picker = (root/'muatan-pemilih.js').read_text()
     if ('</style' in css.lower() or re.search(r'@import|url\s*\(', css, re.I)
-            or any('</script' in s.lower() for s in (engine, controller))
-            or sum(len(s.encode()) for s in (css, engine, controller)) > 98304):
+            or any('</script' in s.lower() for s in (engine, controller, pager, picker))
+            or sum(len(s.encode()) for s in (css, engine, controller, pager, picker)) > 131072):
         raise ValueError('Batas aset Muatan belum sesuai')
-    return dict(css=css, engine=engine, controller=controller)
+    return dict(css=css, engine=engine, controller=controller, pager=pager, picker=picker)
 
 
 async def susun(request, akun, *, navigasi):
@@ -76,7 +82,7 @@ async def susun(request, akun, *, navigasi):
         context = dict(navigasi)
         context.update(layar='selesai_muatan' if path == SELESAI else 'catat_muatan',
                        MENU_AKTIF='barang_keluar', perintah=None, boleh_catat=False, boleh_selesai=False,
-                       item_awal='', semua_awal='', muatan_shell=True, muatan_selesai=path == SELESAI,
+                       item_awal='', semua_awal='', muatan_shell=True, muatan_selesai=path == SELESAI, muatan_pemilih=path == PATH and not query,
                        muatan_context=penanda_konteks(request, akun), muatan_aset=aset())
         body = render(native, 'muatan_kerangka.html', **context).body
         if len(body) > 262144:
