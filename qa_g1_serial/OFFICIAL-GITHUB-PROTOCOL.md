@@ -2,7 +2,7 @@
 
 First partition88651eff rejected beforeHTTPbenchmark: default known location serverwork improved58.4%, but50/100percentNULL historical cases increased18.05/11.28percent in7-execution diagnostic47575220935. Alloutput/fingerprints restored and cleanup verified. Do not reuse its timings as current performance.
 
-Current query keeps direct known partition and MATERIALIZED historical projection once before warehouse filter. Source rules/COALESCE/ownership unchanged. ProductSHA962b0d3981020c08e75c28747a10aa0fe12e1b80, baseline750cfa17. New exact PG/browser gates required because runtimechanged; old source-equivalence reuse no longer applies. Native workflow disabled until these gates close. Same seed,0/50/100null plan protocol and resource/integrity bounds retained. No planner/config/index/schema changes.
+Current query keeps direct known partition and MATERIALIZED historical projection once before warehouse filter. Source rules/COALESCE/ownership unchanged. ProductSHA962b0d3981020c08e75c28747a10aa0fe12e1b80, baseline750cfa17. Current exact PG run47576609792 and browser47576781641 at workflowb5f6855 must both finish SUCCESS before native execution; old source-equivalence reuse does not apply. Same seed,0/50/100null plan protocol and resource/integrity bounds retained. No planner/config/index/schema changes.
 
 ---
 ## Current phase: G1 source-location after released PR154

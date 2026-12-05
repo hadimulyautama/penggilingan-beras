@@ -8,7 +8,7 @@ on:
         required: true
         type: choice
         default: g1-baca
-        options: [g1-baca, g1-paritas]
+        options: [g1-baca, g1-paritas, g1-plan, g1-benchmark]
 permissions:
   contents: read
   actions: read
@@ -86,6 +86,65 @@ jobs:
         with:
           name: g1-lokasi-${{ matrix.browser }}
           path: bukti/
+
+  g1-native-serial:
+    if: ${{ github.event.inputs.cakupan == 'g1-benchmark' || github.event.inputs.cakupan == 'g1-plan' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      G1_NATIVE_ADMISSION: SYNTHETIC_D306_SERIAL_ONLY
+      NATIVE_SCOPE: ${{ github.event.inputs.cakupan }}
+    steps:
+      - name: Verifikasi gerbang exact produk sebelum beban native
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PYTHON'
+          import json,os,urllib.request
+          for rid,expected in ((47576609792,'b5f6855c32d55457b05d2e657312a47f6c990c20'),(47576781641,'b5f6855c32d55457b05d2e657312a47f6c990c20')):
+              u=f'https://api.github.com/repos/hadimulyautama/penggilingan-beras/actions/runs/{rid}'
+              q=urllib.request.Request(u,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              with urllib.request.urlopen(q,timeout=20) as response:r=json.load(response)
+              assert r['conclusion']=='success' and r['status']=='completed'
+              assert r['head_sha']==expected
+              assert r['event']=='workflow_dispatch'
+              print('verified prerequisite',rid,r['head_sha'])
+          PYTHON
+      - uses: actions/checkout@v4
+        with:
+          ref: 962b0d3981020c08e75c28747a10aa0fe12e1b80
+          fetch-depth: 0
+          persist-credentials: false
+          path: product
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          path: harness
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verifikasi exact product dan harness
+        run: |
+          test "$(git -C product rev-parse HEAD)" = 962b0d3981020c08e75c28747a10aa0fe12e1b80
+          test "$(git -C harness rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m py_compile harness/qa_g1_serial/*.py
+      - name: Kalibrasi atau benchmark serial sintetis saja
+        working-directory: product
+        run: |
+          mode=calibration
+          if [ "$NATIVE_SCOPE" = g1-benchmark ]; then mode=benchmark; fi
+          if [ "$NATIVE_SCOPE" = g1-diagnostik ]; then mode=diagnostic; fi
+          if [ "$NATIVE_SCOPE" = g1-plan ]; then mode=plan; fi
+          python -u ../harness/qa_g1_serial/native_stage.py --mode "$mode" --out "$GITHUB_WORKSPACE/bukti-native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g1-lokasi-native-${{ github.event.inputs.cakupan }}
+          path: |
+            bukti-native/*.json
+            bukti-native/*.log
 
   g1-pg-parity:
     if: ${{ github.event.inputs.cakupan == 'g1-paritas' }}
