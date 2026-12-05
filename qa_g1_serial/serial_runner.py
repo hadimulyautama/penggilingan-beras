@@ -12,7 +12,7 @@ from typing import Protocol
 
 SCHEDULE = ('A', 'B', 'B', 'A', 'B', 'A', 'A', 'B')
 BASELINE = '750cfa17b8283daa6be2d9af8a80da998269803c'
-CANDIDATE = '6c4dc26cb028cb1d3a63e7e56e10b00e62cbe0d3'
+CANDIDATE = '88651eff56b440cb4d1545e6fda2d91534a17775'
 
 class InvalidRun(RuntimeError): pass
 

@@ -12,14 +12,14 @@
   "helper_native.py": {
     "sha256": "2dd1435e2e471f34d84c01217edc22f938a111198f69d2a644962debfd1011ac",
     "copy_unchanged": false,
-    "current_sha256": "c1bd3cf2f41102eadca849216e9116fbc6b4d8434f7b700c000d56cfd1649d59",
-    "change": "Current A750cfa17 / B6c4dc26 exact pins; algorithms unchanged"
+    "current_sha256": "e64ee38a468781be7bbcc2ab85b301ba6468d66b6d95670140a7678dbb4eddd2",
+    "change": "Exact A750cfa17 / B88651eff; source pins only"
   },
   "serial_runner.py": {
     "sha256": "a3ba89f75804f0d0055c550af24c42c33810b505bd48bc05ef1d3ab19eba5f48",
     "copy_unchanged": false,
-    "current_sha256": "f42589b14dfb35bce7c4afcb511d6d6b4bb4a80664321d4311cd6a173e4e22c5",
-    "change": "Current A750cfa17 / B6c4dc26 exact pins; algorithms unchanged"
+    "current_sha256": "6552913e24aed1adf21fd05c6558c39f1df68f0da0cc0e563e29192cac49d433",
+    "change": "Exact A750cfa17 / B88651eff; source pins only"
   },
   "adapters.py": {
     "sha256": "de9d54a9a15fb9818079fa078cb5ce223effe3218c116e38e9be90d6f184c4b2",
