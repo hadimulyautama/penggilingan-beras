@@ -55,10 +55,11 @@ def memory():
         swap_in=int(swap['pswpin']),swap_out=int(swap['pswpout']))
 
 def calibration(rows):
-    """Four warmups accepted only after all later four diagnostic reads settle.
+    """Observe post-transition cost for feasibility, not a steady-state claim.
 
-    This is a predeclared conservative acceptance rule, never a fitted N or
-    separate per-variant choice. Insufficient stability means no benchmark.
+    Twenty diagnostics include the observed prepared-plan transition. The
+    original fresh-app4initial+25measured scenario stays equal for A/B.
+    Insufficient late stability means no benchmark.
     """
     require(len(rows)==20,'CALIBRATION_COUNT')
     require(all(math.isfinite(r['http_ms']) and r['http_ms']>0 for r in rows),'CALIBRATION_NONFINITE_OR_ZERO')
