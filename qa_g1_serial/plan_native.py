@@ -36,7 +36,10 @@ async def execute():
     from app.models import ProduksiAkun
     from app import performa
     from app.services import barang_masuk_daftar
+    from hmu_identitas.ruang_data import RuangData
     require(settings.database_url==env['DATABASE_URL'],'SETTINGS_DATABASE_MISMATCH')
+    scope=RuangData.lingkungan(wajib=True)
+    require(scope.company_id==identity['company_id'] and scope.ruang_id==identity['ruang_id'],'PLAN_SCOPE_MISMATCH')
     require(not settings.teraflow_web_url and not settings.console_website_url,'EXTERNAL_INTEGRATION_NOT_ALLOWED')
     async with SessionLocal() as db:
         await db.execute(text('SET TRANSACTION READ ONLY'))
