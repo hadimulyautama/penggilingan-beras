@@ -14,8 +14,8 @@ render. Pool kembali ke isolasi bawaan. Tidak ada cache lintas permintaan.
 
 Satu kiriman tetap satu kartu, seluruh penerimanya disebutkan. Pencarian
 kode/nama/pelat literal dilakukan sebelum pengelompokan dan LIMIT; kelompok
-yang cocok tetap memuat penerima lain. ID wakil mengikuti perintah cocok
-terbaru, seperti daftar native. Status kelompok dihitung dari seluruh anggota,
+yang cocok tetap memuat penerima lain. Nama anggota selesai/batal juga dapat dicari bila kelompoknya masih aktif.
+ID wakil mengikuti perintah aktif terbaru agar identitas kartu tetap stabil. Status kelompok dihitung dari seluruh anggota,
 termasuk catatan batal; tidak membuat status bisnis baru. Hak G1/G2 tetap
 saling menggantikan sesuai kontrak native, Admin membaca saja. Ruang data,
 login/peran dan klaim perusahaan tetap lewat gerbang yang sama.

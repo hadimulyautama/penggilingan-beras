@@ -45,7 +45,7 @@ async def test_kerangka_nol_data_dan_hasil_native_tetap(pg, gudang, monkeypatch,
             if key == '/muatan':
                 assert root and root.has_attr('data-muatan-pemilih')
                 assert not doc.select('#lembar-awal,[data-editor-perintah]')
-                assert all(x.has_attr('disabled') for x in root.select('input,select,button:not([data-dl-retry])'))
+                assert all(x.has_attr('disabled') for x in root.select('input:not([type=hidden]),select,button:not([data-dl-retry])'))
                 assert root.select_one('[data-dl-empty]')
                 continue
             assert root and not root.has_attr('data-editor-perintah')

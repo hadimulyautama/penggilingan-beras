@@ -15,7 +15,14 @@ async def baca(db,request):
     q=select(OutgoingRecord.id,OutgoingRecord.kiriman_id).where(OutgoingRecord.status.in_(('perintah','dimuat')))
     if cari:
         pola='%'+cari.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-        q=q.where(or_(*(c.ilike(pola,escape='\\') for c in (OutgoingRecord.kode,OutgoingRecord.nama_pembeli,OutgoingRecord.no_polisi)),OutgoingRecord.kiriman_id.in_(select(KirimanKeluar.id).where(KirimanKeluar.no_polisi.ilike(pola,escape='\\')))))
+        cocok_nama=select(OutgoingRecord.id,OutgoingRecord.kiriman_id).where(or_(
+            *(c.ilike(pola,escape='\\') for c in (OutgoingRecord.kode,OutgoingRecord.nama_pembeli,OutgoingRecord.no_polisi)),
+            OutgoingRecord.kiriman_id.in_(select(KirimanKeluar.id).where(KirimanKeluar.no_polisi.ilike(pola,escape='\\'))))).subquery()
+        # Nama pada kartu tetap dapat ditemukan walau penerima itu sudah
+        # selesai/batal dan penerima lain dalam kiriman masih perlu dimuat.
+        # ID wakil serta urutan tetap berasal dari anggota aktif terbaru.
+        q=q.where(or_(OutgoingRecord.kiriman_id.in_(select(cocok_nama.c.kiriman_id)),
+                      OutgoingRecord.id.in_(select(cocok_nama.c.id))))
     cocok=q.subquery()
     kelompok=select(func.max(cocok.c.id).label('id')).group_by(cocok.c.kiriman_id,case((cocok.c.kiriman_id.is_(None),cocok.c.id),else_=None)).subquery()
     total=await db.scalar(select(func.count()).select_from(kelompok))

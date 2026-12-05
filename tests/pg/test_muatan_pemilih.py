@@ -36,7 +36,7 @@ async def test_limit_search_group_and_legacy_contract(pg,gudang,monkeypatch):
             assert not d.select_one('#lembar-awal') and not d.select_one('[data-editor-perintah]')
             assert [o['value'] for o in d.select('[data-dl-size-form] option')]==['10','20','50','100']
         d=soup(await c.get('/muatan?batas=10&halaman=2'));assert ids(d)==expected[10:20]
-        d=soup(await c.get('/muatan?cari=Penerima+A&batas=10'));assert ids(d)==[shared[0].rec.id]
+        d=soup(await c.get('/muatan?cari=Penerima+A&batas=10'));assert ids(d)==[shared[-1].rec.id]
         assert 'Penerima A' in d.select_one('[data-dl-row]').text and 'Penerima B' in d.select_one('[data-dl-row]').text
         d=soup(await c.get('/muatan?cari=UJI+Muatan+000'));assert ids(d)==[singles[0]]
         d=soup(await c.get('/muatan?cari=%25_no_match'));assert not ids(d) and d.select_one('[data-dl-empty]')
@@ -217,3 +217,14 @@ async def test_browser_stale_and_uncertain_storage(pg,gudang,monkeypatch):
                 await page.locator('[data-pilih-kiriman]').click(force=True);await expect(page.locator('[data-muatan-draf]')).to_be_visible();assert 'perintah=' not in page.url
             assert not state['posts']
         finally:release.set()
+
+
+async def test_search_finds_terminal_member_of_active_group(pg,gudang):
+    shared=await _buat(pg,gudang,await _data(pg,gudang,(4,3)))
+    async with pg() as db:
+        first=await db.get(OutgoingRecord,shared[0].rec.id);first.status='batal';await db.commit()
+    async with await _klien(pg,gudang['op'],'picker-terminal-member',mode='operator') as c:
+        d=soup(await c.get('/muatan?cari=Penerima+A',headers={'X-Pindah':'1'}))
+        assert ids(d)==[shared[-1].rec.id]
+        row=d.select_one('[data-dl-row]');assert 'Dibatalkan' in row.text and 'Penerima B' in row.text
+        assert d.select_one('[data-daftar-page]')['data-dl-total']=='1'
