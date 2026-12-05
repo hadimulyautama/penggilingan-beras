@@ -40,6 +40,9 @@ async def test_bahan_karung_diketahui_sebelum_sisa_final(pg,ongoing,role):
   assert n['susut_kg']==pytest.approx(7807.49) and n['susut_persen']==pytest.approx(7807.49/12907.49*100)
   assert n['sementara'] and next(h for h in n['hasil'] if h['jenis']=='premium')['persen']==n['beras_persen']
   assert d['rendemen'] is None  # Nilai final tidak dipalsukan demi tampilan.
+  assert not d['siap']
+  blocked=await c.post('/api/actions/sosoh-ringkas/'+w['kode']+'/selesai/periksa',json={'dasar':d['dasar']},headers={'X-CSRF-Token':cap_formulir(c)})
+  assert blocked.status_code==409,blocked.text
   response=await c.post('/api/actions/sosoh-ringkas/'+w['kode']+'/neraca/pratinjau',json={'dasar':d['dasar'],'hasil':[{'jenis':'premium','total':5500}]},headers={'X-CSRF-Token':cap_formulir(c)})
   assert response.status_code==200,response.text
   v=response.json();assert v['bahan_kg']==n['bahan_kg'] and v['beras_kg']==5500 and v['susut_kg']==pytest.approx(7407.49)

@@ -57,6 +57,7 @@ async def test_running_balance_shared_basis_no_redundant_cards(pg,ongoing,role,w
      assert await root.locator('.sr-original-metrics,.sr-design-mass').count()==0
      assert await root.get_by_text('Neraca hasil & kepastian data',exact=True).count()==0
      assert await balance.get_by_role('rowheader',name='Total seluruh hasil',exact=True).count()==0
+     await page.screenshot(path=str(Path(os.environ['PHASE_OUT'])/f'ringkasan-{role}-{width}.png'),full_page=True)
      await root.locator('[data-sr-tab=hasil]').click()
     row=root.locator('[data-kb-output=premium]');await expect(row.locator('.sr-work-percent')).to_contain_text('39,51%')
     field=row.locator('input');await field.fill('5500')

@@ -15,7 +15,7 @@ function liveBalance(d){
  const material=el('div',null,'sr-progress-material');material.append(el('span','Bahan proses sementara'),el('strong',kg(value.bahan_kg)));section.append(material);
  const table=el('table',null,'sr-progress-table');table.setAttribute('aria-label','Hasil dan selisih sementara');
  const head=el('thead'),tr=el('tr');for(const text of ['Hasil','Berat','Dari bahan']){const th=el('th',text);th.scope='col';tr.append(th);}head.append(tr);table.append(head);const body=el('tbody');
- function row(label,weight,percent,cls){const tr=el('tr',null,cls),name=el('th',label);name.scope='row';tr.append(name,el('td',weight==null?'Belum dicatat':kg(weight)),el('td',pct(percent)));body.append(tr);}
+ function row(label,weight,percent,cls){const tr=el('tr',null,cls),name=el('th',label);name.scope='row';tr.append(name,el('td',weight==null?(cls==='sr-progress-gap'?'Belum dapat dihitung':'Belum dicatat'):kg(weight)),el('td',pct(percent)));body.append(tr);}
  row('Beras (rendemen)',value.beras_kg,value.beras_persen);
  for(const h of d.hasil.filter(x=>!x.beras)){const item=value.hasil.find(x=>x.jenis===h.jenis);row(h.nama,item?.kg,item?.persen);}
  if(d.hasil.some(h=>!h.beras&&(value.hasil.find(x=>x.jenis===h.jenis)?.kg||0)!==0))row('Total seluruh hasil',value.total_kg,value.total_persen,'sr-progress-total');
