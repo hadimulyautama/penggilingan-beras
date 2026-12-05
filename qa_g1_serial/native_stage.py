@@ -244,7 +244,7 @@ class Run:
             '--env-file',str(pgfile),'--mount','type=volume,src='+volume+',dst=/var/lib/postgresql',POSTGRES)
         end=time.monotonic()+50
         while time.monotonic()<end:
-            if not self.docker('exec',self.pg,'pg_isready','-U','fixture','-d',self.db,check=False).returncode:break
+            if not self.docker('exec',self.pg,'pg_isready','-h','127.0.0.1','-U','fixture','-d',self.db,check=False).returncode:break
             time.sleep(.4)
         else:raise RuntimeError('POSTGRES_STARTUP_TIMEOUT')
         profile_sql="SELECT json_build_object('version',current_setting('server_version_num'),'jit',current_setting('jit'),'work_mem',current_setting('work_mem'),'plan_cache_mode',current_setting('plan_cache_mode'))"
