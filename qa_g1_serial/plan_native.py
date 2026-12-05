@@ -7,7 +7,16 @@ from pathlib import Path
 import time
 from decimal import Decimal
 from datetime import date,datetime
-from helper_native import guard,BASELINE,require
+from helper_native import guard,BASELINE,CANDIDATE,canonical,require
+
+def category(sql):
+    if 'WITH sumber AS (' not in sql:return 'other'
+    if ' SELECT DISTINCT nama FROM dasar' in sql:return 'name_choices'
+    if ' SELECT count(*) FROM dasar' in sql:
+        suffix=sql.rsplit(' SELECT count(*) FROM dasar',1)[1]
+        return 'filtered_count' if 'cari ILIKE' in suffix else 'scope_total'
+    if ' SELECT * FROM dasar' in sql:return 'page_rows'
+    return 'other'
 
 def literal_sql(value):
     from sqlalchemy import literal,Integer,String,Boolean,Numeric
@@ -29,7 +38,7 @@ def literal_sql(value):
 async def execute():
     env=dict(os.environ);require(env.get('BENCH_OP')=='plan','UNKNOWN_PLAN_MODE')
     identity=guard(dict(env,BENCH_OP='reader'),lambda:Path('/app/KOMIT').read_text())
-    require(identity['source']==BASELINE,'PLAN_REFERENCE_MUST_BE_BASELINE')
+    require(identity['source'] in (BASELINE,CANDIDATE),'PLAN_SOURCE_NOT_REVIEWED')
     from sqlalchemy import event,select,text
     from app.config import settings
     from app.database import SessionLocal
@@ -67,9 +76,11 @@ async def execute():
         elapsed=(time.perf_counter()-started)*1000
         require(result['total_diterima']==99800 and len(result['riwayat'])==20,'NATIVE_PAGE_OR_VOLUME')
         ordered=sorted(groups.items(),key=lambda x:x[1]['total_exec_ms'],reverse=True)
-        ranked=[dict(sha256=k,sql=g['sql'],count=g['count'],total_exec_ms=g['total_exec_ms'],max_exec_ms=g['max_exec_ms']) for k,g in ordered]
+        ranked=[dict(sha256=k,category=category(g['sql']),sql=g['sql'],count=g['count'],total_exec_ms=g['total_exec_ms'],max_exec_ms=g['max_exec_ms']) for k,g in ordered]
         conn=await db.connection();plans=[]
-        for index,(key,g) in enumerate(ordered[:6]):
+        selected=[(k,g) for k,g in ordered if category(g['sql'])!='other']
+        require(len(selected)==4,'EXACT_FOUR_RECEIVED_QUERIES_REQUIRED')
+        for index,(key,g) in enumerate(selected):
             name='g1_plan_'+str(index)
             require(';' not in g['sql'],'MULTISTATEMENT_NOT_ALLOWED')
             await conn.exec_driver_sql('PREPARE '+name+' AS '+g['sql'])
@@ -83,10 +94,11 @@ async def execute():
                     stats=(await conn.exec_driver_sql('SELECT generic_plans,custom_plans FROM pg_prepared_statements WHERE name=$1',(name,))).one()
                     runs.append(dict(attempt=attempt,generic_plans=stats[0],custom_plans=stats[1],plan=value))
             finally:await conn.exec_driver_sql('DEALLOCATE '+name)
-            plans.append(dict(sql_sha256=key,sql=g['sql'],parameter_types=[type(x).__name__ for x in g['params']],runs=runs))
+            plans.append(dict(category=category(g['sql']),sql_sha256=key,sql=g['sql'],parameter_types=[type(x).__name__ for x in g['params']],runs=runs))
         settings_after={k:await db.scalar(text('SHOW '+k)) for k in settings_before}
         require(settings_before==settings_after,'PLANNER_CONFIGURATION_CHANGED')
-        return dict(identity=identity,read_only=True,source=BASELINE,fixture_tickets=100000,
+        return dict(identity=identity,read_only=True,source=identity['source'],fixture_tickets=100000,
+            business_sha256=hashlib.sha256(canonical(result).encode()).hexdigest(),
             native_reader_elapsed_ms=elapsed,sql_exec_total_ms=sum(x['total_exec_ms'] for x in groups.values()),
             sql_count=sum(x['count'] for x in groups.values()),ranked=ranked,plans=plans,
             settings=settings_before,planner_forced=False,raw_parameters_saved=False,

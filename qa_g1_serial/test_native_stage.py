@@ -42,6 +42,33 @@ class Contracts(unittest.TestCase):
         from plan_native import literal_sql
         self.assertRaises(ValueError,literal_sql,object())
 
+    def test_received_query_stages_are_separate(self):
+        from plan_native import category
+        prefix='WITH sumber AS (SELECT 1), dasar AS (SELECT 1)'
+        self.assertEqual(category(prefix+' SELECT count(*) FROM dasar WHERE true'),'scope_total')
+        self.assertEqual(category(prefix+' SELECT count(*) FROM dasar WHERE cari ILIKE $1'),'filtered_count')
+        self.assertEqual(category(prefix+' SELECT DISTINCT nama FROM dasar'),'name_choices')
+        self.assertEqual(category(prefix+' SELECT * FROM dasar LIMIT $1'),'page_rows')
+        self.assertEqual(category('SELECT count(*) FROM purchase_batches'),'other')
+
+    def test_distribution_accepts_only_fixed_owned_fixture_cases(self):
+        from distribution_native import percentage
+        for n in (0,50,100):self.assertEqual(percentage('distribution-'+str(n)),n)
+        for mode in ('distribution-1','distribution-101','distribution-0;DROP TABLE x',None):
+            self.assertRaises(RuntimeError,percentage,mode)
+
+    def test_distribution_stdin_has_preimport_identity_guard(self):
+        import sys
+        old=sys.modules.get('helper_native')
+        try:
+            scope={'__name__':'qa_distribution_composition_only'}
+            exec(n.helper_script('distribution_native.py'),scope)
+            self.assertEqual(scope['percentage']('distribution-50'),50)
+            self.assertEqual(sys.modules['helper_native'].CANDIDATE,n.CANDIDATE)
+        finally:
+            if old is None:sys.modules.pop('helper_native',None)
+            else:sys.modules['helper_native']=old
+
     def test_stdin_plan_script_contains_its_guard_dependency(self):
         import sys
         old=sys.modules.get('helper_native')

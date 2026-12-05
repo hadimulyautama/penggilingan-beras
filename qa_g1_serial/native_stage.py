@@ -39,7 +39,7 @@ def percentile(values,p):
 
 def helper_script(name):
     script=(ROOT/name).read_text()
-    if name=='plan_native.py':
+    if name in ('plan_native.py','distribution_native.py'):
         dependency=(ROOT/'helper_native.py').read_text()
         script=("import types,sys\n_qa_helper=types.ModuleType('helper_native')\n"
                 "sys.modules['helper_native']=_qa_helper\nexec(compile("+
@@ -358,7 +358,15 @@ class Run:
         before=self.verification('before')
         access={k:self.helper(k,'helper_native.py','access','SERIAL_HELPER_RESULT=') for k in COMMITS}
         if self.mode=='plan':
-            self.state['sql_plan_diagnostic']=self.helper('A','plan_native.py','plan','PLAN_RESULT=')
+            self.state['sql_plan_diagnostic']=[]
+            for pct,order in ((0,'AB'),(50,'BA'),(100,'AB')):
+                distribution=self.helper('A','distribution_native.py','distribution-'+str(pct),'DISTRIBUTION_RESULT=')
+                reads={label:self.helper(label,'plan_native.py','plan','PLAN_RESULT=') for label in order}
+                require(reads['A']['business_sha256']==reads['B']['business_sha256'],'PLAN_NATIVE_RESULT_MISMATCH')
+                require(reads['A']['settings']==reads['B']['settings'],'PLAN_CONFIGURATION_MISMATCH')
+                self.state['sql_plan_diagnostic'].append(dict(distribution=distribution,order=order,reads=reads))
+                self.save();print('NATIVE_STAGE=source-plan-case',pct,flush=True)
+            self.state['distribution_restored']=self.helper('A','distribution_native.py','distribution-0','DISTRIBUTION_RESULT=')
             after=self.verification('after');require(before==after,'PLAN_TRACE_TABLE_OR_READER_DRIFT')
             self.check();self.state.update(status='PASS_NATIVE_PLAN_DIAGNOSTIC',integrity_identical=True,aggregation_allowed=False,elapsed_seconds=time.monotonic()-self.timed_start)
             self.save();return
