@@ -1639,3 +1639,11 @@ Profil lokal retur supplier dua aplikasi menerima interpreter TeraFlow lewat
 `UJI_TF_PYTHON` dan revisi yang benar-benar ada di source migrasinya. Revisi
 asing ditolak, bukan distamp ulang. Tetap memerlukan opt-in dan DB localhost
 berawalan `uji_rsp_`; tidak boleh diarahkan ke database transaksi produksi.
+
+## Retensi Kabar (5 Desember 2026)
+
+Arahan pemilik: umur maksimal 48 jam dari `notifications.created_at`, termasuk
+belum dibaca. Pembaca/badge/internal/portal memakai `retensi_kabar.masih_berlaku`; pekerja existing menghapus pesan serta kedua
+status baca secara permanen, bertahap tiap menit. Tidak menghapus catatan asal,
+transaksi atau audit dan tidak mengarsipkan ulang pesan kedaluwarsa. Tidak
+mengubah created_at ketika dibaca. Lihat `docs/review/kabar-retensi-20261205.md`.

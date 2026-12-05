@@ -129,3 +129,11 @@ async def test_cycle_starts_immediately_and_recovers_after_failure(monkeypatch):
     monkeypatch.setattr(retensi,'satu_siklus',cycle);monkeypatch.setattr(retensi.asyncio,'sleep',sleep)
     with pytest.raises(asyncio.CancelledError):await retensi.jalankan()
     assert calls==['cycle',60,'cycle',60]
+
+@pytest.mark.parametrize('status',['baru','dibaca','selesai'])
+async def test_expired_all_statuses_are_deleted(pg,orang,status):
+    async with pg() as db:
+        n=Notification(tipe='uji',pesan='hapus permanen',status=status,created_at=now_local()-timedelta(days=3));db.add(n);await db.commit();id_=n.id
+    async with pg() as db:
+        async with db.begin():assert (await retensi.hapus_batch(db))['kabar']==1
+    async with pg() as db:assert await db.get(Notification,id_) is None
