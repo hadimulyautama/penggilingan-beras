@@ -75,3 +75,8 @@ async def test_running_balance_shared_basis_no_redundant_cards(pg,ongoing,role,w
     if out:(out/f'browser-{role}-{width}.json').write_text(json.dumps(dict(role=role,width=width,engine=os.environ.get('OWNER_BROWSER'),source=os.getenv('RAILWAY_GIT_COMMIT_SHA'),basis=12907.49,beras=5100,gap=7807.49,preview_only_posts=posts,errors=errors,no_horizontal_overflow=True,production=False)))
   finally:event.remove(engine,'before_cursor_execute',readonly)
  assert await fakta(pg)==before
+
+async def test_local_tanpa_variabel_bukti_atau_deploy(pg,ongoing,monkeypatch):
+ monkeypatch.delenv('PHASE_OUT',raising=False)
+ monkeypatch.delenv('RAILWAY_GIT_COMMIT_SHA',raising=False)
+ await test_running_balance_shared_basis_no_redundant_cards(pg,ongoing,'admin',390)
