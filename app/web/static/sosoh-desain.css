@@ -100,3 +100,32 @@ body.padiflow-ui .sr-redesign .sr-shortcut small{color:var(--pd-muted)!important
 .sr-progress-table{width:100%;border-collapse:collapse;table-layout:auto}.sr-progress-table th,.sr-progress-table td{padding:14px 8px;text-align:right;border-bottom:1px solid var(--pd-line);font-variant-numeric:tabular-nums;vertical-align:top}
 .sr-progress-table th:first-child{text-align:left;padding-left:0;overflow-wrap:anywhere}.sr-progress-table thead th{font-size:12px;color:var(--pd-muted);font-weight:500}.sr-progress-table tbody th{font-weight:500}.sr-progress-gap{background:var(--pd-bg-alt,var(--pd-bg))}.sr-progress-gap th,.sr-progress-gap td,.sr-progress-total th,.sr-progress-total td{font-weight:700!important}
 @media(max-width:650px){.sr-progress-table{font-size:13px}.sr-progress-table th,.sr-progress-table td{padding:12px 5px}.sr-progress-table td{max-width:110px;overflow-wrap:normal}.sr-progress-material>strong{font-size:22px}}
+
+/* Hasil Admin di ponsel memakai node/input native. Judul kolom desktop tidak
+   dipaksakan ke layar sempit; perubahan diberi label pada setiap baris. */
+@media(max-width:650px){
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output-head,
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output{
+  grid-template-columns:minmax(0,1fr) clamp(92px,28vw,110px) 44px;
+  column-gap:8px;row-gap:2px;align-items:start;
+ }
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output-head{padding:8px 0;font-size:12px;line-height:1.4;overflow-wrap:normal;word-break:normal}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output-head>span:nth-child(2){grid-column:2/4}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output-head>span:last-child{display:none}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output{padding:10px 0}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>div:first-child{display:contents}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>div:first-child>strong{grid-column:1;grid-row:1;font-size:14px;line-height:20px;overflow-wrap:normal;word-break:normal}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>div:first-child>small{grid-column:1;grid-row:2;font-size:12px;line-height:18px;overflow-wrap:normal;word-break:normal}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>div:first-child>.sr-work-percent{grid-row:3;font-size:13px;font-weight:600;color:var(--pd-green);line-height:18px}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>input{grid-column:2;grid-row:1/3;align-self:center;min-height:44px;padding:6px;font-size:16px}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>span:last-child{grid-column:2/4;grid-row:3;align-self:start;text-align:right;font-size:12px;line-height:18px;color:var(--pd-muted);overflow-wrap:normal;word-break:normal}
+ .sr-redesign:not(.sr-worksheet) #hasil .sr-output>span:last-child::before{content:'Perubahan '}
+ body.padiflow-ui .sr-redesign:not(.sr-worksheet) #hasil [data-kb-output-action]{
+  grid-column:3;grid-row:1/3;align-self:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0!important;margin:0;font-size:0!important;
+ }
+ .sr-redesign:not(.sr-worksheet) #hasil [data-kb-output-action]::before{
+  content:'';display:block;width:20px;height:20px;margin:auto;background:currentColor;
+  --sr-pencil:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  -webkit-mask:var(--sr-pencil) center/contain no-repeat;mask:var(--sr-pencil) center/contain no-repeat;
+ }
+}
