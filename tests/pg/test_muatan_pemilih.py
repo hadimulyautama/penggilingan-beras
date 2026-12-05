@@ -146,7 +146,7 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         assert await page.evaluate('(key)=>sessionStorage.getItem(key)',saved['key'])==saved['value']
         await page.get_by_role('link',name='Pulihkan lembar sebelumnya').click();await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
         assert await page.evaluate('(key)=>JSON.parse(sessionStorage.getItem(key)).drafts',saved['key'])
-        await expect(page.locator('[data-item]').first).to_have_value('2')
+        await expect(page.locator('.mr-table input[data-item]').first).to_have_value('2')
         if width<1000:await page.locator('#buka-laci').click()
         await page.locator('#laci a[href="/muatan"]').click()
         await expect(page.get_by_role('heading',name='Isian belum disimpan')).to_be_visible()
