@@ -4,13 +4,13 @@
  const token=document.getElementById('formulir-sesi')?.dataset.token||'',actor=root.dataset.actor,context=root.dataset.dlContext,cap=root.dataset.dlCap,address=location.pathname+location.search;
  const storage='lembar-muatan-v1:'+actor+':'+token,state=root.querySelector('[data-dl-state]'),retry=root.querySelector('[data-dl-retry]');
  const life=new AbortController();let sequence=0,request,abandoned=false;
- function retained(){try{const raw=sessionStorage.getItem(storage);if(!raw)return false;const s=JSON.parse(raw);if(!s||typeof s!=='object'||Array.isArray(s))return true;return !!s.uncertain||!!s.lastRequest||Object.keys(s.drafts||{}).length>0||Object.values(s.reasons||{}).some(x=>String(x).trim());}catch(_){return true;}}
+ function retained(){try{const raw=sessionStorage.getItem(storage);if(!raw)return false;const s=JSON.parse(raw);if(!s||typeof s!=='object'||Array.isArray(s))return true;if(s.uncertain||s.lastRequest)return true;const entries=Object.entries(s.drafts||{});let changed=false;if(entries.length){const rows=s.data.kiriman.flatMap(k=>k.pelanggan.flatMap(p=>p.barang));changed=entries.some(([id,value])=>{const b=rows.find(x=>String(x.id)===id);return !b||value===''||Number(value)!==b.dimuat;});}return changed||Object.values(s.reasons||{}).some(x=>String(x).trim());}catch(_){return true;}}
  function guard(){const blocked=retained();root.querySelector('[data-muatan-draf]').hidden=!blocked;for(const a of root.querySelectorAll('[data-pilih-kiriman]')){if(blocked){a.setAttribute('aria-disabled','true');a.tabIndex=-1;}else{a.removeAttribute('aria-disabled');a.removeAttribute('tabindex');}}return blocked;}
  root.addEventListener('click',e=>{const a=e.target.closest('[data-pilih-kiriman]');if(!a)return;if(guard()){e.preventDefault();e.stopImmediatePropagation();root.querySelector('[data-muatan-draf]').scrollIntoView({block:'center'});return;}if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
   // Kembali menuju kelompok server yang memuat kartu terpilih, termasuk
   // tambahan gulir HP. Parameter editor dan draf tidak diubah.
   const rows=[...root.querySelectorAll('[data-dl-row]')],row=a.closest('[data-dl-row]'),index=rows.indexOf(row),u=new URL(location.href);
-  const page=Number(root.dataset.dlPage)+Math.floor(index/Number(root.dataset.dlSize));u.searchParams.set('halaman',String(page));u.searchParams.set('posisi_qc',row.dataset.dlRow);history.replaceState(history.state,'',u.pathname+u.search);
+  const page=Number(root.dataset.dlPage)+Math.floor(index/Number(root.dataset.dlSize));u.searchParams.set('halaman',String(page));u.searchParams.set('posisi_qc',row.dataset.dlRow);history.replaceState(history.state,'',u.pathname+u.search);const frame=root.closest('.bingkai');if(frame)frame.dataset.pindahAlamat=u.pathname+u.search;
  },{capture:true,signal:life.signal});
  new MutationObserver((_,o)=>{if(!root.isConnected){request?.abort();life.abort();o.disconnect();}else guard();}).observe(document.body,{childList:true,subtree:true});
  guard();if(!root.hasAttribute('data-muatan-shell'))return;

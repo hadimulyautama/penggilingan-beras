@@ -24,7 +24,8 @@ Desktop 10/20/50/100, bawaan 20, kontrol bawah; HP meminta kelompok server
 berikutnya setelah gulir. Kerangka khusus, pencarian dan kontrol menunggu
 tanpa angka rekaan; kontrol dipertahankan ketika isi dipasang. GET gagal dapat
 diulang, respons lama diabaikan. Back dari kartu mobile kembali ke halaman
-server dan posisi kartu terpilih, bukan memuat semua kelompok sebelumnya.
+server dan posisi kartu terpilih, termasuk tombol Kembali editor. Alamat bingkai dan
+history diperbarui bersama; bukan memuat semua kelompok sebelumnya.
 
 Memilih kartu membuka /muatan?perintah=ID. Pembaca editor, dua API papan,
 pratinjau, Simpan, validasi, stok, penyelesaian dan format pemulihan native tidak
@@ -32,7 +33,8 @@ berubah. Setelah GET pembanding sukses, penanda lastRequest dilepas bersama
 uncertain; isian yang belum cocok tetap disimpan. GET gagal tidak melepas
 penanda. Ini hanya metadata UI, tanpa Simpan ulang atau perubahan writer. Parameter editor lama tanpa ID (item/semua) tetap native. Draf sesi
 lama tidak dipangkas menjadi data pemilih dan tidak ditulis oleh pemilih.
-Jika masih ada isian, alasan, permintaan yang belum pasti, atau penyimpanan
+Isian yang sama dengan aktual tersimpan tetap dianggap bersih seperti editor.
+Jika masih ada isian berubah/kosong/hilang, alasan, permintaan yang belum pasti, atau penyimpanan
 tidak dapat dibaca, pemilihan kiriman lain diblokir dan tersedia pemulihan
 GET eksplisit /muatan?pulihkan=1 melalui editor lama (batas lama 500 tetap).
 Tidak ada Simpan, pratinjau, pembersihan draf, atau mutasi stok tersirat.

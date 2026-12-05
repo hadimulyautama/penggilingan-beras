@@ -134,6 +134,12 @@ async def test_browser_picker_paging_draft_and_editor(pg,gudang,width,monkeypatc
         chosen=await row.get_attribute('data-dl-row');await row.locator('[data-pilih-kiriman]').click()
         await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
         await expect(page).to_have_url(origin+'/muatan?perintah='+chosen)
+        cancel=page.locator('[data-muatan-cancel]');await expect(cancel).to_be_visible()
+        assert 'posisi_qc='+chosen in await cancel.get_attribute('href')
+        await cancel.click();await expect(page.locator('[data-daftar-page]')).to_have_attribute('data-dl-ready','1')
+        await expect(page.locator('[data-dl-row]')).to_have_count(10)
+        await expect(page.locator('[data-dl-row="'+chosen+'"]')).to_be_visible()
+        await page.locator('[data-dl-row="'+chosen+'"] [data-pilih-kiriman]').click();await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
         await page.go_back();await expect(page.locator('[data-muatan-pemilih][data-dl-ready="1"]')).to_be_visible()
         await expect(page.locator('[data-dl-row="'+chosen+'"]')).to_be_visible()
         search=page.locator('[data-dl-filter] input[type=search]');await search.fill('Penerima A');await search.press('Enter')
@@ -277,3 +283,25 @@ async def test_browser_recovery_releases_only_reconciled_request(pg,gudang,outco
             await expect(page.locator('[data-muatan-draf]')).to_be_visible() if outcome=='unsaved' else await expect(page.locator('[data-muatan-draf]')).to_be_hidden()
             assert not state['posts'] and await _stok(pg,gudang)==stock
             assert await _sidik(pg)==before
+
+
+async def test_browser_unchanged_draft_is_clean_changed_and_missing_are_not(pg,gudang):
+    await _perintah(pg,gudang,karung=1)
+    state=browser_helper.kondisi()
+    async with await _klien(pg,gudang['op'],'picker-clean-draft',mode='operator') as c:
+        async with browser_helper.browser_app(pg,c,390,state) as (page,origin):
+            await page.goto(origin+'/muatan');await page.locator('[data-pilih-kiriman]').click();await expect(page.locator('[data-lembar-muatan][data-ready="1"]')).to_be_visible()
+            await page.get_by_role('button',name='Muatan berbeda dari perintah',exact=True).click()
+            field=page.locator('.mr-table input[data-item]').first;await field.fill('1');await field.fill('0')
+            assert await page.locator('[data-lembar-muatan]').evaluate('(r)=>r.pfCanNavigateRead()')
+            saved=await page.evaluate("""()=>{const r=document.querySelector('[data-lembar-muatan]'),key='lembar-muatan-v1:'+r.dataset.actor+':'+document.querySelector('#formulir-sesi').dataset.token;return {key,value:sessionStorage.getItem(key)}}""")
+            await page.locator('[data-muatan-cancel]').click();await expect(page.locator('[data-muatan-pemilih]')).to_be_visible();await expect(page.locator('[data-muatan-draf]')).to_be_hidden()
+            assert await page.evaluate('(key)=>sessionStorage.getItem(key)',saved['key'])==saved['value']
+            # Blank, changed and missing rows still match native dirty().
+            original=json.loads(saved['value']);item_id=next(iter(original['drafts']))
+            for drafts in ({item_id:''},{item_id:'1'},{'2147483647':'0'}):
+                value={**original,'drafts':drafts}
+                await page.evaluate('(x)=>sessionStorage.setItem(x.key,JSON.stringify(x.value))',dict(key=saved['key'],value=value))
+                before=page.url;await page.locator('[data-pilih-kiriman]').click(force=True);assert page.url==before
+                await expect(page.locator('[data-muatan-draf]')).to_be_visible()
+            assert not state['posts']
