@@ -1,12 +1,12 @@
-name: Laravel Rust pelanggan terarah
+name: Laravel Rust Acuan terarah
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  pelanggan:
-    if: startsWith(github.ref, 'refs/heads/codex/padiflow-laravel-rust-read-')
-    runs-on: ubuntu-latest
+  acuan:
+    if: startsWith(github.ref, 'refs/heads/codex/padiflow-rust-acuan-')
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
       postgres:
@@ -33,12 +33,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hadimulyautama/penggilingan-beras
-          ref: 6811bbd7c39591a73ee02998401b7e81f2f8fdaf
+          ref: 8ec08fd225de4e6d85261a303d5b2e9dd6633a45
           path: baseline
       - uses: actions/checkout@v4
         with:
           repository: hadimulyautama/timbangan
-          ref: 43e9a44a33b17812891309f969b245c9183281a7
+          ref: 9ade5692505bc320593ee5ae4de24a51d947f7ea
           path: timbangan
       - uses: actions/setup-python@v5
         with:
@@ -46,6 +46,14 @@ jobs:
           cache: pip
           cache-dependency-path: candidate/requirements*.txt
       - uses: docker/setup-buildx-action@v3
+      - name: Official Ubuntu HTTPS package mirrors
+        run: |
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/etc/apt/sources.list.d/ubuntu.sources')
+          s=p.read_text().replace('http://azure.archive.ubuntu.com/ubuntu/', 'https://archive.ubuntu.com/ubuntu/').replace('http://archive.ubuntu.com/ubuntu/', 'https://archive.ubuntu.com/ubuntu/').replace('http://security.ubuntu.com/ubuntu/', 'https://security.ubuntu.com/ubuntu/')
+          p.write_text(s)
+          PY
       - name: Exact candidate image, isolated build without publication
         uses: docker/build-push-action@v6
         with:
@@ -63,7 +71,7 @@ jobs:
           docker cp "$id:/app/bin/padiflow-pelanggan-reader" "$UJI_RUST_BINARY"
           docker rm "$id"
           chmod +x "$UJI_RUST_BINARY"
-          docker build --build-arg RAILWAY_GIT_COMMIT_SHA=6811bbd7c39591a73ee02998401b7e81f2f8fdaf -t pf-rust-baseline baseline
+          docker build --build-arg RAILWAY_GIT_COMMIT_SHA=8ec08fd225de4e6d85261a303d5b2e9dd6633a45 -t pf-rust-baseline baseline
           mkdir -p "$UJI_RUST_OUT/evidence"
           sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
           docker image inspect pf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
@@ -72,22 +80,33 @@ jobs:
           python -m pip install -r candidate/requirements.txt -r candidate/requirements-dev.txt playwright==1.62.0 psutil
           python -m venv timbangan/.venv
           timbangan/.venv/bin/pip install -r timbangan/requirements.txt
+      - name: Native and browser dependencies
+        working-directory: candidate
+        run: |
+          python -m playwright install --with-deps chromium webkit
+          python -m pytest -q tests/test_pelanggan_rust.py tests/test_acuan_rust.py
       - name: Synthetic PostgreSQL tenants and exact native gates
         working-directory: candidate
         run: |
-          python scripts/rust_pelanggan/init_fixture.py
-          python scripts/rust_pelanggan/bootstrap_shared.py
-          python scripts/rust_pelanggan/seed.py pf_a
-          python scripts/rust_pelanggan/seed.py pf_b
-          python scripts/rust_pelanggan/image_suite.py pf_a
-          python scripts/rust_pelanggan/benchmark.py pf_a
+          python scripts/rust_acuan/init_fixture.py
+          python scripts/rust_acuan/bootstrap_shared.py
+          python scripts/rust_acuan/seed.py pf_a
+          python scripts/rust_acuan/seed.py pf_b
+          python scripts/rust_acuan/parity.py pf_a
+          mv "$UJI_RUST_OUT/evidence/pf_a-parity.json" "$UJI_RUST_OUT/evidence/pf_a-acuan-parity.json"
+          python scripts/rust_acuan/parity.py pf_b
+          python scripts/rust_pelanggan/parity.py pf_a
+          mv "$UJI_RUST_OUT/evidence/pf_a-parity.json" "$UJI_RUST_OUT/evidence/pf_a-customer-regression.json"
+          python scripts/rust_acuan/browser_suite.py
+          python scripts/rust_acuan/image_suite.py pf_a
+          python scripts/rust_acuan/benchmark.py pf_a
       - name: Remove only owned synthetic databases
         if: always()
         working-directory: candidate
-        run: python scripts/rust_pelanggan/cleanup.py
+        run: python scripts/rust_acuan/cleanup.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-rust-pelanggan-${{ github.sha }}
+          name: laravel-rust-acuan-${{ github.sha }}
           path: rust-evidence/evidence
           if-no-files-found: error
