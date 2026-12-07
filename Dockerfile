@@ -5,7 +5,7 @@ WORKDIR /reader
 ENV CARGO_BUILD_JOBS=1
 COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
 COPY rust-reader/src ./src
-RUN cargo build --locked --release
+RUN cargo build --locked --release && cargo test --locked --release --lib
 
 FROM python:3.11-slim
 

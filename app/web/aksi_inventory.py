@@ -1196,7 +1196,7 @@ async def timbang_keluar_aktif(induk: str = "",
 
 
 @router.get("/actions/pelanggan-kledo")
-async def pelanggan_kledo(response: Response = None, user: User = Depends(pengguna_aksi)) -> list[dict]:
+async def pelanggan_kledo(user: User = Depends(pengguna_aksi), response: Response = None) -> list[dict]:
     """Pelanggan Kledo — dari CERMIN LOKALNYA, bukan dari panggilan ke Kledo.
 
     Dua sebab, dan yang pertama menentukan:

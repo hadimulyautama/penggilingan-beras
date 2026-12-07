@@ -58,15 +58,26 @@ async def main():
   async with C.Session() as db:await db.execute(text("UPDATE pelanggan SET status='nonaktif' WHERE id=ANY(:ids)"),dict(ids=active));await db.commit()
   empty=await admin.get(path);assert empty.status_code==200 and empty.json()==[] and empty.headers['x-padiflow-pelanggan-reader']=='laravel-rust'
   async with C.Session() as db:await db.execute(text("UPDATE pelanggan SET status='aktif' WHERE id=ANY(:ids)"),dict(ids=active));await db.commit()
-  import asyncpg
-  raw=await asyncpg.connect(C.cfg['url'].replace('postgresql+asyncpg','postgresql'))
+  # A misbound child must reject the other canonical tenant DB; never mutate
+  # the immutable scope marker or disable its database trigger to manufacture drift.
+  import socket,secrets
+  with socket.socket() as listener:listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
+  instance=secrets.token_hex(16)
+  process=await asyncio.create_subprocess_exec(str(C.BINARY),'serve','--host','127.0.0.1','--port',str(port),env={**os.environ,'DATABASE_URL':other['url'],'PADIFLOW_RUST_SECRET':C.reader._KUNCI.decode(),'PADIFLOW_RUST_INSTANCE':instance,'APP_URL':'http://127.0.0.1:'+str(port),'TOKIO_WORKER_THREADS':'2','APP_ENV':'production','APP_DEBUG':'false','APP_KEY':'base64:'+base64.b64encode(hashlib.sha256(b'fixture-only').digest()).decode()})
   try:
-   original=await raw.fetchval("SELECT nilai FROM setelan_pabrik WHERE kunci='ruang_data_perusahaan'")
-   bad=json.loads(original);bad['company_id']=other['company']
-   await raw.execute("UPDATE setelan_pabrik SET nilai=$1 WHERE kunci='ruang_data_perusahaan'",json.dumps(bad))
-   assert (await C.reader._KLIEN.get('/api/v1/pelanggan-kledo',headers=headers({**proof,'exp':int(time.time())+2}))).status_code==503
+   async with C.httpx.AsyncClient(base_url='http://127.0.0.1:'+str(port),trust_env=False,timeout=4) as private:
+    for _ in range(80):
+     try:
+      bad=await private.get('/api/readiness',headers={'x-reader-instance':instance})
+      if bad.status_code==503:break
+     except C.httpx.HTTPError:pass
+     assert process.returncode is None;await asyncio.sleep(.05)
+    else:raise AssertionError('Wrong-database child never reached its fail-closed check')
+    assert (await private.get('/api/v1/pelanggan-kledo',headers=headers({**proof,'exp':int(time.time())+2}))).status_code==503
   finally:
-   await raw.execute("UPDATE setelan_pabrik SET nilai=$1 WHERE kunci='ruang_data_perusahaan'",original);await raw.close()
+   if process.returncode is None:process.terminate()
+   try:await asyncio.wait_for(process.wait(),3)
+   except asyncio.TimeoutExpired:process.kill();await process.wait()
   assert (await admin.get(path)).headers['x-padiflow-pelanggan-reader']=='laravel-rust'
   assert before==await C.snapshot(),'Read tests changed business or schema'
   C.receipt(C.tenant+'-parity.json',dict(native_roles=report,internal_denials=len(cases)+1,revocation=True,fallback=True,worker_restart=True,freshness=True,all_tables_unchanged=True,rows=1005))

@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 _PROSES: asyncio.subprocess.Process | None = None
 _KLIEN: httpx.AsyncClient | None = None
 _KUNCI: bytes | None = None
+_TERPAKAI = False
 
 
 def _aktif() -> bool:
@@ -74,7 +75,10 @@ async def mulai() -> None:
                 break
             try:
                 response = await _KLIEN.get("/api/readiness", headers={"x-reader-instance":instance}, timeout=3)
-                if response.status_code == 200 and response.json().get("instance") == instance:
+                data = response.json()
+                if (response.status_code == 200 and data.get("instance") == instance
+                        and data.get("contract") == 1 and data.get("database") == "read-only-ready"
+                        and data.get("framework") == "laravel-rust/0.2.0"):
                     log.info("Pembaca pelanggan Laravel Rust siap; database baca-saja, pool maksimal 2")
                     return
             except (httpx.HTTPError, ValueError, AttributeError):
@@ -117,6 +121,7 @@ def _pilihan(data):
     return data
 
 async def baca(user):
+    global _TERPAKAI
     # Pintu sesi dan can_see_financials diperiksa dahulu oleh route native.
     if not _aktif() or _KLIEN is None or _KUNCI is None or _PROSES is None or _PROSES.returncode is not None:return None
     from hmu_identitas.ruang_data import klaim_sesi
@@ -130,5 +135,9 @@ async def baca(user):
     try:
         response=await _KLIEN.get("/api/v1/pelanggan-kledo",headers={"x-reader-proof":encoded,"x-reader-signature":sig})
         if response.status_code!=200:return None
-        return _pilihan(response.json())
+        rows = _pilihan(response.json())
+        if not _TERPAKAI:
+            log.info("GET pilihan pelanggan dijawab Laravel for Rust; izin native tetap diperiksa")
+            _TERPAKAI = True
+        return rows
     except (httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError):return None

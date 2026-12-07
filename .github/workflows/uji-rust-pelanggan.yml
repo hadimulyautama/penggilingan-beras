@@ -17,7 +17,7 @@ jobs:
           POSTGRES_DB: uji_rust_admin
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U fixture" --health-interval 5s
+          --health-cmd "pg_isready -U fixture -d uji_rust_admin" --health-interval 5s
           --health-timeout 5s --health-retries 10
     env:
       UJI_RUST_OUT: ${{ github.workspace }}/rust-evidence
@@ -75,7 +75,7 @@ jobs:
           python -m playwright install --with-deps chromium webkit
       - name: Relevant native and adapter regressions
         working-directory: candidate
-        run: python -m pytest -q tests/test_aksi_inventory.py tests/test_pelanggan_rust.py
+        run: python -m pytest -q tests/test_aksi_inventory.py tests/test_pelanggan_rust.py tests/test_identitas_paket.py
       - name: Synthetic PostgreSQL tenants and exact native gates
         working-directory: candidate
         run: |

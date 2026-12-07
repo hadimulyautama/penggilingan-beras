@@ -6,7 +6,13 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:<private-port>"
+      "url": "http://127.0.0.1:{port}",
+      "variables": {
+        "port": {
+          "default": "19091",
+          "description": "Owned child loopback port; not public"
+        }
+      }
     }
   ],
   "paths": {

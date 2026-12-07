@@ -16,6 +16,7 @@ async def main():
     payload=await page.evaluate("async()=>{let r=await fetch('/api/actions/pelanggan-kledo');return {status:r.status,reader:r.headers.get('X-PadiFlow-Pelanggan-Reader'),data:await r.json()}}")
     assert payload['status']==200 and payload['reader']=='laravel-rust' and len(payload['data'])==1005
     # Capture widget structure before choosing selectors; native selector must exist.
+    await page.locator('[data-pelanggan]').wait_for(state='visible',timeout=15000)
     fields=await page.locator('input,select').evaluate_all("xs=>xs.map(x=>({tag:x.tagName,name:x.name,placeholder:x.placeholder,role:x.getAttribute('role')}))")
     (root/'evidence'/f'fields-{sys.argv[1]}-{width}.json').write_text(json.dumps(fields))
     customer=page.locator('[data-pelanggan]').first

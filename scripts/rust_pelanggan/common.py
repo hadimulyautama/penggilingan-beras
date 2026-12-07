@@ -1,6 +1,7 @@
 import os,sys,json,re,asyncio,hashlib
 from pathlib import Path
 from urllib.parse import urlsplit
+BINARY=Path(os.environ['UJI_RUST_BINARY']).resolve()
 ROOT=Path(os.environ['UJI_RUST_OUT']).resolve();SOURCE=Path(__file__).resolve().parents[2]
 ROOT.joinpath('evidence').mkdir(parents=True,exist_ok=True)
 tenant=sys.argv[1] if len(sys.argv)>1 else 'pf_a'
