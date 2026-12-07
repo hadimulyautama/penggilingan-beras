@@ -34,3 +34,21 @@ Bukti membedakan ketepatan data, timing ASGI, dan image TCP; bukan angka produks
 CI penuh tetap hanya manual dan tidak dipicu workflow ini. UI fisik iPhone/Safari,
 kinerja Railway produksi, dan trafik pengguna terautentikasi nyata tidak disimulasikan
 menggunakan akun produksi.
+
+## Acuan nama operator
+
+`GET /api/acuan` memakai router Laravel for Rust `/api/v1/acuan` dalam proses
+serta pool yang sama (maksimal dua koneksi per worker native). Empat SELECT
+nama plus pemeriksaan ruang, READ ONLY, tanpa cache hasil lintas request.
+Pemasok/pelanggan aktif dan belum dihapus; pelanggan tanpa kontak Kledo tetap
+termasuk. Semua nama silo tetap dibaca sesuai kontrak lama (termasuk arsip);
+pengering selain maintenance tetap termasuk. Urutan dan pemotongan nama
+Gudang tetap. Jenis barang dan waktu pembaruan disusun native, tanpa frontend
+baru. Autentikasi/produk/tenant masih diperiksa native pada setiap GET.
+
+`PADIFLOW_RUST_ACUAN=0` mengembalikan hanya Acuan ke native, pelanggan tetap
+Rust. Saklar induk `PADIFLOW_RUST_PELANGGAN=0` menghentikan pembaca bersama
+sehingga kedua jalur native. Payload tidak lengkap, proses mati, batas waktu
+atau scope tidak cocok memakai seluruh pembaca native. Readiness Acuan
+privat memerlukan nonce instance dan tidak mengembalikan data pelanggan.
+Tidak ada migrasi/backfill/penulis; rollback kode ke #155 tetap kompatibel.

@@ -73,7 +73,7 @@ pub fn siapkan() -> Result<(), Box<dyn std::error::Error>> {
 pub fn url() -> String {
     KONFIG.get().expect("Startup wajib").url.clone()
 }
-async fn pastikan_ruang() -> laravel::Result<()> {
+pub(super) async fn pastikan_ruang() -> laravel::Result<()> {
     let cfg = KONFIG.get().expect("Startup wajib");
     let nilai = db::table("setelan_pabrik")
         .filter(col("kunci").eq("ruang_data_perusahaan"))
@@ -119,7 +119,14 @@ async fn daftar() -> laravel::Result<Vec<Pilihan>> {
     })
     .await
 }
-fn bukti(encoded: &str, sig: &str, cfg: &Konfigurasi, now: u64) -> Result<(), StatusCode> {
+fn bukti(
+    encoded: &str,
+    sig: &str,
+    cfg: &Konfigurasi,
+    now: u64,
+    path: &str,
+    ability: &str,
+) -> Result<(), StatusCode> {
     if encoded.len() > 2048 || sig.len() > 128 {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -142,9 +149,9 @@ fn bukti(encoded: &str, sig: &str, cfg: &Konfigurasi, now: u64) -> Result<(), St
         || p.actor <= 0
         || p.exp < now
         || p.exp > now + 5
-        || p.path != "/api/actions/pelanggan-kledo"
+        || p.path != path
         || p.contract != 1
-        || p.ability != "pelanggan-kledo:baca"
+        || p.ability != ability
     {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -169,6 +176,8 @@ pub async fn index(request: Request) -> Response {
         request.header("x-reader-signature").unwrap_or(""),
         cfg,
         now,
+        "/api/actions/pelanggan-kledo",
+        "pelanggan-kledo:baca",
     )
     .is_err()
     {
@@ -249,4 +258,28 @@ mod tests {
             assert!(!ruang_sesuai(&nilai, &cfg));
         }
     }
+}
+
+// Capability tetap diterbitkan sesudah autentikasi native. Setiap jalur
+// memeriksa pasangan path/ability sendiri agar bukti pelanggan tak bisa
+// dipakai untuk membaca acuan operator, atau sebaliknya.
+pub(super) fn izinkan(request: &Request, path: &str, ability: &str) -> bool {
+    let cfg = KONFIG.get().expect("Startup wajib");
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    bukti(
+        request.header("x-reader-proof").unwrap_or(""),
+        request.header("x-reader-signature").unwrap_or(""),
+        cfg,
+        now,
+        path,
+        ability,
+    )
+    .is_ok()
+}
+pub(super) fn instansi(request: &Request) -> bool {
+    request.header("x-reader-instance")
+        == Some(KONFIG.get().expect("Startup wajib").instance.as_str())
 }

@@ -71,7 +71,7 @@ _LABEL_JENIS = {
 
 
 @router.get("/acuan")
-async def acuan(user: User = Depends(pengguna_aksi)) -> dict:
+async def acuan(user: User = Depends(pengguna_aksi), response: Response = None) -> dict:
     """Daftar acuan yang boleh dilihat ponsel saat sinyal hilang.
 
     Disimpan pindah.js di ponsel selagi jaringan ada, ditampilkan di /luring
@@ -88,19 +88,30 @@ async def acuan(user: User = Depends(pengguna_aksi)) -> dict:
     from app.models import Dryer, Pelanggan, Silo, Supplier, Warehouse
     from app.penggilingan.peta_jenis import PETA_KELUAR, PETA_MASUK
 
-    async with SessionLocal() as db:
-        pemasok = (await db.execute(
-            select(Supplier.nama_supplier).where(Supplier.deleted_at.is_(None), Supplier.status == "aktif")
-            .order_by(Supplier.nama_supplier))).scalars().all()
-        pelanggan = (await db.execute(
-            select(Pelanggan.nama_pelanggan).where(Pelanggan.deleted_at.is_(None), Pelanggan.status == "aktif")
-            .order_by(Pelanggan.nama_pelanggan))).scalars().all()
-        silo = (await db.execute(
-            select(Warehouse.nama_gudang, Silo.nama_silo).join(Warehouse, Silo.warehouse_id == Warehouse.id)
-            .order_by(Warehouse.id, Silo.nama_silo))).all()
-        dryer = (await db.execute(
-            select(Warehouse.nama_gudang, Dryer.nama).join(Warehouse, Dryer.warehouse_id == Warehouse.id)
-            .where(Dryer.status != "maintenance").order_by(Warehouse.id, Dryer.nama))).all()
+    from app.web import pelanggan_rust
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store"
+    baris = await pelanggan_rust.baca_acuan(user)
+    if baris is None:
+        if response is not None:
+            response.headers["X-PadiFlow-Acuan-Reader"] = "native"
+        async with SessionLocal() as db:
+            pemasok = (await db.execute(
+                select(Supplier.nama_supplier).where(Supplier.deleted_at.is_(None), Supplier.status == "aktif")
+                .order_by(Supplier.nama_supplier))).scalars().all()
+            pelanggan = (await db.execute(
+                select(Pelanggan.nama_pelanggan).where(Pelanggan.deleted_at.is_(None), Pelanggan.status == "aktif")
+                .order_by(Pelanggan.nama_pelanggan))).scalars().all()
+            silo = (await db.execute(
+                select(Warehouse.nama_gudang, Silo.nama_silo).join(Warehouse, Silo.warehouse_id == Warehouse.id)
+                .order_by(Warehouse.id, Silo.nama_silo))).all()
+            dryer = (await db.execute(
+                select(Warehouse.nama_gudang, Dryer.nama).join(Warehouse, Dryer.warehouse_id == Warehouse.id)
+                .where(Dryer.status != "maintenance").order_by(Warehouse.id, Dryer.nama))).all()
+    else:
+        if response is not None:
+            response.headers["X-PadiFlow-Acuan-Reader"] = "laravel-rust"
+        pemasok, pelanggan = baris["pemasok"], baris["pelanggan"]
 
     def _gudang(nama: str) -> str:
         return nama.split(" - ")[0].split(" — ")[0].strip()
@@ -112,8 +123,8 @@ async def acuan(user: User = Depends(pengguna_aksi)) -> dict:
             {"judul": "Pemasok", "isi": list(pemasok)},
             {"judul": "Pelanggan", "isi": list(pelanggan)},
             {"judul": "Jenis barang", "isi": jenis},
-            {"judul": "Silo", "isi": [f"{_gudang(g)} · {s}" for g, s in silo]},
-            {"judul": "Pengering", "isi": [f"{_gudang(g)} · {d}" for g, d in dryer]},
+            {"judul": "Silo", "isi": (baris["silo"] if baris is not None else [f"{_gudang(g)} · {s}" for g, s in silo])},
+            {"judul": "Pengering", "isi": (baris["pengering"] if baris is not None else [f"{_gudang(g)} · {d}" for g, d in dryer])},
         ],
     }
 

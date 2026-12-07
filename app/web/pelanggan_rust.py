@@ -142,3 +142,38 @@ async def baca(user):
             _TERPAKAI = True
         return rows
     except (httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError):return None
+
+
+def _acuan(data):
+    if (not isinstance(data, dict)
+            or set(data) != {"pemasok", "pelanggan", "silo", "pengering"}
+            or any(not isinstance(rows, list) or any(not isinstance(x, str) for x in rows)
+                   for rows in data.values())):
+        raise ValueError("Kontrak acuan berbeda")
+    return data
+
+
+async def baca_acuan(user):
+    # pengguna_aksi memeriksa sesi, produk dan ruang sebelum fungsi ini.
+    # Acuan memang tersedia bagi operator juga; jangan memakai izin finansial
+    # milik pemilih pelanggan. Kegagalan satu kelompok mengembalikan seluruh
+    # pembacaan ke native, bukan menghasilkan daftar kosong atau gabungan basi.
+    if (not _aktif() or os.environ.get("PADIFLOW_RUST_ACUAN", "1") != "1"
+            or _KLIEN is None or _KUNCI is None or _PROSES is None
+            or _PROSES.returncode is not None):
+        return None
+    from hmu_identitas.ruang_data import klaim_sesi
+    claims = klaim_sesi()
+    if not claims:
+        return None
+    proof = {**claims, "actor": user.id, "exp": int(time.time()) + 2,
+             "path": "/api/acuan", "contract": 1, "ability": "acuan:baca"}
+    encoded = base64.urlsafe_b64encode(json.dumps(proof, separators=(",", ":")).encode()).decode().rstrip("=")
+    sig = base64.urlsafe_b64encode(hmac.new(_KUNCI, encoded.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    try:
+        response = await _KLIEN.get("/api/v1/acuan", headers={"x-reader-proof": encoded, "x-reader-signature": sig})
+        if response.status_code != 200:
+            return None
+        return _acuan(response.json())
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError):
+        return None
