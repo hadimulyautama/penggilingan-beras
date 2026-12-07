@@ -70,11 +70,12 @@ async def mulai() -> None:
         _KLIEN = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=3,
                                   trust_env=False, limits=httpx.Limits(max_connections=4))
         _KUNCI = secret.encode()
-        for _ in range(12):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
             if _PROSES.returncode is not None:
                 break
             try:
-                response = await _KLIEN.get("/api/readiness", headers={"x-reader-instance":instance}, timeout=3)
+                response = await _KLIEN.get("/api/readiness", headers={"x-reader-instance":instance}, timeout=min(3, max(.01, deadline-time.monotonic())))
                 data = response.json()
                 if (response.status_code == 200 and data.get("instance") == instance
                         and data.get("contract") == 1 and data.get("database") == "read-only-ready"

@@ -14,7 +14,7 @@ pada `openapi.json`; route internal tidak diterbitkan pada server publik.
 Setiap worker Python memiliki satu anak loopback dan pool Laravel maksimal dua
 koneksi (maksimal delapan untuk empat worker native). Koneksi diinisialisasi
 `default_transaction_read_only=on`, timeout statement 2 detik, acquire 750 ms,
-batas pembacaan 3 detik. Setiap transaksi mengecek identitas ruang perusahaan
+batas pembacaan 3 detik dan deadline startup 8 detik. Setiap transaksi mengecek identitas ruang perusahaan
 yang sama dengan native, termasuk batas sesi lama. Bukti HMAC berumur 2 detik
 hanya diterbitkan setelah otorisasi native; tidak ada cache hasil lintas request.
 Readiness memakai nonce instance dan mengecek database baca-saja tanpa data bisnis.
