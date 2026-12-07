@@ -154,10 +154,11 @@ async def keputusan(db,*,user,rid,aksi,alasan):
 
 
 @katalog_read
-async def tambahan(db,*,user):
+async def tambahan(db,*,user,request_ids=None,transfer_ids=None):
     await stok.izin(user)
     is_admin=can_see_financials(user);wid=user.default_warehouse_id
     q=select(Permintaan).order_by(Permintaan.id)
+    if request_ids is not None:q=q.where(Permintaan.id.in_(request_ids))
     if not is_admin:q=q.where(or_(Permintaan.asal_id==wid,Permintaan.tujuan_id==wid))
     rs=list((await db.scalars(q)).all())
     whs={w.id:w for w in (await db.scalars(select(Warehouse))).all()}
@@ -172,7 +173,8 @@ async def tambahan(db,*,user):
             except (Error,PermissionError):pass
         result.append(dict(jenis_dokumen='perintah' if r.kunci.startswith('transfer-perintah:') else 'permintaan',id=-r.id,nomor='PTR-'+r.waktu_minta.strftime('%Y%m%d')+'-'+str(r.id).zfill(4),jenis_transfer='barang',sumber_jenis=r.sumber_jenis,sumber_id=r.sumber_id,satuan=r.satuan,seluruh=s['seluruh'],lot=s['label']+' · '+s['kode'],pemilik=s['pemilik'],pemilik_kunci=s['pemilik_kunci'],peminta=people.get(r.diminta_oleh,'Operator'),waktu=r.waktu_minta.isoformat(),status=r.status,sebab=r.alasan,
             asal_id=r.asal_id,asal=whs[r.asal_id].nama_gudang,asal_lokasi=locations.get(r.asal_id,{}),company_id=locations.get(r.asal_id,{}).get('company_id'),tujuan_lokasi=locations.get(r.tujuan_id,{}),tujuan_id=r.tujuan_id,tujuan_nama='Tumpukan' if r.sumber_jenis=='pk_tumpukan' else 'Area stok',tujuan_gudang=whs[r.tujuan_id].nama_gudang,silo_id=None,tujuan='ditumpuk',diminta=str(r.jumlah_minta),disetujui=str(r.jumlah_setuju),sisa=str(max(D(0),D(r.jumlah_setuju)-n)),selesai_kg=str(n),perjalanan_kg='0',bebas=str(available),bertahap=True,boleh_catat=is_admin or wid==r.asal_id))
-    jq=select(Transfer).order_by(Transfer.id.desc()).limit(100)
+    jq=select(Transfer).order_by(Transfer.id.desc()).limit(100 if transfer_ids is None else None)
+    if transfer_ids is not None:jq=jq.where(Transfer.id.in_(transfer_ids))
     if not is_admin:jq=jq.where(or_(Transfer.asal_id==wid,Transfer.tujuan_id==wid))
     journeys=[];linked=[]
     from app.services import pengiriman_pk as pk
@@ -185,6 +187,41 @@ async def tambahan(db,*,user):
         journeys.append(dict(id=-j.id,nomor='TRF-'+j.waktu.strftime('%Y%m%d')+'-'+str(j.id).zfill(4),jenis_transfer='barang',waktu=j.waktu.isoformat(),waktu_selesai=j.waktu.isoformat(),status=j.status,pakai_kendaraan=False,nomor_polisi=None,nama_sopir=None,tiket_id=None,total=str(kg),lembar=str(lembar),items=its,
             lintasan=dict(asal=dict(gudang_id=j.asal_id,nama=whs[j.asal_id].nama_gudang),tujuan=dict(gudang_id=j.tujuan_id,silo_id=None,nama='Area stok · '+whs[j.tujuan_id].nama_gudang)),bobot_timbang_kg=None,selisih_kg=None,alasan=None))
     return dict(permintaan=result,pengiriman=journeys,linked=linked,tujuan_barang=[dict(nilai='gudang:'+str(k),id=k,**v,nama=' → '.join([v['pabrik_nama'],v['gudang_nama'],'Area stok'])) for k,v in locations.items() if v['aktif']],boleh_minta_barang=True)
+
+
+def jumlah_isian(*,jenis,jumlah=None,cara=None,jumlah_karung=None,berat_curah_kg=None):
+    """Simpan dan preview menerima isian asli; konversi tetap milik server."""
+    if jenis=='pk_giling':
+        from app.services.pk_50 import bobot_isian
+        n=bobot_isian(berat=jumlah,cara=cara,jumlah_karung=jumlah_karung,berat_curah_kg=berat_curah_kg)
+    else:
+        if cara is not None or jumlah_karung is not None or berat_curah_kg is not None:
+            raise Error('Gunakan jumlah dan satuan sumber barang yang dipilih.')
+        n=jumlah
+    return str(stok.angka(n,bulat=jenis in stok.INTEGER))
+
+
+@katalog_read
+async def pratinjau(db,*,user,jenis,id,jumlah):
+    """Berat berasal dari baris asal, tidak membagi bobot bebas yang dibulatkan."""
+    await stok.izin(user)
+    source=await stok.sumber(db,user=user,jenis=jenis,id=id,
+        tujuan_permintaan=user.default_warehouse_id if not can_see_financials(user) else None)
+    # Reuse the same company/working-warehouse proof as contextual selection.
+    await pilihan(db,user=user,jenis=jenis,id=id)
+    n=stok.angka(jumlah,bulat=jenis in stok.INTEGER)
+    available=max(D(0),source['tersedia']-await cadangan(db,jenis,source['id']))
+    if n>available:raise Error('Jumlah melebihi stok bebas sumber.')
+    if source['seluruh'] and (n!=source['total'] or n!=available):
+        raise Error('Lot ini hanya dapat dipindah utuh sebelum digunakan proses atau pengeluaran.')
+    result=dict(jumlah=str(n),satuan=source['satuan'],berat_kg=None,
+                tersedia=str(available),sisa=str(available-n))
+    weight=stok.berat(source['row'],jenis,n)
+    result['berat_kg']=str(weight) if weight is not None else None
+    if jenis=='pk_giling':
+        from app.services.pk_50 import bagi
+        bags,bulk=bagi(n);result['unit_pk']=dict(karung=bags,curah_kg=str(bulk))
+    return result
 
 
 @katalog_read
@@ -205,6 +242,9 @@ async def pilihan(db,*,user,jenis,id):
     if source['asal_id'] not in whs:raise Error('Sumber tidak tersedia dalam perusahaan aktif. Buka kembali detail stok.')
     if not can_see_financials(user):await tujuan(db,source['asal_id'],user.default_warehouse_id)
     source['tersedia']=max(D(0),source['tersedia']-await cadangan(db,jenis,source['id']))
+    if jenis=='pk_giling':
+        from app.services.pk_50 import bagi
+        bags,bulk=bagi(source['tersedia']);source['unit_pk']=dict(karung=bags,curah_kg=str(bulk))
     if source['tersedia']<=0:raise Error('Stok bebas sumber sudah habis atau sedang dialokasikan. Buka kembali detail stok.')
     return dict(sumber=stok.publik(source),gudang=[dict(id=k,**v) for k,v in whs.items()])
 
@@ -267,7 +307,11 @@ async def katalog(db,*,user,jenis='',warehouse_id=None,cari='',halaman=1,posisi=
                 n=max(D(0),source['tersedia']-await cadangan(db,kind,source['id']))
                 search=' '.join(str(source.get(k,'')) for k in ('label','kode','pemilik','asal'))+' '+str(source.get('asal_lokasi',{}).get('pabrik_nama',''))
                 if n<=0 or cari and cari.casefold() not in search.casefold():continue
-                source['tersedia']=n;found.append(stok.publik(source))
+                source['tersedia']=n
+                if kind=='pk_giling':
+                    from app.services.pk_50 import bagi
+                    bags,bulk=bagi(n);source['unit_pk']=dict(karung=bags,curah_kg=str(bulk))
+                found.append(stok.publik(source))
             offset+=1;scanned+=1
             if len(found)>=20 or scanned>=500:break
     return dict(items=found,posisi=offset,lanjut=offset<total,

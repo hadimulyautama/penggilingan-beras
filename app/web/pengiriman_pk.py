@@ -102,14 +102,18 @@ async def halaman(request:Request,akun=Depends(butuh_akun)):
     return await render_laci(request,"pengiriman_pk.html",layar='transfer_pk',boleh_perintah=can_see_financials(akun.user),teraflow_url=settings.teraflow_web_url.rstrip('/'),kembali=kembali_aman(request.query_params.get('kembali_stok')) or None)
 
 @router.get('/api/transfer-bertahap')
-async def daftar(user=Depends(pengguna_aksi)):
+async def daftar(request:Request,user=Depends(pengguna_aksi)):
     try:
         async with SessionLocal() as db:
             w=await baca_izin(db,user);is_admin=can_see_financials(user)
+            from app.services import transfer_halaman as pages
+            selection=await pages.plan(db,user=user,params=request.query_params) if request.query_params.get('paginasi')=='1' else None
             from app.services.cakupan_fasilitas import lokasi_banyak
             from app.services.transfer import pending_transfer_kg
             from app.services.jasa import nama_pemilik_banyak
-            rows=(await db.execute(select(PermintaanPk,MillingProcess).join(MillingProcess,MillingProcess.id==PermintaanPk.milling_process_id).where(PermintaanPk.status.in_(['diminta','disetujui'])|PermintaanPk.bertahap.is_(True)).order_by(PermintaanPk.waktu_minta,PermintaanPk.id))).all()
+            request_query=select(PermintaanPk,MillingProcess).join(MillingProcess,MillingProcess.id==PermintaanPk.milling_process_id).where(PermintaanPk.status.in_(['diminta','disetujui'])|PermintaanPk.bertahap.is_(True)).order_by(PermintaanPk.waktu_minta,PermintaanPk.id)
+            if selection is not None:request_query=request_query.where(PermintaanPk.id.in_(selection['request_pk']))
+            rows=(await db.execute(request_query)).all()
             loc=await lokasi_banyak(db,MillingProcess,[p.id for r,p in rows]);owners=await nama_pemilik_banyak(db,{r.jasa_id for r,p in rows if r.jasa_id})
             # Sama pelanggan boleh digabung walaupun nomor pesanan berbeda,
             # mengikuti cocok_pemilik pada writer, bukan nama tampilannya.
@@ -130,16 +134,17 @@ async def daftar(user=Depends(pengguna_aksi)):
                 requests.append(dict(peminta=people.get(r.diminta_oleh,'Pencatat belum tercatat'),selesai_kg=s.angka(completed),perjalanan_kg=s.angka(allocated-completed),id=r.id,lot=p.kode_proses,pemilik=owners.get(r.jasa_id,'Milik pabrik'),status=r.status,sebab=r.sebab,waktu=r.waktu_minta.isoformat() if r.waktu_minta else None,bertahap=r.bertahap,asal_id=asal,asal=loc[p.id]['gudang_nama'],diminta=s.angka(r.berat_minta_kg),disetujui=s.angka(r.berat_setuju_kg),sisa=s.angka(max(s.D(0),s.D(r.berat_setuju_kg)-allocated)),bebas=s.angka(await pending_transfer_kg(db,p.id,pemilik_id=r.jasa_id,bebas=True)),tujuan=r.tujuan,silo_id=r.silo_id))
                 requests[-1].update(jenis_dokumen='perintah' if (r.kunci_transfer or '').startswith('transfer-perintah:') else 'permintaan',boleh_catat=is_admin or w.id==asal,tujuan_id=target_id,multilokasi=r.tujuan_warehouse_id is not None or r.status=='diminta' and bool(locations.get(asal,{}).get('aktif')),asal_lokasi=locations.get(asal,{}),tujuan_lokasi=locations.get(target_id,{}),tujuan_gudang=locations.get(target_id,{}).get('gudang_nama'),company_id=locations.get(asal,{}).get('company_id'),pemilik_kunci=('pelanggan:'+str(pemilik[r.jasa_id]) if r.jasa_id in pemilik else 'jasa:'+str(r.jasa_id) if r.jasa_id else 'pabrik'),tujuan_nama=nama_silo.get(r.silo_id,'Silo tidak tersedia') if r.silo_id else 'Tumpukan')
             journeys=[]
-            q=select(PengirimanPk).order_by(PengirimanPk.id.desc()).limit(100)
+            q=select(PengirimanPk).order_by(PengirimanPk.id.desc()).limit(100 if selection is None else None)
+            if selection is not None:q=q.where(PengirimanPk.id.in_(selection['journeys']['pk']))
             if not is_admin:q=q.where((PengirimanPk.asal_id==w.id)|(PengirimanPk.tujuan_id==w.id))
             for j in (await db.scalars(q)).all():
                 if not is_admin and j.asal_id!=w.id and j.jasa_id is not None and not perusahaan_sama(locations,j.asal_id,j.tujuan_id):continue
                 journeys.append(await s.rincian(db,j.id))
             from app.services.riwayat_transfer_terpadu import catatan_lama,lengkapi_pengiriman
             await lengkapi_pengiriman(db,journeys)
-            journeys.extend(await catatan_lama(db,user=user))
+            journeys.extend(await catatan_lama(db,user=user,ids=selection['journeys']['lama'] if selection is not None else None))
             journeys.sort(key=lambda j:j['waktu'],reverse=True)
-            journeys=journeys[:100]
+            if selection is None:journeys=journeys[:100]
             from app.penggilingan.gudang2.service import _g2_warehouse_id
             from app.penggilingan.silo_policy import boleh_masuk
             target=default_target
@@ -175,12 +180,24 @@ async def daftar(user=Depends(pengguna_aksi)):
                     audits.append(dict(id=e.id,jenis=e.muatan['jenis'],ident=e.muatan['ident'],
                         alasan=e.muatan['isian']['alasan'],waktu=e.waktu.isoformat(),ringkasan=summary))
             from app.services import transfer_barang as barang
-            umum=await barang.tambahan(db,user=user)
+            umum=await barang.tambahan(db,user=user,request_ids=selection['request_barang'] if selection is not None else None,transfer_ids=selection['journeys']['barang'] if selection is not None else None)
             requests.extend(umum['permintaan']);journeys=[j for j in journeys if j['id'] not in umum['linked']]+umum['pengiriman']
             journeys.sort(key=lambda j:j['waktu'],reverse=True)
             from app.services.transfer_lokasi import lengkapi_lintasan
             await lengkapi_lintasan(db,journeys)
-            return jawab(dict(admin=is_admin,boleh_kirim=is_admin or w.kode_fungsi=='g1',permintaan=requests,pengiriman=journeys,tujuan=tujuan,tujuan_pk=destinos_pk,tujuan_barang=umum['tujuan_barang'],boleh_minta_barang=umum['boleh_minta_barang'],boleh_perintah=is_admin,gudang_kerja=locations.get(w.id,{}) if w else None,koreksi=audits,gudang_tujuan=dict(id=target.id if target else None,nama=target.nama_gudang if target else 'Tujuan belum ditetapkan')))
+            if selection is not None:
+                from app.models import PengirimanPkItem
+                pending=set((await db.scalars(select(PengirimanPkItem.permintaan_id).join(PengirimanPk,PengirimanPk.id==PengirimanPkItem.pengiriman_id).where(PengirimanPkItem.permintaan_id.in_(selection['request_pk']),PengirimanPk.status=='menunggu_admin'))).all())
+                for row in requests:row['perjalanan_perlu_admin']=row['id'] in pending
+            from app.services.transfer_tindakan import lengkapi as tindakan
+            data=tindakan(dict(admin=is_admin,boleh_kirim=is_admin or w.kode_fungsi=='g1',permintaan=requests,pengiriman=journeys,tujuan=tujuan,tujuan_pk=destinos_pk,tujuan_barang=umum['tujuan_barang'],boleh_minta_barang=umum['boleh_minta_barang'],boleh_perintah=is_admin,gudang_kerja=locations.get(w.id,{}) if w else None,koreksi=audits,gudang_tujuan=dict(id=target.id if target else None,nama=target.nama_gudang if target else 'Tujuan belum ditetapkan')))
+            from hmu_identitas.ruang_data import RuangData
+            from app.services.kepemilikan import fingerprint
+            room=RuangData.lingkungan()
+            # UI selection scope, never an authorization token.
+            data['selection_scope']=fingerprint(dict(actor=user.id,role=user.role,warehouse=user.default_warehouse_id,room=room.klaim() if room else None))
+            if selection is not None:data['page']=pages.present(selection,data)
+            return jawab(data)
     except (s.PengirimanError,TransferError,Gudang2Error,PermissionError,ValueError) as e:raise galat(e)
 
 @router.post('/api/transfer-bertahap/setujui')

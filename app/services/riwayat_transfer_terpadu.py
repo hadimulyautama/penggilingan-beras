@@ -26,7 +26,7 @@ async def lengkapi_pengiriman(db, journeys):
                  nama_pemilik=owners.get(i.get('jasa_id'), 'Pabrik'))
 
 
-async def catatan_lama(db, *, user, batas=100):
+async def catatan_lama(db, *, user, batas=100, ids=None):
     # Satu pencatatan baru dapat memuat beberapa InternalTransfer. Hanya lot
     # yang TIDAK memiliki kelompok baru ditampilkan sebagai catatan mandiri.
     asal = func.coalesce(InternalTransfer.asal_warehouse_id,lokasi(MillingProcess))
@@ -36,6 +36,7 @@ async def catatan_lama(db, *, user, batas=100):
          .where(~select(PengirimanPkItem.id).where(
              PengirimanPkItem.internal_transfer_id == InternalTransfer.id).exists())
          .order_by(InternalTransfer.waktu.desc(), InternalTransfer.id.desc()).limit(batas))
+    if ids is not None:q=q.where(InternalTransfer.id.in_(ids)).limit(None)
     if not can_see_financials(user):
         wid = user.default_warehouse_id
         # Hak baca asal/tujuan mengikuti halaman Transfer. Barang pelanggan

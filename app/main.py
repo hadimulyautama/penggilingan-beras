@@ -15,7 +15,8 @@ import hmu_tampilan
 
 from app.config import settings
 from app.database import SessionLocal
-from app.services.dashboard import dashboard_data, render_dashboard_html
+from app.services.dashboard import dashboard_data
+from app.presentasi.dashboard import render_dashboard_html
 from app.web.auth import router as auth_router
 from app.web.internal import router as internal_router
 from app.web.internal_kledo import router as internal_kledo_router

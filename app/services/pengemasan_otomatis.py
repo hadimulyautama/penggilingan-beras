@@ -4,6 +4,14 @@ from sqlalchemy import select
 from app.models import (FinishedGoodsStock,ByproductStock,ProductSku,BerasKeSilo,HasilSampingKeSilo)
 from app.services import stok
 
+class HasilTerhubung(ValueError):
+    reason_code='output_has_downstream_records'
+    def __init__(self,kind,rows,lots,moves):
+        self.context=dict(output_kind=kind,requires_role='admin',next_action='review_linked_records',
+            records=[dict(kind='packaged_stock',id=r.id) for r in rows]+[dict(kind='bulk_stock',id=r.id) for r in lots]+[dict(kind='silo_move',id=r.id) for r in moves])
+        super().__init__(f'{kind}: hasil sudah mempunyai catatan kemasan/perpindahan terkait. Gunakan alur koreksi lama untuk jenis nonotomatis.')
+
+
 async def terkait(db,proc,jenis):
     from app.penggilingan.inventory.finished_goods import get_standard
     kat,mutu=stok.kategori_dan_mutu(jenis)
@@ -29,7 +37,7 @@ async def pastikan_hasil(db,proc,lama,baru):
         if D(str(target))>=D(str(lama.get(kind,0))):continue
         rows,lots,moves=await terkait(db,proc,kind)
         if kind not in stok._UKURAN_KEMASAN_OTOMATIS and (rows or lots or moves):
-            raise ValueError(f'{kind}: hasil sudah mempunyai catatan kemasan/perpindahan terkait. Gunakan alur koreksi lama untuk jenis nonotomatis.')
+            raise HasilTerhubung(kind,rows,lots,moves)
         for r in rows+lots+moves:
             value=getattr(r,'berat_total_kg',None) if r in rows else r.berat_kg
             if value is None or not D(str(value)).is_finite() or D(str(value))<0:

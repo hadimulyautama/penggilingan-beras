@@ -106,9 +106,10 @@ def test_layar_berjalan_membedakan_yang_berhenti():
 
 def test_dashboard_menyebut_berapa_lama_pabrik_berhenti():
     from app.services import dashboard
+    from app.presentasi import dashboard as presentation
 
     assert "rekap_berhenti" in kode_saja(dashboard._berhenti_hari_ini)
-    assert "Pabrik berhenti" in inspect.getsource(dashboard.render_dashboard_text)
+    assert "Pabrik berhenti" in inspect.getsource(presentation.render_dashboard_text)
 
 
 def test_aksi_terdaftar_untuk_gudang1():

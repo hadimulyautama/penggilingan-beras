@@ -8,8 +8,12 @@ const waktu=s=>s?new Date(s).toLocaleString('id-ID',{dateStyle:'medium',timeStyl
 const jenisBarang={pk_giling:'PK hasil giling',pk_tumpukan:'PK tumpukan',barang:'Barang berkarung',curah_barang:'Barang curah',curah:'Hasil samping curah',karung:'Karung kosong',gabah:'Gabah',gabah_kering:'Gabah kering'};
 const status={aktif:'Aktif',selesai_ditutup:'Selesai & ditutup',perlu_transfer:'Siap / sebagian',diminta:'Menunggu Admin',disetujui:'Siap dipindahkan',siap:'Siap dipindahkan',sebagian:'Dipindahkan sebagian',dikirim:'Dipindahkan sebagian',menunggu_penyelesaian:'Perjalanan belum selesai',selesai:'Selesai',ditutup:'Sisa ditutup',ditolak:'Ditolak',gugur:'Tidak dilanjutkan',dalam_perjalanan:'Menunggu timbang',menunggu_admin:'Selisih · perlu Admin',dibatalkan:'Dibatalkan'};
 let data,busy=false,decision,formAktif=null,pendingPayload=null;
-const pilihan=new Set(),qawal=new URLSearchParams(location.search);
+const pilihan=new Set(),selectionCache=new Map(),qawal=new URLSearchParams(location.search);
+for(const raw of (qawal.get('seleksi')||'').split(',').slice(0,50)){const id=Number(raw);if(Number.isInteger(id)&&id&&Math.abs(id)<=2147483647)pilihan.add(id)}
+let selectionScope=qawal.get('selection_scope')||'';
+const pages={permintaan:1,riwayat:1};let pageSize=[10,20,50,100].includes(Number(qawal.get('per_halaman')))?Number(qawal.get('per_halaman')):20,searchTimer=null;
 let tab=qawal.get('tab')==='riwayat'||qawal.has('pengiriman')||location.hash.startsWith('#perjalanan-')?'riwayat':'permintaan';
+pages[tab]=Math.max(1,Number(qawal.get('halaman'))||1);
 const filters={permintaan:{status:'aktif',asal:'',tujuan:'',jenis:''},riwayat:{status:'',asal:'',tujuan:'',jenis:''}};
 for(const k of ['status','asal','tujuan','jenis'])if(qawal.has(k))filters[tab][k]=qawal.get(k);
 $('#pk-cari').value=(qawal.get('cari')||'').slice(0,200);
@@ -23,21 +27,12 @@ function pesan(t,err=false){if(!root.isConnected)return;$('#pk-pesan').textConte
 function berhasil(t){if(!root.isConnected)return;pesan(t);const el=$('#pk-pesan');el.tabIndex=-1;el.focus({preventScroll:true})}
 // Kelompok mengikuti status dokumen, bukan tombol, stok bebas atau sisa.
 // Seluruh alokasi PK lama dapat masih dalam perjalanan meski sisa kirim nol.
-function aktif(r){return ['diminta','disetujui','dikirim'].includes(r.status)}
-function berakhir(r){return ['selesai','ditolak','gugur'].includes(r.status)}
-function fase(r){if(aktif(r)&&Number(r.perjalanan_kg)>0&&!Number(r.selesai_kg))return 'menunggu_penyelesaian';if(r.status==='disetujui')return Number(r.selesai_kg)>0?'sebagian':'siap';if(r.status==='dikirim')return 'sebagian';if(['selesai','gugur'].includes(r.status)&&Number(r.disetujui)>0&&Number(r.sisa)>0)return 'ditutup';return r.status}
-function mode(r){return data.admin&&r.status==='diminta'&&Number(r.bebas)>0?'setujui':(r.boleh_catat??data.boleh_kirim)&&['disetujui','dikirim'].includes(r.status)&&Number(r.sisa)>0&&(r.id>0||Number(r.bebas)>0)?'kirim':''}
-function berikutnya(r){
- if(berakhir(r))return 'Tidak ada pelaksanaan lanjutan. Keputusan tersimpan di detail.';
- if(r.status==='diminta')return data.admin?(Number(r.bebas)>0?'Periksa jumlah dan tujuan, lalu setujui permintaan.':'Periksa ketersediaan sumber atau keputusan permintaan di detail.'):'Menunggu Admin memeriksa permintaan.';
- const parts=[];
- if(Number(r.perjalanan_kg)>0){
-  const selisih=data.pengiriman.some(j=>j.status==='menunggu_admin'&&j.items.some(i=>i.permintaan_id===r.id));
-  parts.push(selisih?(data.admin?'Periksa selisih perjalanan lama melalui detail.':'Menunggu Admin memeriksa selisih perjalanan lama.'):(data.admin?'Periksa penyelesaian perjalanan lama.':'Menunggu penyelesaian perjalanan lama.'));
- }
- if(aktif(r)&&Number(r.sisa)>0)parts.push(mode(r)==='kirim'?'Catat jumlah aktual setelah barang dipindahkan.':(r.boleh_catat??data.boleh_kirim)?'Ketersediaan sumber perlu diperiksa Admin.':'Menunggu operator gudang asal mencatat pelaksanaan.');
- return parts.join(' ')||(aktif(r)?'Admin perlu memeriksa penyelesaian catatan ini.':'Periksa status pada detail.');
-}
+function aktif(r){return !!r.workflow?.active}
+function berakhir(r){return !!r.workflow?.ended}
+function fase(r){return r.workflow?.phase||r.status}
+function mode(r){return r.workflow?.primary_action||''}
+function berikutnya(r){return r.workflow?.next_step||'Periksa status pada detail.'}
+function allowed(r,action){return (r.workflow?.allowed_actions||[]).includes(action)}
 function totalKiriman(j){return [(Number(j.total)||!Number(j.lembar))?fmt(j.total):'',Number(j.lembar)?qfmt({satuan:'lembar'},j.lembar):''].filter(Boolean).join(' · ')}
 function qfmt(r,n){return Number(n||0).toLocaleString('id-ID',{maximumFractionDigits:2})+' '+(r.satuan||'kg')}
 function ref(r){return r.nomor?(r.jenis_dokumen==='perintah'?'Perintah ':'')+r.nomor:(r.jenis_dokumen==='perintah'?'Perintah #':'Permintaan #')+r.id}
@@ -45,30 +40,21 @@ function tujuan(r){return [r.tujuan_pabrik||r.tujuan_lokasi?.pabrik_nama||'Pabri
 function asal(r){return [r.asal_lokasi?.pabrik_nama||'Pabrik belum ditetapkan',r.asal_lokasi?.gudang_nama||r.asal].filter(Boolean).join(' → ')}
 function lokasiRingkas(l){return [l?.pabrik_nama||'Pabrik belum ditetapkan',l?.gudang_nama||l?.nama,l?.penempatan].filter(Boolean).join(' → ')}
 function badge(k){const flag=['selesai'].includes(k)?'done':['gugur','ditolak','dibatalkan','ditutup'].includes(k)?'cancel':'wait';return `<span class="riwayat-status riwayat-status--${flag}">${esc(status[k]||k)}</span>`}
-function urlSimpan(){
+function urlSimpan(push=false){
  if(!root.isConnected)return;
- const q=new URLSearchParams();q.set('tab',tab);q.set('status',filters[tab].status||'');
+ const q=new URLSearchParams();q.set('tab',tab);q.set('status',filters[tab].status||'');q.set('halaman',String(pages[tab]));q.set('per_halaman',String(pageSize));
  for(const [k,v] of Object.entries(filters[tab]))if(v)q.set(k,v);
  if($('#pk-cari').value.trim())q.set('cari',$('#pk-cari').value.trim());
- history.replaceState(history.state,'','/transfer-bertahap?'+q);
+ if(pilihan.size){q.set('seleksi',[...pilihan].join(','));q.set('selection_scope',data?.selection_scope||selectionScope)}
+ history[push?'pushState':'replaceState'](history.state,'','/transfer-bertahap?'+q);
 }
-function tipe(r){return r.sumber_jenis||r.item?.sumber_jenis||'pk_giling'}
 function targetKey(r,riwayat=false){const t=riwayat?r.lintasan.tujuan:r;return t.silo_id?'silo:'+t.silo_id:'gudang:'+(t.gudang_id||t.tujuan_id||data.gudang_tujuan.id)}
-function cocok(r,riwayat=false){
- const f=filters[tab],q=$('#pk-cari').value.trim().toLocaleLowerCase('id-ID');
- const asal=riwayat?r.lintasan.asal.gudang_id:r.asal_id;
- const target=riwayat?r.lintasan.tujuan.silo_id:r.silo_id;
- const text=riwayat?[`Transfer #${r.id}`,r.nomor,...r.items.map(i=>i.pemilik),lokasiRingkas(r.lintasan.asal),lokasiRingkas(r.lintasan.tujuan),r.nomor_polisi,r.nama_sopir,r.lintasan.asal.nama,r.lintasan.tujuan.nama,...r.items.flatMap(i=>[i.lot,data.permintaan.find(x=>x.id===i.permintaan_id)?.pemilik])]:[r.lot,r.pemilik,r.peminta,r.asal,tujuan(r),`${esc(ref(r))}`];
- const statusCocok=!f.status||(!riwayat&&f.status==='aktif'?aktif(r):!riwayat&&f.status==='selesai_ditutup'?berakhir(r):!riwayat&&f.status==='perlu_transfer'?['disetujui','dikirim'].includes(r.status):(riwayat?r.status:fase(r))===f.status);
- return (!q||text.join(' ').toLocaleLowerCase('id-ID').includes(q))&&statusCocok&&(!f.asal||String(asal)===f.asal)&&(!f.jenis||tipe(r)===f.jenis)&&(!f.tujuan||targetKey(r,riwayat)===f.tujuan||(f.tujuan==='ditumpuk'&&!target));
-}
 function kosong(nama,permintaan=false){
  if(permintaan)return `<div class="tp-kosong"><h3>${filters.permintaan.status==='aktif'?'Tidak ada permintaan aktif yang sesuai':'Tidak ada permintaan yang sesuai'}</h3><p>Permintaan yang ditolak, ditutup, atau selesai tetap tersedia di Selesai &amp; ditutup. Pencarian dan filter lain tetap dipakai.</p><div class="tp-actions"><button class="btn" type="button" data-status-permintaan="selesai_ditutup">Lihat selesai &amp; ditutup</button><button class="btn" type="button" data-status-permintaan="">Cari di semua status</button></div></div>`;
  return `<div class="tp-kosong"><h3>Tidak ada ${nama} yang sesuai</h3><p>Periksa pencarian atau tampilkan semua status.</p><button class="btn" type="button" data-semua>Tampilkan semua</button></div>`;
 }
-function riwayatRows(){
- return data.pengiriman.flatMap(j=>j.items.map((i,n)=>({...j,status:j.status==='selesai'&&Number(i.jumlah??i.berat_kg)===0?'dibatalkan':j.status,items:[i],item:i,nomor:i.nomor||j.nomor||`Transfer #${j.id}`,waktu:i.waktu||j.waktu,baris_kunci:`${j.id}-${n}`,urutan:n}))).sort((a,b)=>new Date(b.waktu)-new Date(a.waktu));
-}
+function riwayatRows(){return data.page?.history_rows||[]}
+
 function renderRiwayat(rows){
  const unit=i=>Number(i.jumlah??i.berat_kg??0).toLocaleString('id-ID',{maximumFractionDigits:2})+' '+(i.satuan||'kg');
  const place=j=>j.item.sumber_jenis==='pk_tumpukan'?'Tumpukan':j.jenis_transfer==='barang'&&j.item.jenis_transfer!=='barang'?'Tumpukan':j.lintasan.tujuan.penempatan||j.lintasan.tujuan.nama.split(' · ')[0];
@@ -79,8 +65,8 @@ function renderRiwayat(rows){
  const link=j=>j.lama?`href="${esc(j.detail_url)}"`:`href="/transfer-bertahap?tab=riwayat&amp;pengiriman=${j.id}" data-detail="transfer" data-id="${j.id}"`;
  const owner=j=>j.item.nama_pemilik||j.item.pemilik||data.permintaan.find(r=>r.id===j.item.permintaan_id)?.pemilik||'Pabrik';
  const jasa=j=>j.item.jasa??!!j.item.jasa_id;
- const mass=rows.reduce((n,j)=>n+(j.status==='selesai'?Number(j.item.berat_kg||0):0),0),lembar=rows.reduce((n,j)=>n+(j.status==='selesai'&&j.item.satuan==='lembar'?Number(j.item.jumlah||0):0),0);
- $('#pk-history-stats').innerHTML=`<div><span>Catatan lot ditampilkan</span><strong>${rows.length}</strong></div><div><span>Total transfer efektif</span><strong>${fmt(mass)}${lembar?' · '+lembar.toLocaleString('id-ID')+' lembar':''}</strong></div><div><span>Catatan dibatalkan</span><strong>${rows.filter(j=>j.status==='dibatalkan').length}</strong></div>`;
+ const mass=data.page?.totals?.kg??0,lembar=Number(data.page?.totals?.sheets??0);
+ $('#pk-history-stats').innerHTML=`<div><span>Catatan lot sesuai filter</span><strong>${data.page?.total??rows.length}</strong></div><div><span>Total transfer efektif</span><strong>${fmt(mass)}${lembar?' · '+lembar.toLocaleString('id-ID')+' lembar':''}</strong></div><div><span>Catatan dibatalkan</span><strong>${data.page?.totals?.cancelled??0}</strong></div>`;
  if(!rows.length){$('#pk-jalan').innerHTML=kosong('transfer');return}
  const mobile=rows.map(j=>`<article class="padat padat--diam padat--pindah_pk" data-history-card role="link" tabindex="0"><div><div class="padat__atas"><span class="padat__nama padat__nama--kode"><a ${link(j)}>${esc(j.nomor)}</a> · ${esc(new Date(j.waktu).toLocaleDateString('id-ID',{day:'2-digit',month:'2-digit'}))}</span><span class="padat__nilai ${j.status==='dibatalkan'?'padat__nilai--kosong':''}">${esc(unit(j.item))}</span></div><p class="tp-history-owner">${esc(owner(j))} <span class="riwayat-status riwayat-status--${jasa(j)?'jasa':'pabrik'}">${jasa(j)?'Jasa':'Bukan jasa'}</span></p><dl class="fakta"><div class="tp-history-lot"><dt>Barang / lot asal</dt><dd>${esc(j.item.lot)}</dd></div><div><dt>Asal</dt><dd>${esc(site(j,'asal'))}<small>${esc(wh(j,'asal'))}</small></dd></div><div><dt>Tujuan</dt><dd>${esc(site(j,'tujuan'))}<small>${esc(wh(j,'tujuan'))}</small><small>${esc(place(j))}</small></dd></div></dl><p><span class="riwayat-status riwayat-status--${flag(j)}">${esc(label(j))}</span></p>${j.status==='dibatalkan'?'<div class="nota nota--buruk"><span aria-hidden="true">✕</span><span>Catatan ini tidak dihitung sebagai transfer aktif.</span></div>':''}<a class="btn btn--kecil" ${link(j)}>Lihat detail lengkap →</a></div></article>`).join('');
  const desktop=rows.map(j=>`<details class="riwayat-desktop-row"><summary class="riwayat-desktop-grid riwayat-desktop-grid--transfer" data-history-card><span class="riwayat-desktop-lot"><strong><a ${link(j)}>${esc(j.nomor)}</a></strong><small>${esc(waktu(j.waktu))}</small></span><span class="riwayat-desktop-owner">${esc(owner(j))}<small><span class="riwayat-status riwayat-status--${jasa(j)?'jasa':'pabrik'}">${jasa(j)?'Jasa':'Bukan jasa'}</span></small></span><span>${esc(j.item.lot)}</span><span>${esc(site(j,'asal'))}<small class="tp-history-sub">${esc(wh(j,'asal'))}</small></span><span>${esc(site(j,'tujuan'))}<small class="tp-history-sub">${esc(wh(j,'tujuan'))}</small><small class="tp-history-sub">${esc(place(j))}</small></span><span class="riwayat-desktop-number">${esc(unit(j.item))}</span><span><span class="riwayat-status riwayat-status--${flag(j)}">${esc(label(j))}</span></span></summary></details>`).join('');
@@ -93,9 +79,9 @@ function renderPermintaan(rows){
  const jumlah=r=>{const siap=['disetujui','dikirim'].includes(r.status),akhir=['selesai','gugur'].includes(r.status);return `<strong>${qfmt(r,siap?r.sisa:akhir?r.selesai_kg:r.diminta)}</strong><small>${siap?(r.jenis_dokumen==='perintah'?'Sisa perintah':'Sisa persetujuan'):akhir?'Dipindahkan':r.jenis_dokumen==='perintah'?'Diperintahkan':'Diminta'}</small>${siap&&Number(r.selesai_kg)>0?`<small>${qfmt(r,r.selesai_kg)} sudah dipindahkan</small>`:''}`};
  const lokasi=(r,side)=>{const l=side==='asal'?r.asal_lokasi:r.tujuan_lokasi;return `<span>${esc(l?.pabrik_nama||'Pabrik belum ditetapkan')}</span><small>${esc(side==='asal'?l?.gudang_nama||r.asal:r.tujuan_gudang||l?.gudang_nama||data.gudang_tujuan.nama)}</small>${side==='tujuan'?`<small>${esc(r.tujuan_nama||'Menunggu pilihan Admin')}</small>`:''}`};
  const aksi=(r,desktop=false)=>`${badge(fase(r))}<p class="tp-next">${esc(berikutnya(r))}</p><div class="tp-actions">${mode(r)?`<button class="btn btn--kecil" type="button" data-catatan="${r.id}">${mode(r)==='setujui'?'Periksa & setujui':'Catat transfer'}</button>`:''}${!desktop||!mode(r)?`<button class="btn btn--kecil" type="button" data-detail="permintaan" data-id="${r.id}">Lihat detail</button>`:''}</div>`;
- // GET memuat seluruh permintaan dalam cakupan, tanpa batas/paginasi riwayat.
- // Angka kelompok tidak diambil dari baris hasil pencarian/filter yang terlihat.
- $('#pk-request-stats').innerHTML=[['aktif','Aktif',data.permintaan.filter(aktif).length],['selesai_ditutup','Selesai & ditutup',data.permintaan.filter(berakhir).length],['','Semua',data.permintaan.length]].map(([value,label,n])=>`<button type="button" data-status-permintaan="${value}" aria-pressed="${filters.permintaan.status===value}" aria-label="${esc(label)} · ${n} permintaan"><span>${esc(label)}</span><strong>${n}</strong></button>`).join('');
+ // Angka kelompok dihitung server untuk seluruh cakupan, sebelum paginasi.
+ // Baris pendukung pilihan/detail tidak ikut menjadi anggota halaman.
+ $('#pk-request-stats').innerHTML=[['aktif','Aktif',data.page?.group_counts.active??0],['selesai_ditutup','Selesai & ditutup',data.page?.group_counts.ended??0],['','Semua',data.page?.group_counts.requests??data.permintaan.length]].map(([value,label,n])=>`<button type="button" data-status-permintaan="${value}" aria-pressed="${filters.permintaan.status===value}" aria-label="${esc(label)} · ${n} permintaan"><span>${esc(label)}</span><strong>${n}</strong></button>`).join('');
  if(!rows.length){$('#pk-daftar').innerHTML=kosong('permintaan atau perintah',true);return}
  const mobile=rows.map(r=>`<article class="padat padat--diam padat--pindah_pk tp-request" data-request-id="${r.id}"><div><div class="padat__atas"><span class="tp-request-code">${pilih(r)}<span class="padat__nama padat__nama--kode">${doc(r)}<small>${esc(waktu(r.waktu))}</small></span></span><span class="padat__nilai">${qfmt(r,r.diminta)}</span></div><p class="tp-history-owner">${nama(r)}</p><dl class="fakta"><div class="tp-history-lot"><dt>Barang / lot asal</dt><dd>${esc(r.lot)}</dd></div><div><dt>Asal</dt><dd>${lokasi(r,'asal')}</dd></div><div><dt>Tujuan</dt><dd>${lokasi(r,'tujuan')}</dd></div></dl>${r.status!=='diminta'?`<p class="tp-meta">${r.jenis_dokumen==='perintah'?'Batas perintah':'Disetujui'} ${qfmt(r,r.disetujui)} · dipindahkan ${qfmt(r,r.selesai_kg)}<br>Sisa ${qfmt(r,r.sisa)}</p>`:''}<div class="tp-request-actions">${aksi(r)}</div></div></article>`).join('');
  const desktop=rows.map(r=>`<div class="riwayat-desktop-row"><div class="riwayat-desktop-grid riwayat-desktop-grid--transfer tp-request-grid"><span class="riwayat-desktop-lot tp-request-code">${pilih(r)}<span><strong>${doc(r)}</strong><small>${esc(waktu(r.waktu))}</small></span></span><span class="riwayat-desktop-owner">${nama(r)}</span><span>${esc(r.lot)}</span><span>${lokasi(r,'asal')}</span><span>${lokasi(r,'tujuan')}</span><span class="riwayat-desktop-number">${jumlah(r)}</span><span class="tp-request-actions">${aksi(r,true)}</span></div></div>`).join('');
@@ -105,22 +91,32 @@ function render(){
  if(!data)return;
  root.querySelectorAll('[data-pk-tab]').forEach(a=>{if(a.dataset.pkTab===tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  $('#pk-permintaan').hidden=tab!=='permintaan';$('#pk-perjalanan').hidden=tab!=='riwayat';
- const jumlahAktif=data.permintaan.filter(aktif).length;
- $('#pk-jumlah-permintaan').textContent=jumlahAktif;$('#pk-jumlah-permintaan').setAttribute('aria-label',jumlahAktif+' aktif');$('#pk-jumlah-riwayat').textContent=riwayatRows().length;
+ const jumlahAktif=data.page?.group_counts.active??0;
+ $('#pk-jumlah-permintaan').textContent=jumlahAktif;$('#pk-jumlah-permintaan').setAttribute('aria-label',jumlahAktif+' aktif');$('#pk-jumlah-riwayat').textContent=data.page?.group_counts.history??0;
  $('#pk-arahan').textContent=tab==='riwayat'?'Buka detail untuk memeriksa transfer dan jejak koreksi.':data.admin?'Setujui permintaan operator atau buat perintah langsung. Stok berpindah saat operator asal mencatat pelaksanaan.':'Catat transfer yang siap setelah barang dipindahkan. Permintaan barang dapat diajukan untuk gudang kerja ini.';
- const rs=data.permintaan.filter(r=>cocok(r)),js=riwayatRows().filter(r=>cocok(r,true));
+ const visible=new Set(data.page?.request_ids||data.permintaan.map(r=>r.id));
+ const rs=data.permintaan.filter(r=>visible.has(r.id)),js=riwayatRows();
  renderPermintaan(rs);
  renderRiwayat(js);
  const audits=(data.koreksi||[]).filter(k=>!$('#pk-cari').value.trim()||[k.alasan,...(k.ringkasan||[])].join(' ').toLowerCase().includes($('#pk-cari').value.trim().toLowerCase()));
  $('#pk-audit').innerHTML=data.admin&&audits.length?`<details><summary>Riwayat koreksi Admin · ${audits.length}</summary><ul>${audits.map(k=>`<li><strong>Koreksi #${k.id}</strong> · ${esc(waktu(k.waktu))}<p>${esc(k.alasan)}</p>${k.ringkasan?.length?`<ul>${k.ringkasan.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</li>`).join('')}</ul></details>`:'';
  const f=filters[tab];$('#pk-filter-buka').textContent='Filter'+(Object.values(f).some(Boolean)?' · '+Object.values(f).filter(Boolean).length:'');
- $('#pk-ringkasan').textContent=(tab==='permintaan'?`${rs.length} dari ${data.permintaan.length} permintaan`:`${js.length} dari ${riwayatRows().length} catatan lot`)+(f.status?' · '+(status[f.status]||f.status):' · Semua status');
+ $('#pk-ringkasan').textContent=(data.page?`${data.page.from_item}–${data.page.to_item} dari ${data.page.total} ${tab==='permintaan'?'permintaan':'catatan lot'}`:'')+(f.status?' · '+(status[f.status]||f.status):' · Semua status');
+ renderPage();
  selected();
 }
-function rowsDipilih(){return data.permintaan.filter(r=>pilihan.has(r.id))}
-function gabungan(rows){return rows.every(r=>r.asal_id===rows[0].asal_id&&(r.tujuan_id||data.gudang_tujuan.id)===(rows[0].tujuan_id||data.gudang_tujuan.id)&&r.silo_id===rows[0].silo_id&&r.pemilik_kunci===rows[0].pemilik_kunci)}
+function refreshFilter(push=true){pages[tab]=1;urlSimpan(push);return load({paksa:true})}
+function renderPage(){
+ const box=$('#pk-pages');if(!box||!data.page)return;const p=data.page;
+ box.innerHTML=`<label>Item per halaman <select class="fld" data-page-size>${[10,20,50,100].map(n=>`<option value="${n}" ${n===p.size?'selected':''}>${n}</option>`).join('')}</select></label><span>${p.from_item}–${p.to_item} dari ${p.total}</span><div class="tp-actions"><button class="btn" type="button" data-page-prev ${p.page<=1?'disabled':''}>Sebelumnya</button><span data-page-status tabindex="-1">Halaman ${p.page} / ${p.pages}</span><button class="btn" type="button" data-page-next ${p.page>=p.pages?'disabled':''}>Berikutnya</button></div>`;
+}
+root.addEventListener('change',e=>{if(e.target.matches('[data-page-size]')){pageSize=Number(e.target.value);refreshFilter()}});
+root.addEventListener('click',e=>{const prev=e.target.closest('[data-page-prev]'),next=e.target.closest('[data-page-next]');if(!prev&&!next)return;if(busy)return;pages[tab]+=next?1:-1;urlSimpan(true);load({paksa:true}).then(()=>{const button=$('#pk-pages [data-page-'+(next?'next':'prev')+']');(button&&!button.disabled?button:$('#pk-pages [data-page-status]'))?.focus({preventScroll:true})})});
+function pasangHistory(){pasang(window,'popstate',()=>{if(!root.isConnected||busy)return;const q=new URLSearchParams(location.search);tab=q.get('tab')==='riwayat'?'riwayat':'permintaan';for(const k of ['status','asal','tujuan','jenis'])filters[tab][k]=q.get(k)||(k==='status'&&!q.has(k)&&tab==='permintaan'?'aktif':'');$('#pk-cari').value=q.get('cari')||'';pages[tab]=Math.max(1,Number(q.get('halaman'))||1);pageSize=[10,20,50,100].includes(Number(q.get('per_halaman')))?Number(q.get('per_halaman')):20;load({paksa:true})})}
+function rowsDipilih(){return [...pilihan].map(id=>data.permintaan.find(r=>r.id===id)||selectionCache.get(id)).filter(Boolean)}
+function gabungan(rows){return rows.every(r=>r.workflow?.group_key===rows[0].workflow?.group_key)}
 function selected(){
- const rows=rowsDipilih(),m=rows[0]&&mode(rows[0]),sah=rows.length<=50&&(m==='setujui'||gabungan(rows));
+ const rows=rowsDipilih(),m=rows[0]&&mode(rows[0]),sah=!!m&&rows.length<=50&&rows.every(r=>mode(r)===m)&&(m==='setujui'||gabungan(rows));
  $('#pk-pilihan').hidden=!rows.length;$('#pk-terpilih').textContent=`${rows.length} permintaan dipilih`;
  $('#pk-buka-form').textContent=m==='setujui'?`Periksa ${rows.length} permintaan`:`Catat transfer · ${rows.length} lot`;$('#pk-buka-form').disabled=!sah;
  $('#pk-pilihan-pesan').textContent=rows.length>50?'Pilih maksimal 50 permintaan sekaligus.':sah?(m==='kirim'?'Asal, tujuan, dan pemilik sama.':'Jumlah dan tujuan diperiksa per lot.'):'Pilih lot dengan asal, tujuan, dan pemilik yang sama untuk dicatat bersama.';
@@ -130,6 +126,7 @@ function selected(){
 // hanya tindakan pengguna yang boleh mengirim/mengulang POST.
 let membaca=false,ditunda=null,sidikData='',terakhirSegar=null,pengaturSegar=null,pembaca=null,putaranBaca=0;
 const pasang=window.PINDAH?.pasang||((target,event,handler)=>target.addEventListener(event,handler));
+pasangHistory();
 function kesegaran(state,text){
  const el=$('#tp-segar');el.dataset.status=state;
  el.setAttribute('aria-live',state==='gagal'||state==='tertunda'?'polite':'off');
@@ -149,6 +146,10 @@ function terapkanData(next,force=false){
   ditunda=next;kesegaran('tertunda','Data baru tersedia. Daftar diperbarui setelah isian, pilihan, atau fokus selesai.');return true;
  }
  data=next;sidikData=sidik;ditunda=null;root._transferData=data;
+ if(pilihan.size&&selectionScope!==data.selection_scope){pilihan.clear();selectionCache.clear();pesan('Pilihan lama dilepas karena konteks petugas atau gudang berbeda.');urlSimpan()}
+ selectionScope=data.selection_scope||'';
+ if(data.page){pages[tab]=data.page.page;pageSize=data.page.size}
+ for(const id of [...pilihan]){const row=data.permintaan.find(r=>r.id===id);if(row)selectionCache.set(id,row);else{pilihan.delete(id);selectionCache.delete(id)}}
  root.dispatchEvent(new CustomEvent('transfer-data',{detail:data}));render();
  $('#tp-permintaan-konteks').hidden=data.admin||!data.gudang_kerja;
  $('#tp-gudang-kerja').textContent=data.gudang_kerja?lokasiRingkas(data.gudang_kerja):'';
@@ -162,7 +163,11 @@ async function load({paksa=false}={}){
  membaca=true;root.setAttribute('aria-busy','true');pembaca=new AbortController();
  if(!data)kesegaran('memuat','Memuat data…');
  try{
-  const response=await fetch('/api/transfer-bertahap',{cache:'no-store',signal:pembaca.signal});
+  const q=new URLSearchParams({paginasi:'1',tab,status:filters[tab].status||'',halaman:String(pages[tab]),per_halaman:String(pageSize),cari:$('#pk-cari').value.trim()});
+  for(const k of ['asal','tujuan','jenis'])if(filters[tab][k])q.set(k,filters[tab][k]);
+  if(pilihan.size)q.set('seleksi',[...pilihan].join(','));
+  for(const k of ['permintaan','pengiriman'])if(qawal.has(k))q.set(k,qawal.get(k));
+  const response=await fetch('/api/transfer-bertahap?'+q,{cache:'no-store',signal:pembaca.signal});
   if(!response.ok)throw Error(response.status===401?'Sesi perlu dibuka ulang. Muat ulang halaman setelah masuk.':'Data belum dapat diperbarui.');
   const next=await response.json();if(!root.isConnected||putaran!==putaranBaca)return false;
   terakhirSegar=new Date();return terapkanData(next,paksa||!data);
@@ -192,9 +197,9 @@ function bukaDetail(jenis,id){
   html+=`<p class="bantu">${esc(berikutnya(r))}</p><p class="bantu">Permintaan dan persetujuan belum mengurangi stok. Stok berubah ketika transfer dicatat.</p><div class="tp-actions">`;
   if(mode(r))html+=`<button class="btn btn--utama" type="button" data-catatan="${r.id}">${mode(r)==='setujui'?'Periksa & setujui':'Catat transfer'}</button>`;
   if(data.admin){
-   if(r.status==='diminta')html+=`<button class="btn" type="button" data-action="tolak" data-id="${r.id}">Tolak permintaan</button>`;
-   if(['disetujui','dikirim'].includes(r.status)&&Number(r.sisa)>0)html+=`<button class="btn" type="button" data-action="tutup-sisa" data-id="${r.id}">${r.jenis_dokumen==='perintah'?'Tutup sisa perintah':'Tutup sisa persetujuan'}</button>`;
-   if(r.status==='diminta'||Number(r.disetujui)>0)html+=`<button class="btn" type="button" data-koreksi="permintaan" data-id="${r.id}">${r.jenis_dokumen==='perintah'?'Koreksi perintah':'Koreksi permintaan'}</button>`;
+   if(allowed(r,'tolak'))html+=`<button class="btn" type="button" data-action="tolak" data-id="${r.id}">Tolak permintaan</button>`;
+   if(allowed(r,'tutup-sisa'))html+=`<button class="btn" type="button" data-action="tutup-sisa" data-id="${r.id}">${r.jenis_dokumen==='perintah'?'Tutup sisa perintah':'Tutup sisa persetujuan'}</button>`;
+   if(allowed(r,'koreksi'))html+=`<button class="btn" type="button" data-koreksi="permintaan" data-id="${r.id}">${r.jenis_dokumen==='perintah'?'Koreksi perintah':'Koreksi permintaan'}</button>`;
   }
   const journeys=data.pengiriman.filter(j=>j.items.some(i=>i.permintaan_id===r.id));
   for(const j of journeys)html+=`<button class="btn" type="button" data-detail="transfer" data-id="${j.id}">${esc(j.nomor||'Transfer #'+j.id)} · ${totalKiriman(j)}</button>`;
@@ -202,12 +207,12 @@ function bukaDetail(jenis,id){
  }else{
   html=badge(r.status)+dl([['Waktu pencatatan',waktu(r.waktu)],['Asal',lokasiRingkas(r.lintasan.asal)],['Tujuan',lokasiRingkas(r.lintasan.tujuan)],['Total transfer efektif',totalKiriman(r)]]);
   if(r.pakai_kendaraan)html+=dl([['Nomor polisi',r.nomor_polisi],['Sopir',r.nama_sopir],['Hasil timbang',r.bobot_timbang_kg===null?'Belum tersedia':fmt(r.bobot_timbang_kg)],['Selisih',r.selisih_kg===null?'Belum tersedia':fmt(r.selisih_kg)]]);
-  html+='<div class="tp-detail-lot">'+r.items.map(i=>`<h3>${esc(i.lot)}</h3><p>${qfmt(i,i.jumlah??i.berat_kg)}${i.satuan==='karung'?' · '+fmt(i.berat_kg):''}</p><div class="tp-actions"><button class="btn" type="button" data-detail="permintaan" data-id="${i.permintaan_id}">Lihat ${esc(ref(data.permintaan.find(r=>r.id===i.permintaan_id)||{id:i.permintaan_id}))}</button>${i.transfer_id&&data.boleh_kirim?`<a class="btn" href="/riwayat-transfer/${i.transfer_id}">Rincian stok & bahan</a>`:''}${data.admin&&!r.pakai_kendaraan&&(i.id<0||r.status==='selesai'&&Number(i.berat_kg)>0)?`<button class="btn" type="button" data-koreksi="transfer" data-id="${i.id}">Koreksi jumlah</button>`:''}</div>`).join('')+'</div>';
+  html+='<div class="tp-detail-lot">'+r.items.map(i=>`<h3>${esc(i.lot)}</h3><p>${qfmt(i,i.jumlah??i.berat_kg)}${i.satuan==='karung'?' · '+fmt(i.berat_kg):''}</p><div class="tp-actions"><button class="btn" type="button" data-detail="permintaan" data-id="${i.permintaan_id}">Lihat ${esc(ref(data.permintaan.find(r=>r.id===i.permintaan_id)||{id:i.permintaan_id}))}</button>${i.transfer_id&&data.boleh_kirim?`<a class="btn" href="/riwayat-transfer/${i.transfer_id}">Rincian stok & bahan</a>`:''}${i.can_correct?`<button class="btn" type="button" data-koreksi="transfer" data-id="${i.id}">Koreksi jumlah</button>`:''}</div>`).join('')+'</div>';
   if(r.alasan)html+=`<p>Alasan: ${esc(r.alasan)}</p>`;
   html+='<div class="tp-actions">';
   if(r.pakai_kendaraan&&root.dataset.tera&&(r.tiket_id||r.status==='dalam_perjalanan'))html+=`<a class="btn" href="${esc(root.dataset.tera)}/timbangan/${r.tiket_id?'transaksi/'+r.tiket_id:'timbang/TRANSFER?pengiriman_pk_id='+r.id}">${r.tiket_id?'Lihat tiket timbang':'Buka timbang perjalanan'}</a>`;
-  if(data.admin&&r.status==='menunggu_admin')html+=`<button class="btn" type="button" data-action="terima-selisih" data-id="${r.id}">Periksa & terima selisih</button>`;
-  if(data.admin&&r.status==='dalam_perjalanan'&&!r.tiket_id)html+=`<button class="btn" type="button" data-action="batal" data-id="${r.id}">Batalkan perjalanan</button>`;
+  if(r.allowed_actions?.includes('terima-selisih'))html+=`<button class="btn" type="button" data-action="terima-selisih" data-id="${r.id}">Periksa & terima selisih</button>`;
+  if(r.allowed_actions?.includes('batal'))html+=`<button class="btn" type="button" data-action="batal" data-id="${r.id}">Batalkan perjalanan</button>`;
   html+='</div>';
  }
  $('#pk-detail-isi').innerHTML=html;if(!$('#pk-detail').open)$('#pk-detail').showModal();else $('#pk-detail').scrollTop=0;
@@ -280,33 +285,33 @@ $('#pk-catatan').addEventListener('submit',async e=>{
 $('#pk-form').addEventListener('cancel',e=>{if(busy||pendingPayload)e.preventDefault()});
 root.addEventListener('change',e=>{
  if(e.target.name!=='pilih')return;const id=Number(e.target.value),r=data.permintaan.find(r=>r.id===id);
- if(e.target.checked){const old=rowsDipilih()[0];if(old&&mode(old)!==mode(r)){pilihan.clear();root.querySelectorAll('[name=pilih]').forEach(x=>x.checked=Number(x.value)===id)}pilihan.add(id)}else pilihan.delete(id);root.querySelectorAll('[name=pilih]').forEach(x=>x.checked=pilihan.has(Number(x.value)));selected();terapkanTertunda();
+ if(e.target.checked){selectionCache.set(id,r);const old=rowsDipilih()[0];if(old&&mode(old)!==mode(r)){pilihan.clear();root.querySelectorAll('[name=pilih]').forEach(x=>x.checked=Number(x.value)===id)}pilihan.add(id)}else pilihan.delete(id);root.querySelectorAll('[name=pilih]').forEach(x=>x.checked=pilihan.has(Number(x.value)));selected();urlSimpan();terapkanTertunda();
 });
 function filterBuka(){
  const f=filters[tab],form=$('#pk-filter-form'),opt=(v,n)=>`<option value="${esc(v)}">${esc(n)}</option>`;
  form.elements.jenis.innerHTML=opt('','Semua jenis')+Object.entries(jenisBarang).map(([k,n])=>opt(k,n)).join('');
  form.elements.status.innerHTML=(tab==='permintaan'?opt('aktif',status.aktif)+opt('selesai_ditutup',status.selesai_ditutup):'')+opt('','Semua status')+(tab==='permintaan'?['diminta','perlu_transfer','siap','sebagian','menunggu_penyelesaian','selesai','ditutup','ditolak','gugur']:['selesai','dibatalkan','dalam_perjalanan','menunggu_admin']).map(k=>opt(k,status[k])).join('');
- const origins=new Map([...data.permintaan.map(r=>[r.asal_id,asal(r)]),...data.pengiriman.map(j=>[j.lintasan.asal.gudang_id,lokasiRingkas(j.lintasan.asal)])]);
- const targets=new Map([...data.permintaan.map(r=>[targetKey(r),tujuan(r)]),...data.pengiriman.map(j=>[targetKey(j,true),lokasiRingkas(j.lintasan.tujuan)])]);
+ const origins=new Map((data.tujuan_barang||[]).map(w=>[w.id,w.pabrik_nama+' → '+w.gudang_nama]));
+ const targets=new Map([...(data.tujuan_barang||[]).map(w=>[w.nilai,w.nama]),...(data.tujuan_pk||[]).map(w=>[w.nilai,w.nama])]);
  form.elements.asal.innerHTML=opt('','Semua gudang asal')+[...origins].map(([v,n])=>opt(v,n)).join('');form.elements.tujuan.innerHTML=opt('','Semua tujuan')+[...targets].map(([v,n])=>opt(v,n)).join('');
  for(const k of ['status','asal','tujuan','jenis'])form.elements[k].value=f[k]||'';$('#pk-filter').showModal();
 }
-function semua(){filters[tab]={status:'',asal:'',tujuan:'',jenis:''};$('#pk-cari').value='';render();urlSimpan()}
+function semua(){filters[tab]={status:'',asal:'',tujuan:'',jenis:''};$('#pk-cari').value='';refreshFilter()}
 function pilihStatus(value){
- filters.permintaan.status=value;render();urlSimpan();
+ filters.permintaan.status=value;refreshFilter().then(()=>$('#pk-request-stats').querySelector(`[data-status-permintaan="${value}"]`)?.focus({preventScroll:true}));
  // Render mengganti tombol filter. Kembalikan fokus tindakan keyboard ke
  // tombol kelompok yang baru, tanpa menggulir atau menghapus pencarian.
  $('#pk-request-stats').querySelector(`[data-status-permintaan="${value}"]`)?.focus({preventScroll:true});
 }
-$('#pk-filter-form').addEventListener('submit',e=>{e.preventDefault();for(const k of ['status','asal','tujuan','jenis'])filters[tab][k]=e.target.elements[k].value;$('#pk-filter').close();render();urlSimpan()});
+$('#pk-filter-form').addEventListener('submit',e=>{e.preventDefault();for(const k of ['status','asal','tujuan','jenis'])filters[tab][k]=e.target.elements[k].value;$('#pk-filter').close();refreshFilter()});
 $('#pk-filter-reset').onclick=()=>{$('#pk-filter').close();semua()};
-$('#pk-pencarian').addEventListener('submit',e=>{e.preventDefault();render();urlSimpan()});
-$('#pk-cari').addEventListener('input',()=>{if(data){render();urlSimpan()}});
+$('#pk-pencarian').addEventListener('submit',e=>{e.preventDefault();clearTimeout(searchTimer);refreshFilter()});
+$('#pk-cari').addEventListener('input',()=>{clearTimeout(searchTimer);if(data)searchTimer=setTimeout(()=>refreshFilter(false),250)});
 $('#pk-filter-buka').onclick=()=>data&&filterBuka();
 $('#pk-buka-form').onclick=()=>bukaForm(selected());
 $('#pk-bersihkan').onclick=()=>{pilihan.clear();root.querySelectorAll('[name=pilih]').forEach(x=>x.checked=false);selected();terapkanTertunda()};
 root.addEventListener('click',e=>{
- const a=e.target.closest('[data-pk-tab]');if(a){e.preventDefault();if(data&&!busy){tab=a.dataset.pkTab;render();urlSimpan()}return}
+ const a=e.target.closest('[data-pk-tab]');if(a){e.preventDefault();if(data&&!busy){tab=a.dataset.pkTab;urlSimpan(true);load({paksa:true})}return}
  const close=e.target.closest('[data-tutup]');if(close&&!busy){close.closest('dialog').close();return}
  if(busy)return;
  const kelompok=e.target.closest('[data-status-permintaan]');if(kelompok){pilihStatus(kelompok.dataset.statusPermintaan);return}

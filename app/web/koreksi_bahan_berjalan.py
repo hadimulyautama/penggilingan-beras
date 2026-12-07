@@ -70,7 +70,13 @@ async def tulis(jenis:str,kode:str,tahap:str,req:Rancangan,user:User=Depends(pen
         except IntegrityError:
             await db.rollback();raise HTTPException(409,'Hubungan sumber atau saldo berubah. Tidak ada koreksi tersimpan; pertahankan isian dan periksa kembali data terkait.')
         except (ValueError,Gudang2Error,MillingError) as e:
-            await db.rollback();raise HTTPException(409,str(e))
+            await db.rollback()
+            domain=e;seen=set()
+            while not getattr(domain,'reason_code',None) and domain.__cause__ is not None and id(domain) not in seen:
+                seen.add(id(domain));domain=domain.__cause__
+            if getattr(domain,'reason_code',None):
+                return JSONResponse(dict(detail=str(e),reason_code=domain.reason_code,context=domain.context),status_code=409,headers={'Cache-Control':'no-store'})
+            raise HTTPException(409,str(e))
     return JSONResponse(d,headers={'Cache-Control':'no-store'})
 
 @router.get('/api/actions/koreksi-bahan-status/{kunci}')
