@@ -1,0 +1,32 @@
+mod pelanggan;
+use laravel::config::database::{ConnectionConfig, Database};
+use laravel::db::sqlx::postgres::PgConnectOptions;
+use laravel::foundation::ApplicationBuilder;
+use laravel::prelude::*;
+use std::str::FromStr;
+pub fn configure() -> ApplicationBuilder {
+    pelanggan::siapkan().expect("Konfigurasi pembaca pelanggan tidak sah");
+    Application::configure()
+        .with_config(|config, _| {
+            let options = PgConnectOptions::from_str(&pelanggan::url())
+                .expect("URL PostgreSQL")
+                .application_name("padiflow-pelanggan-laravel-rust");
+            let database = config.section_mut::<Database>();
+            database.default = "postgres".into();
+            database.add_connection(
+                "postgres",
+                ConnectionConfig::postgres(options)
+                    .max_connections(2)
+                    .acquire_timeout(std::time::Duration::from_millis(750))
+                    .initialize("SET default_transaction_read_only=on")
+                    .initialize("SET statement_timeout='2000ms'"),
+            );
+        })
+        .with_routing(|router, _| {
+            router.api(|route| {
+                route.get("/v1/pelanggan-kledo", pelanggan::index);
+                route.get("/readiness", pelanggan::readiness);
+            });
+            router.health("/up");
+        })
+}

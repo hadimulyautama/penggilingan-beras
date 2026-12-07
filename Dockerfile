@@ -1,5 +1,12 @@
 # Image PadiFlow: FastAPI dan satu pekerja latar dalam satu kontainer.
 # Multi-arch: jalan di ARM64 (Oracle Ampere A1) maupun AMD64.
+FROM rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS rust-reader
+WORKDIR /reader
+ENV CARGO_BUILD_JOBS=1
+COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
+COPY rust-reader/src ./src
+RUN cargo build --locked --release
+
 FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -7,6 +14,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
+COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bin/padiflow-pelanggan-reader
 
 # Dependensi Python. tzdata dibutuhkan ZoneInfo (APP_TIMEZONE=Asia/Jakarta).
 COPY requirements.txt .

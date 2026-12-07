@@ -19,6 +19,8 @@ Operator Gudang 2 boleh mencatat packing dan bekatul (barang berpindah wujud
 di depan matanya); harga, pembelian, dan pengiriman keluar milik staff/admin.
 """
 from __future__ import annotations
+
+from fastapi import Response
 from app.services.jenis_hasil_samping import adalah_samping
 from app.services.stok import adalah_grade_beras
 
@@ -1194,7 +1196,7 @@ async def timbang_keluar_aktif(induk: str = "",
 
 
 @router.get("/actions/pelanggan-kledo")
-async def pelanggan_kledo(user: User = Depends(pengguna_aksi)) -> list[dict]:
+async def pelanggan_kledo(response: Response = None, user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Pelanggan Kledo — dari CERMIN LOKALNYA, bukan dari panggilan ke Kledo.
 
     Dua sebab, dan yang pertama menentukan:
@@ -1217,6 +1219,13 @@ async def pelanggan_kledo(user: User = Depends(pengguna_aksi)) -> list[dict]:
     kiriman: yang ditawarkan dan yang diterima wajib himpunan yang sama.
     """
     wajib(can_see_financials(user))
+    from app.web import pelanggan_rust
+    if response is not None:response.headers["Cache-Control"]="no-store"
+    rows=await pelanggan_rust.baca(user)
+    if rows is not None:
+        if response is not None:response.headers["X-PadiFlow-Pelanggan-Reader"]="laravel-rust"
+        return rows
+    if response is not None:response.headers["X-PadiFlow-Pelanggan-Reader"]="native"
     from app.models import Pelanggan
 
     async with SessionLocal() as db:

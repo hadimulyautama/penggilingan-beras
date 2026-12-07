@@ -71,6 +71,8 @@ log = logging.getLogger("app")
 async def lifespan(app: FastAPI):
     from app.monitoring import pengumpul
     pengumpul.mulai()
+    from app.web import pelanggan_rust
+    await pelanggan_rust.mulai()
     try:
         if settings.peran_proses == 'web':
             yield
@@ -79,6 +81,7 @@ async def lifespan(app: FastAPI):
             async with hidup(app):
                 yield
     finally:
+        await pelanggan_rust.tutup()
         await pengumpul.tutup()
 
 

@@ -1,0 +1,34 @@
+[package]
+name = "padiflow-pelanggan-reader"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Keep `app` as the library name when renaming the package.
+[lib]
+name = "app"
+
+[dependencies]
+laravel-rust = { version = "=0.2.0", default-features = false, features = ["database-postgres"] }
+mimalloc = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["fs", "io-util", "macros"] }
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+base64 = "0.22.1"
+hmac = "0.12.1"
+sha2 = "0.10.9"
+url = "2"
+time = { version = "0.3", features = ["parsing"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+debug = false
+strip = "debuginfo"

@@ -1,0 +1,73 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow internal pelanggan reader",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:<private-port>"
+    }
+  ],
+  "paths": {
+    "/api/v1/pelanggan-kledo": {
+      "get": {
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unchanged local customer choices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": "string",
+                        "pattern": "^[1-9][0-9]*$"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing, expired, invalid or wrong-scope native capability"
+          },
+          "503": {
+            "description": "Reader unavailable; native adapter falls back"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "proof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Reader-Proof"
+      },
+      "signature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Reader-Signature"
+      }
+    }
+  }
+}

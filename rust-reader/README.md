@@ -1,0 +1,36 @@
+# Pembaca pelanggan Laravel for Rust
+
+Satu penggantian baca: `GET /api/actions/pelanggan-kledo`. Native PadiFlow
+memeriksa sesi, akses produk, perusahaan dan `can_see_financials` terlebih dahulu.
+Laravel for Rust resmi **0.2.0**, dikelola Cargo dengan `Cargo.lock`, membaca
+PostgreSQL langsung memakai Query Builder dan transaksi Laravel. Tidak ada
+panggilan Kledo, perubahan skema, penulis, sinkronisasi atau perubahan frontend.
+
+Kontrak tetap daftar `{value: string ID, label: nama}`; hanya kontak Kledo aktif
+yang tidak dihapus, urut nama. Seluruh pilihan tetap mengikuti kontrak widget
+lama. Ini bukan perubahan pagination master pelanggan. Internal REST v1 tertera
+pada `openapi.json`; route internal tidak diterbitkan pada server publik.
+
+Setiap worker Python memiliki satu anak loopback dan pool Laravel maksimal dua
+koneksi (maksimal delapan untuk empat worker native). Koneksi diinisialisasi
+`default_transaction_read_only=on`, timeout statement 2 detik, acquire 750 ms,
+batas pembacaan 3 detik. Setiap transaksi mengecek identitas ruang perusahaan
+yang sama dengan native, termasuk batas sesi lama. Bukti HMAC berumur 2 detik
+hanya diterbitkan setelah otorisasi native; tidak ada cache hasil lintas request.
+Readiness memakai nonce instance dan mengecek database baca-saja tanpa data bisnis.
+
+Kegagalan proses, timeout, kontrak rusak atau flag
+`PADIFLOW_RUST_PELANGGAN=0` memakai query lama. Header
+`X-PadiFlow-Pelanggan-Reader` menunjukkan pembaca yang benar-benar menjawab.
+Rollback kode memakai deployment baseline **6811bbd7** melalui prosedur Railway
+existing; startup baseline → kandidat → baseline → kandidat writer-off diuji
+pada image rebuild sintetis, bukan klaim salinan image produksi historis.
+Tidak ada migrasi maupun dual-write.
+
+Uji terarah `.github/workflows/uji-rust-pelanggan.yml` membangun image tanpa
+publikasi, memakai PostgreSQL 18.6, dua database tenant sintetis, bootstrap
+kanonis PadiFlow/TeraFlow terpin, browser Chromium/WebKit serta pemulihan.
+Bukti membedakan ketepatan data, timing ASGI, dan image TCP; bukan angka produksi.
+CI penuh tetap hanya manual dan tidak dipicu workflow ini. UI fisik iPhone/Safari,
+kinerja Railway produksi, dan trafik pengguna terautentikasi nyata tidak disimulasikan
+menggunakan akun produksi.

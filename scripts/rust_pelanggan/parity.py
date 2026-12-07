@@ -1,0 +1,75 @@
+import asyncio,os,json,time,base64,hmac,hashlib
+import common as C
+from sqlalchemy import text,update
+async def main():
+ pairs=await C.clients();before=await C.snapshot();await C.reader.mulai();assert C.reader._PROSES,'Rust not ready'
+ report=[];path='/api/actions/pelanggan-kledo'
+ try:
+  for a,c in pairs:
+   responses=[]
+   for flag in ('0','1'):
+    os.environ['PADIFLOW_RUST_PELANGGAN']=flag;r=await c.get(path);responses.append(r)
+    expected=403 if a.id==2 else 200;assert r.status_code==expected,(a.id,r.status_code,r.text[:100])
+    if expected==200:
+     assert r.headers['x-padiflow-pelanggan-reader']==('native' if flag=='0' else 'laravel-rust')
+     assert len(r.json())==1005 and all(C.tenant in x['label'] for x in r.json())
+     assert 'RAHASIA' not in r.text
+   assert responses[0].json()==responses[1].json()
+   report.append(dict(role=a.user.role,status=responses[1].status_code))
+  admin=pairs[0][1]
+  for label,cookie,expected in [('anonymous',None,401),('tampered','invalid',401)]:
+   async with C.httpx.AsyncClient(transport=C.httpx.ASGITransport(app=C.app),base_url='http://uji',cookies={C.security.NAMA_COOKIE:cookie} if cookie else {}) as c:assert (await c.get(path)).status_code==expected
+  # Real session version revocation, restored inside the owned fixture.
+  async with C.Session() as db:await db.execute(text('UPDATE produksi_akun SET token_version=2 WHERE id=1'));await db.commit()
+  assert (await admin.get(path)).status_code==401
+  async with C.Session() as db:await db.execute(text('UPDATE produksi_akun SET token_version=1 WHERE id=1'));await db.commit()
+  assert (await admin.get(path)).headers['x-padiflow-pelanggan-reader']=='laravel-rust'
+  # Foreign tenant token is rejected before the reader.
+  other=C.fixture['tenants']['pf_b' if C.tenant=='pf_a' else 'pf_a']
+  from hmu_identitas import token
+  foreign=token.buat_token(C.security._kunci(),akun_id=1,versi=1,umur_detik=60,ekstra=dict(company_id=other['company'],ruang_id=other['room']))
+  async with C.httpx.AsyncClient(transport=C.httpx.ASGITransport(app=C.app),base_url='http://uji',cookies={C.security.NAMA_COOKIE:foreign}) as c:assert (await c.get(path)).status_code==401
+  own=await admin.get(path);assert own.status_code==200
+  # Internal proof bounds and tenant claims; business endpoint is never public.
+  proof=dict(company_id=C.cfg['company'],ruang_id=C.cfg['room'],actor=1,exp=int(time.time())+2,path=path,contract=1,ability='pelanggan-kledo:baca')
+  def headers(data):
+   enc=base64.urlsafe_b64encode(json.dumps(data,separators=(',',':')).encode()).decode().rstrip('=');sig=base64.urlsafe_b64encode(hmac.new(C.reader._KUNCI,enc.encode(),hashlib.sha256).digest()).decode().rstrip('=')
+   return {'x-reader-proof':enc,'x-reader-signature':sig}
+  assert (await C.reader._KLIEN.get('/api/v1/pelanggan-kledo')).status_code==403
+  cases=[dict(company_id=other['company']),dict(ruang_id=other['room']),dict(actor=0),dict(exp=int(time.time())-10),dict(exp=int(time.time())+100),dict(ability='write'),dict(path='/other'),dict(contract=2),dict(extra='x')]
+  for patch in cases:assert (await C.reader._KLIEN.get('/api/v1/pelanggan-kledo',headers=headers({**proof,**patch}))).status_code==403
+  assert (await admin.get('/api/v1/pelanggan-kledo')).status_code==404
+  # Unsupported result, dead worker and disabled mode all use the original query.
+  old=C.reader._KLIEN
+  C.reader._KLIEN=C.httpx.AsyncClient(transport=C.httpx.MockTransport(lambda r:C.httpx.Response(200,json=[{'value':'1','label':3}])),base_url='http://uji')
+  try:assert (await admin.get(path)).headers['x-padiflow-pelanggan-reader']=='native'
+  finally:await C.reader._KLIEN.aclose();C.reader._KLIEN=old
+  C.reader._PROSES.kill();await C.reader._PROSES.wait()
+  assert (await admin.get(path)).json()==own.json()
+  assert (await admin.get(path)).headers['x-padiflow-pelanggan-reader']=='native'
+  await C.reader.tutup();await C.reader.mulai();assert C.reader._PROSES
+  assert (await admin.get(path)).headers['x-padiflow-pelanggan-reader']=='laravel-rust'
+  # No cross-request result cache: committed changes must appear on the next read.
+  async with C.Session() as db:await db.execute(text("UPDATE pelanggan SET status='nonaktif' WHERE id=1"));await db.commit()
+  r=await admin.get(path);assert r.status_code==200 and len(r.json())==1004
+  async with C.Session() as db:await db.execute(text("UPDATE pelanggan SET status='aktif' WHERE id=1"));await db.commit()
+  assert (await admin.get(path)).json()==own.json()
+  active=[int(x['value']) for x in own.json()]
+  async with C.Session() as db:await db.execute(text("UPDATE pelanggan SET status='nonaktif' WHERE id=ANY(:ids)"),dict(ids=active));await db.commit()
+  empty=await admin.get(path);assert empty.status_code==200 and empty.json()==[] and empty.headers['x-padiflow-pelanggan-reader']=='laravel-rust'
+  async with C.Session() as db:await db.execute(text("UPDATE pelanggan SET status='aktif' WHERE id=ANY(:ids)"),dict(ids=active));await db.commit()
+  import asyncpg
+  raw=await asyncpg.connect(C.cfg['url'].replace('postgresql+asyncpg','postgresql'))
+  try:
+   original=await raw.fetchval("SELECT nilai FROM setelan_pabrik WHERE kunci='ruang_data_perusahaan'")
+   bad=json.loads(original);bad['company_id']=other['company']
+   await raw.execute("UPDATE setelan_pabrik SET nilai=$1 WHERE kunci='ruang_data_perusahaan'",json.dumps(bad))
+   assert (await C.reader._KLIEN.get('/api/v1/pelanggan-kledo',headers=headers({**proof,'exp':int(time.time())+2}))).status_code==503
+  finally:
+   await raw.execute("UPDATE setelan_pabrik SET nilai=$1 WHERE kunci='ruang_data_perusahaan'",original);await raw.close()
+  assert (await admin.get(path)).headers['x-padiflow-pelanggan-reader']=='laravel-rust'
+  assert before==await C.snapshot(),'Read tests changed business or schema'
+  C.receipt(C.tenant+'-parity.json',dict(native_roles=report,internal_denials=len(cases)+1,revocation=True,fallback=True,worker_restart=True,freshness=True,all_tables_unchanged=True,rows=1005))
+  print(C.tenant,'parity/access/fallback/freshness PASS',flush=True)
+ finally:await C.close(pairs)
+asyncio.run(main())

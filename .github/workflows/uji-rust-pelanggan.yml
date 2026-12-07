@@ -1,0 +1,100 @@
+name: Laravel Rust pelanggan terarah
+on:
+  push:
+    branches: ["codex/padiflow-laravel-rust-read-*"]
+permissions:
+  contents: read
+jobs:
+  pelanggan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_rust_admin
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fixture" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      UJI_RUST_OUT: ${{ github.workspace }}/rust-evidence
+      UJI_RUST_BINARY: ${{ github.workspace }}/padiflow-pelanggan-reader
+      UJI_PF_SOURCE: ${{ github.workspace }}/candidate
+      UJI_TF_SOURCE: ${{ github.workspace }}/timbangan
+      UJI_TF_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
+      UJI_RUST_ADMIN_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_rust_admin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/penggilingan-beras
+          ref: 6811bbd7c39591a73ee02998401b7e81f2f8fdaf
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/timbangan
+          ref: 43e9a44a33b17812891309f969b245c9183281a7
+          path: timbangan
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: candidate/requirements*.txt
+      - uses: docker/setup-buildx-action@v3
+      - name: Exact candidate image, isolated build without publication
+        uses: docker/build-push-action@v6
+        with:
+          context: candidate
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: pf-rust-candidate
+          build-args: RAILWAY_GIT_COMMIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Extract binary and rebuild baseline for rollback
+        run: |
+          id=$(docker create pf-rust-candidate)
+          docker cp "$id:/app/bin/padiflow-pelanggan-reader" "$UJI_RUST_BINARY"
+          docker rm "$id"
+          chmod +x "$UJI_RUST_BINARY"
+          docker build --build-arg RAILWAY_GIT_COMMIT_SHA=6811bbd7c39591a73ee02998401b7e81f2f8fdaf -t pf-rust-baseline baseline
+          mkdir -p "$UJI_RUST_OUT/evidence"
+          sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
+          docker image inspect pf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
+      - name: Fixture tools and pinned browser runtime
+        run: |
+          python -m pip install -r candidate/requirements.txt -r candidate/requirements-dev.txt playwright==1.62.0 psutil
+          python -m venv timbangan/.venv
+          timbangan/.venv/bin/pip install -r timbangan/requirements.txt
+          python -m playwright install --with-deps chromium webkit
+      - name: Relevant native and adapter regressions
+        working-directory: candidate
+        run: python -m pytest -q tests/test_aksi_inventory.py tests/test_pelanggan_rust.py
+      - name: Synthetic PostgreSQL tenants and exact native gates
+        working-directory: candidate
+        run: |
+          python scripts/rust_pelanggan/init_fixture.py
+          python scripts/rust_pelanggan/bootstrap_shared.py
+          python scripts/rust_pelanggan/seed.py pf_a
+          python scripts/rust_pelanggan/seed.py pf_b
+          python scripts/rust_pelanggan/parity.py pf_a
+          python scripts/rust_pelanggan/parity.py pf_b
+          python scripts/rust_pelanggan/browser_suite.py
+          python scripts/rust_pelanggan/image_suite.py pf_a
+          python scripts/rust_pelanggan/benchmark.py pf_a
+      - name: Remove only owned synthetic databases
+        if: always()
+        working-directory: candidate
+        run: python scripts/rust_pelanggan/cleanup.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laravel-rust-pelanggan-${{ github.sha }}
+          path: rust-evidence/evidence
+          if-no-files-found: error
