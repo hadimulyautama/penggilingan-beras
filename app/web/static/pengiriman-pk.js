@@ -148,7 +148,7 @@ function terapkanData(next,force=false){
  data=next;sidikData=sidik;ditunda=null;root._transferData=data;
  if(pilihan.size&&selectionScope!==data.selection_scope){pilihan.clear();selectionCache.clear();pesan('Pilihan lama dilepas karena konteks petugas atau gudang berbeda.');urlSimpan()}
  selectionScope=data.selection_scope||'';
- if(data.page){pages[tab]=data.page.page;pageSize=data.page.size}
+ if(data.page){const clamped=pages[tab]!==data.page.page;pages[tab]=data.page.page;pageSize=data.page.size;if(clamped)urlSimpan()}
  for(const id of [...pilihan]){const row=data.permintaan.find(r=>r.id===id);if(row)selectionCache.set(id,row);else{pilihan.delete(id);selectionCache.delete(id)}}
  root.dispatchEvent(new CustomEvent('transfer-data',{detail:data}));render();
  $('#tp-permintaan-konteks').hidden=data.admin||!data.gudang_kerja;

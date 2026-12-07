@@ -84,6 +84,9 @@ async def test_browser_backend_paging_keyboard_back_and_preserved_selection(pg,l
   await expect(page.locator('#pk-pages')).to_contain_text('0–0 dari 0')
   await expect(page.locator('#pk-request-stats')).to_contain_text('45')
   assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
+  await page.goto(BASE+'/transfer-bertahap?status=aktif&halaman=999&per_halaman=20')
+  await expect(page.locator('#pk-pages')).to_contain_text('41–45 dari 45')
+  assert parse_qs(urlparse(page.url).query)['halaman']==['3']
   await page.screenshot(path=str(Path(os.environ['KARUNG_OUT'])/f'backend-pages-{width}.png'),full_page=True)
 
 async def test_pk_and_legacy_document_search_matches_displayed_item_codes(pg,campuran):
