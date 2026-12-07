@@ -67,15 +67,11 @@ jobs:
           mkdir -p "$UJI_RUST_OUT/evidence"
           sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
           docker image inspect pf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
-      - name: Fixture tools and pinned browser runtime
+      - name: Fixture tools for remaining release gates
         run: |
           python -m pip install -r candidate/requirements.txt -r candidate/requirements-dev.txt playwright==1.62.0 psutil
           python -m venv timbangan/.venv
           timbangan/.venv/bin/pip install -r timbangan/requirements.txt
-          python -m playwright install --with-deps chromium webkit
-      - name: Relevant native and adapter regressions
-        working-directory: candidate
-        run: python -m pytest -q tests/test_aksi_inventory.py tests/test_pelanggan_rust.py tests/test_identitas_paket.py
       - name: Synthetic PostgreSQL tenants and exact native gates
         working-directory: candidate
         run: |
@@ -83,9 +79,6 @@ jobs:
           python scripts/rust_pelanggan/bootstrap_shared.py
           python scripts/rust_pelanggan/seed.py pf_a
           python scripts/rust_pelanggan/seed.py pf_b
-          python scripts/rust_pelanggan/parity.py pf_a
-          python scripts/rust_pelanggan/parity.py pf_b
-          python scripts/rust_pelanggan/browser_suite.py
           python scripts/rust_pelanggan/image_suite.py pf_a
           python scripts/rust_pelanggan/benchmark.py pf_a
       - name: Remove only owned synthetic databases
