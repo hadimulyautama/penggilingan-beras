@@ -1,11 +1,11 @@
 name: Laravel Rust pelanggan terarah
 on:
-  push:
-    branches: ["codex/padiflow-laravel-rust-read-*"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   pelanggan:
+    if: startsWith(github.ref, 'refs/heads/codex/padiflow-laravel-rust-read-')
     runs-on: ubuntu-latest
     timeout-minutes: 50
     services:
