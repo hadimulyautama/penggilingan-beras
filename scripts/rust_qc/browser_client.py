@@ -70,8 +70,8 @@ async def main():
       await document();await expect(page.locator('[data-daftar-page] [data-dl-row]').first).to_be_visible()
       # Preserve the same UI while the per-reader flag switches to native.
       native=await ctx.request.get(cfg['origin']+'/__fixture/native');assert native.status==204
-      data=await page.evaluate("async k=>{let r=await fetch('/riwayat-qc/'+k+'?batas=20');return {status:r.status,reader:r.headers.get('X-PadiFlow-QC-Reader')}}",kind)
-      assert data==dict(status=200,reader='native')
+      data=await page.evaluate("async k=>{let r=await fetch('/riwayat-qc/'+k+'?batas=20');const body=await r.text();return {status:r.status,reader:r.headers.get('X-PadiFlow-QC-Reader'),bytes:body.length}}",kind)
+      assert data['status']==200 and data['reader']=='native' and data['bytes']>1000
       await ctx.request.get(cfg['origin']+'/__fixture/rust')
       await settled();assert not errors,errors
       report.append(dict(width=width,kind=kind,effective_role='operator',warehouse=view,actual_rust=True,paging=True,filter_empty_reload_back=True,worker_controlled=True,native_fallback=True,retry_no_duplicates=width<700))

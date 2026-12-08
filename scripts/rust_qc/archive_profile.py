@@ -11,7 +11,7 @@ from app.web.qc_rust import MODELS
 N=2000;ROUNDS=20
 PREFIX=dict(zip(C.KINDS,('ARC-b','ARC-k','ARC-m','ARC-p','ARC-s')))
 
-from sql_identifier import ident
+from sql_identifier import ident,is_root_count
 
 def copy_sql(cls,template,from_,overrides):
  cols=[c.name for c in cls.__table__.columns if c.name!='id']
@@ -76,7 +76,7 @@ async def main():
      captures.clear();os.environ['PADIFLOW_RUST_QC']='0';native=await C.get(client,kind,cari=search,halaman=requested)
      assert native.status_code==200 and native.headers['x-padiflow-qc-reader']=='native'
      relevant=[(sql,args) for sql,args in captures if 'GROUP BY '+parent+'.id' in ' '.join(sql.split())]
-     count=[x for x in relevant if 'SELECT count(*)' in x[0] and ' LIMIT ' not in ' '.join(x[0].split())]
+     count=[x for x in relevant if is_root_count(x[0])]
      page=[x for x in relevant if ' LIMIT ' in ' '.join(x[0].split()) and ' OFFSET ' in ' '.join(x[0].split()) and 'SELECT count(*) AS count_1' not in x[0]]
      assert len(count)==len(page)==1,(kind,len(count),len(page),[s[:120] for s,_ in relevant])
      os.environ['PADIFLOW_RUST_QC']='1';rust=await C.get(client,kind,cari=search,halaman=requested)

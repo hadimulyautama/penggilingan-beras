@@ -102,3 +102,12 @@ def test_archive_sql_identifiers_cover_real_mapped_columns_and_reject_operators(
     for c in cls.__table__.columns:assert m.ident(c.name)==c.name
  for value in ('id; DROP TABLE users','id OR true','1id','public.users','',None):
   with pytest.raises(ValueError):m.ident(value)
+
+def test_archive_root_count_keeps_nested_warehouse_limit():
+ import importlib.util
+ from pathlib import Path
+ path=Path(__file__).resolve().parents[1]/'scripts/rust_qc/sql_identifier.py'
+ spec=importlib.util.spec_from_file_location('qc_count_shape',path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+ statement="SELECT count(*) AS count_1 FROM (SELECT p.id FROM purchase_batches p WHERE p.warehouse_id=(SELECT id FROM warehouses LIMIT 1) GROUP BY p.id) anon_1"
+ assert m.is_root_count(statement)
+ assert not m.is_root_count('SELECT p.id,(SELECT count(*) FROM q) AS n FROM p LIMIT 20 OFFSET 20')
