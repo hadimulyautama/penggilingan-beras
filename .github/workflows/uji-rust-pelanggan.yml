@@ -94,7 +94,7 @@ jobs:
         working-directory: candidate
         run: |
           python -m playwright install --with-deps chromium webkit
-          python -m pytest -q tests/test_pelanggan_rust.py tests/test_acuan_rust.py tests/test_lini_rust.py
+          python -m pytest -q tests/test_pelanggan_rust.py tests/test_acuan_rust.py tests/test_lini_rust.py tests/test_csrf_http.py tests/test_pwa_http.py
       - name: Owned synthetic PostgreSQL fixture
         working-directory: candidate
         run: |

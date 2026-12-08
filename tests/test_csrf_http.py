@@ -107,3 +107,24 @@ async def test_health_tak_ikut_dipagari(klien):
     async with klien as c:
         r = await c.get("/health")
     assert r.status_code == 200
+
+
+async def test_pembaruan_worker_tanpa_kredensial_tidak_menerbitkan_csrf(klien):
+    # WebKit memeriksa pembaruan worker tanpa cookie. Set-Cookie dari skrip
+    # tersebut akan menimpa nonce formulir aktif milik browser yang sama.
+    async with klien as c:
+        r = await c.get("/sw.js?v=uji-pembaruan")
+    assert r.status_code == 200
+    assert "javascript" in r.headers["content-type"]
+    assert not any(csrf.NAMA_COOKIE in h for h in r.headers.get_list("set-cookie"))
+
+
+async def test_worker_tidak_mengganti_nonce_formulir_yang_sudah_terbuka(klien):
+    async with klien as c:
+        form = await c.get("/masuk")
+        nonce = c.cookies[csrf.NAMA_COOKIE]
+        assert nonce and f'value="{nonce}"' in form.text
+        r = await c.get("/sw.js?v=nonce-tetap")
+        assert r.status_code == 200
+        assert c.cookies[csrf.NAMA_COOKIE] == nonce
+        assert not any(csrf.NAMA_COOKIE in h for h in r.headers.get_list("set-cookie"))

@@ -318,7 +318,11 @@ async def penjaga_csrf(request: Request, call_next):
     balasan = await call_next(request)
     # Terbitkan sekali per peramban, lalu biarkan. Token yang diganti tiap
     # permintaan membuat dua tab yang terbuka bersamaan saling membatalkan.
-    if not request.cookies.get(_csrf.NAMA_COOKIE):
+    # Pemeriksaan pembaruan worker dapat datang tanpa kredensial meski
+    # browser mempunyai formulir aktif. Skrip publik tidak memerlukan nonce;
+    # Set-Cookie di sini akan menimpa nonce formulir itu. Validasi POST dan
+    # penerbitan pada halaman/formulir tetap memakai aturan yang sama.
+    if request.url.path != "/sw.js" and not request.cookies.get(_csrf.NAMA_COOKIE):
         secure_csrf = request.url.scheme == "https"
         if request.url.path.startswith('/pelanggan'):
             from app.web.portal.security import secure_cookie
