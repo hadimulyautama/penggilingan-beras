@@ -128,3 +128,9 @@ async def test_worker_tidak_mengganti_nonce_formulir_yang_sudah_terbuka(klien):
         assert r.status_code == 200
         assert c.cookies[csrf.NAMA_COOKIE] == nonce
         assert not any(csrf.NAMA_COOKIE in h for h in r.headers.get_list("set-cookie"))
+
+
+async def test_worker_tidak_mengecualikan_validasi_post(klien):
+    async with klien as c:
+        r = await c.post("/sw.js", data={})
+    assert r.status_code == 403

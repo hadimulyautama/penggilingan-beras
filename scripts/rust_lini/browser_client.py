@@ -7,7 +7,6 @@ async def main():
  diag=os.environ.get('UJI_LINI_DIAG')=='1';baseline=os.environ.get('UJI_LINI_NATIVE_BASELINE')=='1'
  assert not baseline or diag
  expected_reader=None if baseline else 'laravel-rust';native_reader=None if baseline else 'native'
- assert os.environ.get('UJI_LINI_SW_BLOCK')!='1' or diag,'Worker contrast is diagnostic only'
  variant='baseline' if baseline else 'candidate';tag=('diagnostic-'+variant+'-') if diag else ''
  cases=[(w,*entry) for w in (320,390,1440) for entry in [('penggilingan','g1','mulai_giling'),('penyosohan','g2','mulai_penyosohan')]]
  if diag:cases=[(1440,'penggilingan','g1','mulai_giling')]*3
@@ -17,7 +16,7 @@ async def main():
    # Independent effective-warehouse profiles. Manually changing the view
    # cookie of a live tab correctly trips SESIFORM's scope-change guard.
    for case_no,(width,kind,view,action) in enumerate(cases):
-    context=await browser.new_context(viewport=dict(width=width,height=900),service_workers='block' if os.environ.get('UJI_LINI_SW_BLOCK')=='1' else 'allow');page=await context.new_page();errors=[];events=[];stage=['setup']
+    context=await browser.new_context(viewport=dict(width=width,height=900),service_workers='allow');page=await context.new_page();errors=[];events=[];stage=['setup']
     trace=root/'evidence'/(tag+'lini-transport-'+('single-' if single else 'multi-')+sys.argv[1]+'-'+kind+'-'+str(width)+'-'+str(case_no)+'.json')
     def record(event,**data):
      events.append(dict(event=event,stage=stage[0],elapsed=monotonic(),**data));trace.write_text(json.dumps(events,indent=2))
@@ -48,41 +47,21 @@ async def main():
       await asyncio.sleep(.05)
      raise AssertionError('Native SSE did not establish: '+str(events[mark:]))
     page.on('dialog',lambda d:d.accept())
-    if 'login' in cfg:
-     stage[0]='native login'
-     await page.goto(cfg['origin']+'/masuk?next=/pengaturan/peran',wait_until='domcontentloaded')
-     await page.locator('#username').fill(cfg['login']['username']);await page.locator('#sandi').fill(cfg['login']['password'])
-     async with page.expect_navigation(wait_until='domcontentloaded'):
-      await page.get_by_role('button',name='Masuk',exact=True).click()
-     await page.wait_for_url('**/pengaturan/peran')
-     form=page.locator('form[action="/lihat-sebagai"]')
-     await form.locator('select[name=peran]').select_option('operator:'+view)
-     async with page.expect_navigation(wait_until='domcontentloaded'):
-      await form.locator('button[type=submit]').click()
-     await page.wait_for_url('**/pengaturan/peran')
-     await page.wait_for_function("!document.getElementById('sesi-berubah')")
-     cookies={c['name']:c['value'] for c in await context.cookies()}
-     assert cookies.get('produksi_lihat')=='operator:'+view
-     check=await page.request.get(cfg['origin']+'/api/sesi-formulir');assert check.status==200 and (await check.json())['aktif'] is True
-    else:
-     await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])])
-     await context.add_cookies([dict(name='produksi_lihat',value='operator:'+view,url=cfg['origin'])])
-     # A real login flow already has a server-issued double-submit cookie.
-     # Signed fixture login alone omits it; prime it before any document or
-     # parallel registry frame can be rendered with a different fresh nonce.
-     primed=await context.request.get(cfg['origin']+'/api/sesi-formulir')
-     assert primed.status==200 and (await primed.json())['aktif'] is True
-     assert any(c['name']=='produksi_csrf' and c['value'] for c in await context.cookies())
-     confirmed=await context.request.get(cfg['origin']+'/api/sesi-formulir')
-     session=await confirmed.json()
-     assert confirmed.status==200 and session['aktif'] is True and session['token']
-    if os.environ.get('UJI_LINI_WORKER_READY')=='1':
-     stage[0]='worker readiness'
-     mark=len(events)
-     await page.goto(cfg['origin']+'/pengaturan/peran',wait_until='domcontentloaded');await stream_ready(mark)
-     await page.evaluate("async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));}")
-     await settled()
-     record('worker-installed-and-controlled')
+    await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])])
+    await context.add_cookies([dict(name='produksi_lihat',value='operator:'+view,url=cfg['origin'])])
+    # Establish the real server-issued nonce before concurrent native frames.
+    primed=await context.request.get(cfg['origin']+'/api/sesi-formulir')
+    assert primed.status==200 and (await primed.json())['aktif'] is True
+    assert any(c['name']=='produksi_csrf' and c['value'] for c in await context.cookies())
+    confirmed=await context.request.get(cfg['origin']+'/api/sesi-formulir');session=await confirmed.json()
+    assert confirmed.status==200 and session['aktif'] is True and session['token']
+    # Exercise the controlled-worker profile, with native finite reads settled.
+    stage[0]='worker readiness'
+    mark=len(events)
+    await page.goto(cfg['origin']+'/pengaturan/peran',wait_until='domcontentloaded');await stream_ready(mark)
+    await page.evaluate("async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));}")
+    await settled()
+    record('worker-installed-and-controlled')
     print(sys.argv[1],width,kind,'open',flush=True)
     await page.request.get(cfg['origin']+'/__fixture/rust')
     mark=len(events);stage[0]='open '+kind

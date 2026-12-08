@@ -68,3 +68,11 @@ Tiga jenis standar didukung; jenis baru/kustom tetap native, tanpa menolak
 kontrak lama. `PADIFLOW_RUST_LINI=0` mematikan irisan ini saja. Saklar induk
 pelanggan tetap saklar proses bersama. Tidak ada cache lintas request,
 proses/pool baru, skema, izin atau writer. Rollback kode ke #156 kompatibel.
+
+
+Pembaruan worker `/sw.js` dapat dibaca WebKit tanpa cookie. Backend tidak
+menerbitkan cookie CSRF dari skrip publik ini agar nonce formulir aktif tidak
+tertimpa. Halaman/formulir tetap menerbitkan nonce dan seluruh validasi POST
+serta izin tetap sama; sumber frontend/worker tidak diubah. Regresi HTTP
+membuktikan permintaan worker tanpa cookie tidak menerbitkan nonce, formulir
+mempertahankan nonce, dan POST tanpa token ke path worker tetap ditolak.
