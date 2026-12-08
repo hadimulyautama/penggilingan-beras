@@ -249,12 +249,14 @@ jobs:
             python scripts/rust_qc/seed_qc.py "$tenant"
           done
       - name: QC parity access snapshots freshness and recovery
+        id: qc_parity
         working-directory: candidate
         run: |
           python scripts/rust_qc/parity.py pf_a
           python scripts/rust_qc/parity.py pf_b
           python scripts/rust_lini/parity.py pf_a
       - name: Image startup rollback and benchmark
+        id: qc_images
         working-directory: candidate
         run: |
           python scripts/rust_qc/image_suite.py pf_a
@@ -263,6 +265,7 @@ jobs:
         working-directory: candidate
         run: python scripts/rust_qc/browser_suite.py
       - name: QC archive count versus page selection and actual plans
+        if: ${{ !cancelled() && steps.qc_parity.outcome == 'success' && steps.qc_images.outcome == 'success' }}
         working-directory: candidate
         run: python scripts/rust_qc/archive_profile.py pf_a
       - name: Remove only owned synthetic databases
