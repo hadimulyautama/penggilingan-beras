@@ -1,10 +1,18 @@
 name: Laravel Rust Lini terarah
 on:
   workflow_dispatch:
+    inputs:
+      cakupan:
+        description: Gerbang rilis lengkap atau diagnosis browser non-promotable
+        required: true
+        default: rilis
+        type: choice
+        options: [rilis, diagnosis]
 permissions:
   contents: read
 jobs:
   lini:
+    name: ${{ inputs.cakupan == 'diagnosis' && 'diagnosis-lini' || 'lini' }}
     if: startsWith(github.ref, 'refs/heads/codex/padiflow-rust-lini-')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -65,16 +73,18 @@ jobs:
           build-args: RAILWAY_GIT_COMMIT_SHA=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Extract binary and rebuild baseline for rollback
+      - name: Extract exact candidate binary
         run: |
           id=$(docker create pf-rust-candidate)
           docker cp "$id:/app/bin/padiflow-pelanggan-reader" "$UJI_RUST_BINARY"
           docker rm "$id"
           chmod +x "$UJI_RUST_BINARY"
-          docker build --build-arg RAILWAY_GIT_COMMIT_SHA=c05ac391d32812ef3d13b9f76fada9057c0f270c -t pf-rust-baseline baseline
           mkdir -p "$UJI_RUST_OUT/evidence"
           sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
           docker image inspect pf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
+      - name: Rebuild baseline for mandatory release rollback
+        if: inputs.cakupan != 'diagnosis'
+        run: docker build --build-arg RAILWAY_GIT_COMMIT_SHA=c05ac391d32812ef3d13b9f76fada9057c0f270c -t pf-rust-baseline baseline
       - name: Fixture tools for remaining release gates
         run: |
           python -m pip install -r candidate/requirements.txt -r candidate/requirements-dev.txt playwright==1.62.0 psutil
@@ -85,7 +95,7 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium webkit
           python -m pytest -q tests/test_pelanggan_rust.py tests/test_acuan_rust.py tests/test_lini_rust.py
-      - name: Synthetic PostgreSQL tenants and exact native gates
+      - name: Owned synthetic PostgreSQL fixture
         working-directory: candidate
         run: |
           python scripts/rust_acuan/init_fixture.py
@@ -94,6 +104,10 @@ jobs:
           python scripts/rust_acuan/seed.py pf_b
           python scripts/rust_lini/seed_lini.py pf_a
           python scripts/rust_lini/seed_lini.py pf_b
+      - name: All mandatory release parity image rollback benchmark and browser gates
+        if: inputs.cakupan != 'diagnosis'
+        working-directory: candidate
+        run: |
           python scripts/rust_lini/parity.py pf_a
           python scripts/rust_lini/parity.py pf_b
           python scripts/rust_acuan/parity.py pf_a
@@ -107,6 +121,20 @@ jobs:
           mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/browser-server-multi.json"
           rm "$UJI_RUST_OUT/private/browser.json"
           UJI_LINI_SINGLE=1 python scripts/rust_lini/browser_suite.py
+      - name: Non-promotable baseline versus candidate WebKit diagnosis
+        if: inputs.cakupan == 'diagnosis'
+        working-directory: candidate
+        run: |
+          set +e
+          UJI_LINI_DIAG=1 UJI_LINI_NATIVE_BASELINE=1 UJI_PF_SOURCE="$GITHUB_WORKSPACE/baseline" python scripts/rust_lini/browser_suite.py
+          baseline_rc=$?
+          mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/diagnostic-baseline-server.json"
+          rm -f "$UJI_RUST_OUT/private/browser.json"
+          UJI_LINI_DIAG=1 python scripts/rust_lini/browser_suite.py
+          candidate_rc=$?
+          mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/diagnostic-candidate-server.json"
+          printf '{"baseline_exit":%s,"candidate_exit":%s,"promotable":false}\n' "$baseline_rc" "$candidate_rc" > "$UJI_RUST_OUT/evidence/diagnostic-outcome.json"
+          test "$baseline_rc" -eq 0 && test "$candidate_rc" -eq 0
       - name: Remove only owned synthetic databases
         if: always()
         working-directory: candidate
@@ -114,6 +142,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-rust-lini-${{ github.sha }}
+          name: ${{ inputs.cakupan == 'diagnosis' && 'laravel-rust-lini-diagnosis' || 'laravel-rust-lini' }}-${{ github.sha }}
           path: rust-evidence/evidence
           if-no-files-found: error

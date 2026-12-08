@@ -4,21 +4,29 @@ from time import monotonic
 from playwright.async_api import async_playwright
 async def main():
  root=Path(os.environ['UJI_RUST_OUT']);cfg=json.loads((root/'private/browser.json').read_text());report=[];single=os.environ.get('UJI_LINI_SINGLE')=='1'
+ diag=os.environ.get('UJI_LINI_DIAG')=='1';baseline=os.environ.get('UJI_LINI_NATIVE_BASELINE')=='1'
+ assert not baseline or diag
+ expected_reader=None if baseline else 'laravel-rust';native_reader=None if baseline else 'native'
+ variant='baseline' if baseline else 'candidate';tag=('diagnostic-'+variant+'-') if diag else ''
+ cases=[(w,*entry) for w in (320,390,1440) for entry in [('penggilingan','g1','mulai_giling'),('penyosohan','g2','mulai_penyosohan')]]
+ if diag:cases=[(1440,'penggilingan','g1','mulai_giling')]*3
  async with async_playwright() as p:
   browser=await getattr(p,sys.argv[1]).launch()
   try:
    # Independent effective-warehouse profiles. Manually changing the view
    # cookie of a live tab correctly trips SESIFORM's scope-change guard.
-   for width,kind,view,action in [(w,*entry) for w in (320,390,1440) for entry in [('penggilingan','g1','mulai_giling'),('penyosohan','g2','mulai_penyosohan')]]:
+   for case_no,(width,kind,view,action) in enumerate(cases):
     context=await browser.new_context(viewport=dict(width=width,height=900));await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await context.new_page();errors=[];events=[];stage=['setup']
-    trace=root/'evidence'/('lini-transport-'+('single-' if single else 'multi-')+sys.argv[1]+'-'+kind+'-'+str(width)+'.json')
+    trace=root/'evidence'/(tag+'lini-transport-'+('single-' if single else 'multi-')+sys.argv[1]+'-'+kind+'-'+str(width)+'-'+str(case_no)+'.json')
     def record(event,**data):
      events.append(dict(event=event,stage=stage[0],elapsed=monotonic(),**data));trace.write_text(json.dumps(events,indent=2))
     def error(e):
      errors.append(str(e));record('pageerror',message=str(e),url=page.url)
     def response(r):
      if '/api/aliran' in r.url:record('sse-response',status=r.status,url=r.url)
+     if r.request.resource_type=='document':record('document-response',status=r.status,url=r.url,from_service_worker=getattr(r,'from_service_worker',False))
     page.on('pageerror',error);page.on('response',response)
+    page.on('framenavigated',lambda frame:record('main-navigation',url=frame.url) if frame==page.main_frame else None)
     page.on('requestfailed',lambda r:record('requestfailed',url=r.url,failure=r.failure))
     async def stream_ready(mark):
      # Observe the real stream response before cancelling a document.
@@ -46,7 +54,7 @@ async def main():
     if single:await page.locator('#alat_otomatis_lini_id').wait_for(state='visible')
     else:await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
     data=await page.evaluate("async k=>{let r=await fetch('/api/actions/lini-produksi?jenis='+k);return {status:r.status,reader:r.headers.get('X-PadiFlow-Lini-Reader'),rows:await r.json()}}",kind)
-    assert data['status']==200 and data['reader']=='laravel-rust'
+    assert data['status']==200 and data['reader']==expected_reader
     if single:
      assert len(data['rows'])==1
      assert await page.locator('#f_lini_id').input_value()==str(data['rows'][0]['value'])
@@ -57,7 +65,7 @@ async def main():
      await page.locator('#f_lini_id').select_option(str(data['rows'][0]['value']))
     await page.request.get(cfg['origin']+'/__fixture/native')
     native=await page.evaluate("async k=>{let r=await fetch('/api/actions/lini-produksi?jenis='+k);return {reader:r.headers.get('X-PadiFlow-Lini-Reader'),rows:await r.json()}}",kind)
-    assert native['reader']=='native' and native['rows']==data['rows']
+    assert native['reader']==native_reader and native['rows']==data['rows']
     # Refresh and Back use the same real remote field without saving a process.
     await page.request.get(cfg['origin']+'/__fixture/rust')
     mark=len(events);stage[0]='reload '+kind
@@ -97,17 +105,24 @@ async def main():
     await page.locator('#lembar').wait_for(state='visible')
     await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
     restored=await page.evaluate("async k=>{let r=await fetch('/api/actions/lini-produksi?jenis='+k);return {reader:r.headers.get('X-PadiFlow-Lini-Reader'),rows:await r.json()}}",kind)
-    assert restored['reader']=='laravel-rust' and restored['rows']==data['rows']
+    assert restored['reader']==expected_reader and restored['rows']==data['rows']
     print(sys.argv[1],width,kind,'restored',flush=True)
     assert await page.locator('#sesi-berubah').count()==0,'Native session guard reported a stale fixture'
     assert not errors,errors
-    report.append(dict(width=width,kind=kind,warehouse=view,rows=len(data['rows']),reader='laravel-rust',native_equal=True,reload_back=True,back_fresh_form_get=guarded_back,no_submit=True))
+    report.append(dict(width=width,kind=kind,warehouse=view,rows=len(data['rows']),reader='native-baseline' if baseline else 'laravel-rust',native_equal=True,reload_back=True,back_fresh_form_get=guarded_back,no_submit=True))
     await context.close()
   except Exception:
    if not page.is_closed():
-    (root/'evidence'/('lini-failure-'+sys.argv[1]+'.html')).write_text(await page.content())
-    await page.screenshot(path=str(root/'evidence'/('lini-failure-'+sys.argv[1]+'.png')),full_page=True)
+    try:
+     check=await page.request.get(cfg['origin']+'/api/sesi-formulir');server_session=await check.json()
+     failure_scope=await page.evaluate("token=>{const n=document.getElementById('formulir-sesi');const c=Object.fromEntries(document.cookie.split('; ').map(x=>[x.slice(0,x.indexOf('=')),x.slice(x.indexOf('=')+1)]));return {url:location.href,nonce_matches:!!n&&n.dataset.nonce===c.produksi_csrf,token_matches:!!n&&n.dataset.token===token,meta_token_length:n?.dataset.token?.length||0,marker_token_length:token.length,view:c.produksi_lihat||'',guard:!!document.getElementById('sesi-berubah')}}",server_session.get('token',''))
+     failure_scope.update(server_active=server_session.get('aktif'),source_variant=variant,csrf_cookie_count=sum(c['name']=='produksi_csrf' for c in await context.cookies()))
+     record('failure-scope',**failure_scope)
+    except Exception as capture_error:record('failure-scope-capture',error=type(capture_error).__name__)
+
+    (root/'evidence'/(tag+'lini-failure-'+sys.argv[1]+'.html')).write_text(await page.content())
+    await page.screenshot(path=str(root/'evidence'/(tag+'lini-failure-'+sys.argv[1]+'.png')),full_page=True)
    raise
   finally:await browser.close()
- (root/'evidence'/('lini-browser-'+('single-' if single else 'multi-')+sys.argv[1]+'.json')).write_text(json.dumps(report,indent=2));print(sys.argv[1],len(report),'form profiles PASS')
+ (root/'evidence'/(tag+'lini-browser-'+('single-' if single else 'multi-')+sys.argv[1]+'.json')).write_text(json.dumps(report,indent=2));print(sys.argv[1],len(report),'form profiles PASS')
 asyncio.run(main())

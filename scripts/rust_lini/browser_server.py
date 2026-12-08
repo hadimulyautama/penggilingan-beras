@@ -10,7 +10,7 @@ async def main():
   async with C.Session() as db:
    mask=list(await db.scalars(C.text('SELECT id FROM lini_produksi WHERE aktif=true')))
    await db.execute(C.text("UPDATE lini_produksi SET aktif=false WHERE kode LIKE 'fixture_%'"));await db.commit()
- state={'writes':[],'reads':0,'single_fixture':mask is not None}
+ state={'writes':[],'reads':0,'single_fixture':mask is not None,'source_commit':__import__('subprocess').check_output(['git','-C',str(C.SOURCE),'rev-parse','HEAD'],text=True).strip(),'diagnostic_baseline':os.environ.get('UJI_LINI_NATIVE_BASELINE')=='1'}
  async def local(scope,receive,send):
   if scope['type']=='http':
    r=Request(scope)

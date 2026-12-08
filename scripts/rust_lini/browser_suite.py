@@ -16,7 +16,7 @@ async def main():
     except (OSError,ValueError,httpx.HTTPError):pass
    assert server.returncode is None,'See browser-server.log';await asyncio.sleep(.05)
   else:raise AssertionError('Browser fixture server not ready')
-  for engine in ('chromium','webkit'):
+  for engine in (('webkit',) if os.environ.get('UJI_LINI_DIAG')=='1' else ('chromium','webkit')):
    proc=await asyncio.create_subprocess_exec(sys.executable,str(here/'browser_client.py'),engine)
    assert await proc.wait()==0,engine
  finally:
