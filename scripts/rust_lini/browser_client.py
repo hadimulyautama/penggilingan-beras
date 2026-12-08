@@ -28,7 +28,18 @@ async def main():
      if r.request.resource_type=='document':record('document-response',status=r.status,url=r.url,from_service_worker=getattr(r,'from_service_worker',False))
     page.on('pageerror',error);page.on('response',response)
     page.on('framenavigated',lambda frame:record('main-navigation',url=frame.url) if frame==page.main_frame else None)
-    page.on('requestfailed',lambda r:record('requestfailed',url=r.url,failure=r.failure))
+    pending=set()
+    page.on('request',lambda r:pending.add(r) if r.resource_type in ('fetch','xhr') and '/api/aliran' not in r.url else None)
+    page.on('requestfinished',lambda r:pending.discard(r))
+    page.on('requestfailed',lambda r:(pending.discard(r),record('requestfailed',url=r.url,failure=r.failure)))
+    async def settled():
+     # Wait actual finite native reads to finish, not networkidle (SSE stays open).
+     for _ in range(200):
+      if not pending:
+       await asyncio.sleep(.1)
+       if not pending:return
+      await asyncio.sleep(.05)
+     raise AssertionError('Native finite requests still active: '+str([r.url for r in pending]))
     async def stream_ready(mark):
      # Observe the real stream response before cancelling a document.
      # Keep every pageerror assertion; this is not an error filter or SSE mock.
@@ -65,6 +76,13 @@ async def main():
      confirmed=await context.request.get(cfg['origin']+'/api/sesi-formulir')
      session=await confirmed.json()
      assert confirmed.status==200 and session['aktif'] is True and session['token']
+    if os.environ.get('UJI_LINI_WORKER_READY')=='1':
+     stage[0]='worker readiness'
+     mark=len(events)
+     await page.goto(cfg['origin']+'/pengaturan/peran',wait_until='domcontentloaded');await stream_ready(mark)
+     await page.evaluate("async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));}")
+     await settled()
+     record('worker-installed-and-controlled')
     print(sys.argv[1],width,kind,'open',flush=True)
     await page.request.get(cfg['origin']+'/__fixture/rust')
     mark=len(events);stage[0]='open '+kind
@@ -87,6 +105,7 @@ async def main():
     assert native['reader']==native_reader and native['rows']==data['rows']
     # Refresh and Back use the same real remote field without saving a process.
     await page.request.get(cfg['origin']+'/__fixture/rust')
+    await settled()
     mark=len(events);stage[0]='reload '+kind
     await page.reload(wait_until='domcontentloaded');await stream_ready(mark);await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
     # Native dialogs own one history entry: Back closes the form first.
@@ -105,6 +124,7 @@ async def main():
     await page.locator('a[href="/"]:visible').first.click()
     await page.wait_for_url(cfg['origin']+'/')
     await page.locator('[data-halaman-isi=beranda]').wait_for(state='visible')
+    await settled()
     stage[0]='back '+kind
     await page.go_back(wait_until='domcontentloaded')
     await page.wait_for_url('**/pekerjaan*')
@@ -117,6 +137,8 @@ async def main():
     assert check.status==200 and check_data['aktif'] is True and check_data['token']
     cookies={c['name']:c['value'] for c in await context.cookies()}
     assert cookies.get('produksi_lihat')=='operator:'+view
+    await page.locator('[data-halaman-isi=pekerjaan]').wait_for(state='visible')
+    await settled()
     record('back-native-revalidation',session_active=True,view_matches=True,fresh_form_get=True)
     guarded_back=True
     mark=len(events);stage[0]='reopen '+kind
