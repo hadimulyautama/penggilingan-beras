@@ -1,5 +1,6 @@
 import asyncio,json,os,sys
 from pathlib import Path
+from time import monotonic
 from playwright.async_api import async_playwright
 async def main():
  root=Path(os.environ['UJI_RUST_OUT']);cfg=json.loads((root/'private/browser.json').read_text());report=[];single=os.environ.get('UJI_LINI_SINGLE')=='1'
@@ -7,13 +8,30 @@ async def main():
   browser=await getattr(p,sys.argv[1]).launch()
   try:
    for width in (320,390,1440):
-    context=await browser.new_context(viewport=dict(width=width,height=900));await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    context=await browser.new_context(viewport=dict(width=width,height=900));await context.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin'])]);page=await context.new_page();errors=[];events=[];stage=['setup']
+    trace=root/'evidence'/('lini-transport-'+('single-' if single else 'multi-')+sys.argv[1]+'-'+str(width)+'.json')
+    def record(event,**data):
+     events.append(dict(event=event,stage=stage[0],elapsed=monotonic(),**data));trace.write_text(json.dumps(events,indent=2))
+    def error(e):
+     errors.append(str(e));record('pageerror',message=str(e),url=page.url)
+    def response(r):
+     if '/api/aliran' in r.url:record('sse-response',status=r.status,url=r.url)
+    page.on('pageerror',error);page.on('response',response)
+    page.on('requestfailed',lambda r:record('requestfailed',url=r.url,failure=r.failure))
+    async def stream_ready(mark):
+     # Observe the real stream response before cancelling a document.
+     # Keep every pageerror assertion; this is not an error filter or SSE mock.
+     for _ in range(200):
+      if any(e['event']=='sse-response' and e['status']==200 for e in events[mark:]):return
+      await asyncio.sleep(.05)
+     raise AssertionError('Native SSE did not establish: '+str(events[mark:]))
     page.on('dialog',lambda d:d.accept())
     for kind,view,action in [('penggilingan','g1','mulai_giling'),('penyosohan','g2','mulai_penyosohan')]:
      await context.add_cookies([dict(name='produksi_lihat',value='operator:'+view,url=cfg['origin'])])
      print(sys.argv[1],width,kind,'open',flush=True)
      await page.request.get(cfg['origin']+'/__fixture/rust')
-     await page.goto(cfg['origin']+'/pekerjaan?buka='+action,wait_until='domcontentloaded')
+     mark=len(events);stage[0]='open '+kind
+     await page.goto(cfg['origin']+'/pekerjaan?buka='+action,wait_until='domcontentloaded');await stream_ready(mark)
      await page.locator('#lembar').wait_for(state='visible')
      if single:await page.locator('#alat_otomatis_lini_id').wait_for(state='visible')
      else:await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
@@ -32,18 +50,27 @@ async def main():
      assert native['reader']=='native' and native['rows']==data['rows']
      # Refresh and Back use the same real remote field without saving a process.
      await page.request.get(cfg['origin']+'/__fixture/rust')
-     await page.reload(wait_until='domcontentloaded');await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
+     mark=len(events);stage[0]='reload '+kind
+     await page.reload(wait_until='domcontentloaded');await stream_ready(mark);await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
      # Native dialogs own one history entry: Back closes the form first.
      # Close explicitly before page navigation, then reopen through its real URL.
      # Do not assume Chromium/WebKit restore the same live modal from bfcache.
      print(sys.argv[1],width,kind,'close then Back',flush=True)
+     stage[0]='close '+kind
      await page.keyboard.press('Escape')
      await page.locator('#lembar').wait_for(state='hidden')
      assert '/pekerjaan' in page.url
-     await page.goto(cfg['origin']+'/pengaturan',wait_until='domcontentloaded')
+     stage[0]='leave via user navigation '+kind
+     home=page.locator('a[href="/"]:visible').first
+     if not await home.count():await page.locator('#buka-laci').click()
+     await page.locator('a[href="/"]:visible').first.click()
+     await page.wait_for_url(cfg['origin']+'/')
+     stage[0]='back '+kind
      await page.go_back(wait_until='domcontentloaded')
+     await page.wait_for_url('**/pekerjaan*')
      assert '/pekerjaan' in page.url
-     await page.goto(cfg['origin']+'/pekerjaan?buka='+action,wait_until='domcontentloaded')
+     mark=len(events);stage[0]='reopen '+kind
+     await page.goto(cfg['origin']+'/pekerjaan?buka='+action,wait_until='domcontentloaded');await stream_ready(mark)
      await page.locator('#lembar').wait_for(state='visible')
      await page.wait_for_function("document.querySelector('#f_lini_id') && (document.querySelector('#f_lini_id').value!=='' || document.querySelectorAll('#f_lini_id option').length>1)")
      restored=await page.evaluate("async k=>{let r=await fetch('/api/actions/lini-produksi?jenis='+k);return {reader:r.headers.get('X-PadiFlow-Lini-Reader'),rows:await r.json()}}",kind)
