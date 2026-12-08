@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PadiFlow internal read-only Laravel Rust",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "servers": [
     {
@@ -186,6 +186,47 @@
           }
         }
       }
+    },
+    "/api/v1/qc": {
+      "get": {
+        "summary": "Private internal QC list; all rounds for selected parents in one read-only repeatable-read snapshot",
+        "description": "Native authorizes feature and derives allowed warehouses from canonical cakupan_fasilitas. x-reader-params is base64url JSON QCReadParameters, SHA256-bound to the existing short-lived actor/company/room proof. Not a public API. Full native fallback on any unavailable/unsupported response.",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-reader-params",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16384
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Raw rows; QC assessment and UI remain Native",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QCList"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing/expired/foreign/tampered proof"
+          },
+          "503": {
+            "description": "Whole Native fallback required"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -199,6 +240,2281 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-Reader-Signature"
+      }
+    },
+    "schemas": {
+      "QCPurchaseBatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "warehouse_id",
+          "id",
+          "kode_batch",
+          "supplier_id",
+          "jasa_id",
+          "berat_total_kg",
+          "no_polisi_truk",
+          "armada_id",
+          "kondisi_gabah",
+          "kadar_air_awal_persen",
+          "tanggal_pembelian",
+          "waktu_pembelian",
+          "input_by",
+          "status_batch",
+          "dryer_id",
+          "flag_unverified",
+          "timbangan_transaksi_id",
+          "sumber_berat",
+          "berat_perkiraan_kg",
+          "peristiwa_id",
+          "dibatalkan_pada",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kode_batch": {
+            "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jasa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "berat_total_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "no_polisi_truk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "armada_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kondisi_gabah": {
+            "type": "string"
+          },
+          "kadar_air_awal_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tanggal_pembelian": {
+            "type": "string",
+            "format": "date"
+          },
+          "waktu_pembelian": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_by": {
+            "type": "integer"
+          },
+          "status_batch": {
+            "type": "string"
+          },
+          "dryer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flag_unverified": {
+            "type": "boolean"
+          },
+          "timbangan_transaksi_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sumber_berat": {
+            "type": "string"
+          },
+          "berat_perkiraan_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peristiwa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QCPurchaseBatchQc": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "purchase_batch_id",
+          "lamur",
+          "jumlah_sak_lamur",
+          "biji_hijau",
+          "densiti",
+          "input_by",
+          "ditutup_pada",
+          "ditutup_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "purchase_batch_id": {
+            "type": "integer"
+          },
+          "lamur": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jumlah_sak_lamur": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "biji_hijau": {
+            "type": "string"
+          },
+          "densiti": {
+            "type": "string"
+          },
+          "input_by": {
+            "type": "integer"
+          },
+          "ditutup_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ditutup_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QCPurchaseBatchQcSample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "purchase_batch_qc_id",
+          "nomor_sampel",
+          "kadar_air_1",
+          "kadar_air_2",
+          "lamur",
+          "jumlah_sak_lamur",
+          "biji_hijau",
+          "densiti",
+          "input_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "purchase_batch_qc_id": {
+            "type": "integer"
+          },
+          "nomor_sampel": {
+            "type": "integer"
+          },
+          "kadar_air_1": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+            "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+          },
+          "kadar_air_2": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+            "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+          },
+          "lamur": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jumlah_sak_lamur": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "biji_hijau": {
+            "type": "string"
+          },
+          "densiti": {
+            "type": "string"
+          },
+          "input_by": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QCPkPurchaseBatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "warehouse_id",
+          "id",
+          "kode_batch",
+          "supplier_id",
+          "jasa_id",
+          "berat_total_kg",
+          "jumlah_karung",
+          "ukuran_karung_kg",
+          "no_polisi_truk",
+          "armada_id",
+          "jenis_pk",
+          "kadar_air_awal_persen",
+          "tanggal_pembelian",
+          "waktu_pembelian",
+          "input_by",
+          "status_batch",
+          "flag_unverified",
+          "timbangan_transaksi_id",
+          "sumber_berat",
+          "berat_perkiraan_kg",
+          "peristiwa_id",
+          "dibatalkan_pada",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kode_batch": {
+            "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jasa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "berat_total_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jumlah_karung": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ukuran_karung_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "no_polisi_truk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "armada_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jenis_pk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kadar_air_awal_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tanggal_pembelian": {
+            "type": "string",
+            "format": "date"
+          },
+          "waktu_pembelian": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_by": {
+            "type": "integer"
+          },
+          "status_batch": {
+            "type": "string"
+          },
+          "flag_unverified": {
+            "type": "boolean"
+          },
+          "timbangan_transaksi_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sumber_berat": {
+            "type": "string"
+          },
+          "berat_perkiraan_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peristiwa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QCPkPurchaseQcLog": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "pk_purchase_batch_id",
+          "kadar_air",
+          "broken_persen",
+          "susut_persen",
+          "butir_kuning",
+          "gabah",
+          "merang",
+          "catatan_lab",
+          "waktu",
+          "input_by",
+          "asal_lama"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "pk_purchase_batch_id": {
+            "type": "integer"
+          },
+          "kadar_air": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "broken_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "susut_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "butir_kuning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gabah": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "catatan_lab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waktu": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asal_lama": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QCMillingProcess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lini_produksi_id",
+          "id",
+          "warehouse_id",
+          "kode_proses",
+          "silo_id",
+          "silo_storage_id",
+          "drying_lot_id",
+          "purchase_batch_id",
+          "berat_gabah_masuk_kg",
+          "bobot_masuk_final",
+          "waktu_mulai",
+          "waktu_selesai",
+          "status",
+          "created_by",
+          "jasa_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "lini_produksi_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "warehouse_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kode_proses": {
+            "type": "string"
+          },
+          "silo_id": {
+            "type": "integer"
+          },
+          "silo_storage_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drying_lot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchase_batch_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "berat_gabah_masuk_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bobot_masuk_final": {
+            "type": "boolean"
+          },
+          "waktu_mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "waktu_selesai": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "integer"
+          },
+          "jasa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QCMillingQcLog": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "milling_process_id",
+          "kadar_air",
+          "broken_persen",
+          "susut_persen",
+          "butir_kuning",
+          "gabah",
+          "merang",
+          "catatan_lab",
+          "kondisi",
+          "waktu",
+          "input_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "milling_process_id": {
+            "type": "integer"
+          },
+          "kadar_air": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "broken_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "susut_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "butir_kuning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gabah": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "merang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "catatan_lab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kondisi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waktu": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_by": {
+            "type": "integer"
+          }
+        }
+      },
+      "QCPolishingProcess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lini_produksi_id",
+          "id",
+          "kode_proses",
+          "waktu_mulai",
+          "waktu_selesai",
+          "status",
+          "created_by",
+          "jasa_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "lini_produksi_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kode_proses": {
+            "type": "string"
+          },
+          "waktu_mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "waktu_selesai": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "integer"
+          },
+          "jasa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "QCSampelQcSosoh": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "polishing_process_id",
+          "jenis",
+          "kunci_kiriman",
+          "waktu_sampel",
+          "dicatat_pada",
+          "pengambil_id",
+          "hasil_pada",
+          "pemeriksa_id",
+          "kadar_air",
+          "broken_persen",
+          "md",
+          "transparant",
+          "whiteness",
+          "catatan_lab",
+          "dibatalkan_pada",
+          "dibatalkan_oleh_id",
+          "alasan_batal"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "polishing_process_id": {
+            "type": "integer"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "kunci_kiriman": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waktu_sampel": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dicatat_pada": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pengambil_id": {
+            "type": "integer"
+          },
+          "hasil_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pemeriksa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kadar_air": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "broken_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "md": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transparant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "whiteness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$",
+                "description": "PostgreSQL NUMERIC as exact decimal text; no f64 roundtrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "catatan_lab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_oleh_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alasan_batal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "QCList": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "contract",
+              "jenis",
+              "page",
+              "size",
+              "total",
+              "identities",
+              "rows",
+              "owners",
+              "direct",
+              "lots"
+            ],
+            "properties": {
+              "contract": {
+                "const": 1
+              },
+              "jenis": {
+                "const": "gabah-basah"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "size": {
+                "enum": [
+                  10,
+                  20,
+                  50,
+                  100
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "identities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "ref",
+                    "stamp",
+                    "event_id",
+                    "first_stamp",
+                    "first_event"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "stamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "event_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "first_stamp": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "first_event": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 100
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parent",
+                    "qc",
+                    "sample",
+                    "supplier",
+                    "author"
+                  ],
+                  "properties": {
+                    "parent": {
+                      "$ref": "#/components/schemas/QCPurchaseBatch"
+                    },
+                    "qc": {
+                      "$ref": "#/components/schemas/QCPurchaseBatchQc"
+                    },
+                    "sample": {
+                      "$ref": "#/components/schemas/QCPurchaseBatchQcSample"
+                    },
+                    "supplier": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "direct": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "contract",
+              "jenis",
+              "page",
+              "size",
+              "total",
+              "identities",
+              "rows",
+              "owners",
+              "direct",
+              "lots"
+            ],
+            "properties": {
+              "contract": {
+                "const": 1
+              },
+              "jenis": {
+                "const": "gabah-kering"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "size": {
+                "enum": [
+                  10,
+                  20,
+                  50,
+                  100
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "identities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "ref",
+                    "stamp",
+                    "event_id",
+                    "first_stamp",
+                    "first_event"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "stamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "event_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "first_stamp": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "first_event": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 100
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parent",
+                    "qc",
+                    "sample",
+                    "supplier",
+                    "author"
+                  ],
+                  "properties": {
+                    "parent": {
+                      "$ref": "#/components/schemas/QCPurchaseBatch"
+                    },
+                    "qc": {
+                      "$ref": "#/components/schemas/QCPurchaseBatchQc"
+                    },
+                    "sample": {
+                      "$ref": "#/components/schemas/QCPurchaseBatchQcSample"
+                    },
+                    "supplier": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "direct": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "contract",
+              "jenis",
+              "page",
+              "size",
+              "total",
+              "identities",
+              "rows",
+              "owners",
+              "direct",
+              "lots"
+            ],
+            "properties": {
+              "contract": {
+                "const": 1
+              },
+              "jenis": {
+                "const": "pk-luar"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "size": {
+                "enum": [
+                  10,
+                  20,
+                  50,
+                  100
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "identities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "ref",
+                    "stamp",
+                    "event_id",
+                    "first_stamp",
+                    "first_event"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "stamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "event_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "first_stamp": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "first_event": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 100
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parent",
+                    "qc",
+                    "sample",
+                    "supplier",
+                    "author"
+                  ],
+                  "properties": {
+                    "parent": {
+                      "$ref": "#/components/schemas/QCPkPurchaseBatch"
+                    },
+                    "qc": {
+                      "$ref": "#/components/schemas/QCPkPurchaseQcLog"
+                    },
+                    "sample": {
+                      "type": "null"
+                    },
+                    "supplier": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "direct": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "contract",
+              "jenis",
+              "page",
+              "size",
+              "total",
+              "identities",
+              "rows",
+              "owners",
+              "direct",
+              "lots"
+            ],
+            "properties": {
+              "contract": {
+                "const": 1
+              },
+              "jenis": {
+                "const": "pk-hasil-giling"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "size": {
+                "enum": [
+                  10,
+                  20,
+                  50,
+                  100
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "identities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "ref",
+                    "stamp",
+                    "event_id",
+                    "first_stamp",
+                    "first_event"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "stamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "event_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "first_stamp": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "first_event": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 100
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "parent",
+                    "qc",
+                    "sample",
+                    "supplier",
+                    "author"
+                  ],
+                  "properties": {
+                    "parent": {
+                      "$ref": "#/components/schemas/QCMillingProcess"
+                    },
+                    "qc": {
+                      "$ref": "#/components/schemas/QCMillingQcLog"
+                    },
+                    "sample": {
+                      "type": "null"
+                    },
+                    "supplier": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "author": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "direct": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "contract",
+              "jenis",
+              "page",
+              "size",
+              "total",
+              "identities",
+              "rows",
+              "owners",
+              "direct",
+              "lots"
+            ],
+            "properties": {
+              "contract": {
+                "const": 1
+              },
+              "jenis": {
+                "const": "beras-hasil-sosoh"
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "size": {
+                "enum": [
+                  10,
+                  20,
+                  50,
+                  100
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "identities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "ref",
+                    "stamp",
+                    "event_id",
+                    "first_stamp",
+                    "first_event"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "stamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "event_id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "first_stamp": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "first_event": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "maxItems": 100
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "ref",
+                    "status",
+                    "n",
+                    "waiting",
+                    "stamp"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "ref": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "n": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "waiting": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "stamp": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              },
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "direct": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              }
+            }
+          }
+        ]
+      },
+      "QCReadParameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "page",
+          "size",
+          "cari",
+          "all",
+          "warehouses",
+          "source"
+        ],
+        "properties": {
+          "jenis": {
+            "enum": [
+              "gabah-basah",
+              "gabah-kering",
+              "pk-luar",
+              "pk-hasil-giling",
+              "beras-hasil-sosoh"
+            ]
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "size": {
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          },
+          "cari": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "all": {
+            "type": "boolean"
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 1024,
+            "uniqueItems": true
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
       }
     }
   }

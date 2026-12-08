@@ -1,0 +1,63 @@
+from copy import deepcopy
+from decimal import Decimal
+from datetime import datetime,timezone
+import pytest
+from app.web import qc_rust as Q
+from app.models import PurchaseBatch
+
+def empty():return dict(contract=1,jenis='gabah-basah',page=1,size=20,total=0,identities=[],rows=[],owners=[],direct=[],lots=[])
+P=dict(jenis='gabah-basah',page=1,size=20)
+def test_empty_and_strict_contract():
+ assert Q.decode(empty(),P).total==0
+ for patch in ({'total':True},{'size':25},{'page':2},{'contract':True},{'extra':1},{'rows':[{}]},{'identities':[{}]},{'owners':[['x','a','b']]}):
+  with pytest.raises((ValueError,KeyError,TypeError)):Q.decode({**empty(),**patch},P)
+
+def test_decimal_never_goes_through_binary_float():
+ from sqlalchemy import Numeric,Integer,Boolean,DateTime,Date,String
+ values={}
+ for c in PurchaseBatch.__table__.columns:
+  if c.nullable:values[c.name]=None
+  elif isinstance(c.type,Numeric):values[c.name]='0.00'
+  elif isinstance(c.type,DateTime):values[c.name]='2026-12-01T00:00:00+00:00'
+  elif isinstance(c.type,Date):values[c.name]='2026-12-01'
+  elif isinstance(c.type,Boolean):values[c.name]=False
+  elif isinstance(c.type,Integer):values[c.name]=1
+  else:values[c.name]='x'
+ values['berat_total_kg']='999999999.01'
+ assert Q.model(PurchaseBatch,values).berat_total_kg==Decimal('999999999.01')
+ for n in (999999999.01,'NaN','Infinity'):
+  with pytest.raises(ValueError):Q.model(PurchaseBatch,{**values,'berat_total_kg':n})
+
+def test_generated_contract_matches_unchanged_location_source():
+ assert Q.source_ok()
+ import importlib.util
+ from pathlib import Path
+ path=Path(__file__).resolve().parents[1]/'scripts/rust_qc/generate_contract.py'
+ spec=importlib.util.spec_from_file_location('qc_generator',path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+ import json
+ assert m.build()==json.loads((path.parents[2]/'rust-reader/src/qc_sql.json').read_text())
+ for d in m.build()['kinds'].values():
+  assert '$1::boolean' in d['count'] and '$2::integer[]' in d['count']
+  assert 'LIMIT $4 OFFSET $5' in d['page']
+  assert 'ANY($3::integer[])' in d['rows']
+
+@pytest.mark.asyncio
+async def test_whole_reader_disabled_keeps_native(monkeypatch):
+ from types import SimpleNamespace
+ monkeypatch.setenv('PADIFLOW_RUST_QC','0')
+ assert await Q.baca(SimpleNamespace(method="GET",state=SimpleNamespace()),'gabah-basah') is None
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('role,wid,all_scope', [('admin',None,True),('superadmin',None,True),('operator',1,False),('operator',None,False)])
+async def test_scope_uses_native_predicate_without_querying_silo(role,wid,all_scope):
+ from types import SimpleNamespace
+ from sqlalchemy.dialects.postgresql import dialect
+ calls=[]
+ class DB:
+  async def scalars(self,q):
+   sql=str(q.compile(dialect=dialect(),compile_kwargs={'literal_binds':True}));calls.append(sql)
+   assert 'FROM warehouses' in sql and 'silos' not in sql
+   return [wid] if wid else []
+ result=await Q.warehouse_scope(DB(),SimpleNamespace(role=role,default_warehouse_id=wid))
+ assert result==(True,[]) if all_scope else result==(False,[wid] if wid else [])
+ assert len(calls)==(0 if all_scope else 1)

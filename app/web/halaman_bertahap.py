@@ -296,9 +296,12 @@ async def _isi(request: Request, akun, jenis: str):
 @router.get("/api/halaman-bertahap/{jenis}")
 async def isi_halaman(jenis: str, request: Request, akun=Depends(butuh_akun)):
     native, response = await _isi(request, akun, jenis)
+    headers={"Cache-Control": "private, no-store"}
+    if "X-PadiFlow-QC-Reader" in response.headers:
+        headers["X-PadiFlow-QC-Reader"]=response.headers["X-PadiFlow-QC-Reader"]
     return JSONResponse(dict(stamp=penanda(native, akun, jenis), html=response.body.decode("utf-8")),
                         status_code=response.status_code if jenis == "barang-masuk" else 200,
-                        headers={"Cache-Control": "private, no-store"})
+                        headers=headers)
 
 
 @router.get("/api/halaman-bertahap/stok/html")
