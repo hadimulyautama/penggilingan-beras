@@ -18,7 +18,7 @@ fn validate(p:&Parameter,defs:&Value)->bool {
     && p.cari.chars().count()<=120 && p.warehouses.len()<=1024
     && p.warehouses.iter().all(|id| *id>0)
     && p.warehouses.iter().collect::<HashSet<_>>().len()==p.warehouses.len()
-    && (!p.all || p.warehouses.is_empty()) && defs["location_source_sha256"].as_str()==Some(p.source.as_str())
+    && (!p.all || p.warehouses.is_empty()) && defs["source_sha256"].as_str()==Some(p.source.as_str())
 }
 async fn simple(sql:&str,ids:&[i32])->laravel::Result<Vec<Value>> {
     let conn=db::default_connection_for::<Postgres>()?;
@@ -85,7 +85,7 @@ pub async fn readiness(request:Request)->Response {
 mod tests {
     use super::*;
     #[test] fn sizes_and_scope_are_bounded(){
-        let defs=definition();let mut p=Parameter{jenis:"gabah-basah".into(),page:1,size:20,cari:"%_\\é".into(),all:false,warehouses:vec![1],source:defs["location_source_sha256"].as_str().unwrap().into()};
+        let defs=definition();let mut p=Parameter{jenis:"gabah-basah".into(),page:1,size:20,cari:"%_\\é".into(),all:false,warehouses:vec![1],source:defs["source_sha256"].as_str().unwrap().into()};
         assert!(validate(&p,&defs));p.size=0;assert!(!validate(&p,&defs));p.size=100;p.warehouses.push(1);assert!(!validate(&p,&defs));p.warehouses=vec![];p.all=true;assert!(validate(&p,&defs));p.source="wrong".into();assert!(!validate(&p,&defs));
     }
 }

@@ -77,3 +77,14 @@ async def test_location_source_drift_falls_back_without_issuing_capability(monke
  monkeypatch.setattr(Q,'source_ok',lambda:False)
  monkeypatch.setenv('PADIFLOW_RUST_QC','1')
  assert await Q.baca(SimpleNamespace(method='GET',state=SimpleNamespace()),'pk-luar') is None
+
+def test_mirror_policy_hides_cancelled_pk_and_milling_origins():
+ import json
+ from pathlib import Path
+ from app.web.qc_contract import SOURCE_SHA256,MIRROR_SHA256
+ d=json.loads((Path(__file__).resolve().parents[1]/'rust-reader/src/qc_sql.json').read_text())
+ assert d['source_sha256']==SOURCE_SHA256 and d['mirror_source_sha256']==MIRROR_SHA256
+ for name in ('count','page','rows'):assert 'pk_purchase_batches.dibatalkan_pada IS NULL' in d['kinds']['pk-luar'][name]
+ for name in ('direct','lots'):assert 'purchase_batches.dibatalkan_pada IS NULL' in d['kinds']['pk-hasil-giling'][name]
+ # Cancelled QC rice samples are history, not mirrored purchase cancellation.
+ assert 'qc.dibatalkan_pada IS NULL' not in d['kinds']['beras-hasil-sosoh']['count']

@@ -13,7 +13,8 @@ from sqlalchemy.sql import visitors
 from app import models as M
 from app.database import SessionLocal
 from app.web import pelanggan_rust as reader
-from app.web.qc_contract import LOCATION_SHA256
+from app.web.qc_contract import LOCATION_SHA256,MIRROR_SHA256,SOURCE_SHA256
+from app.models import cermin
 from app.services import cakupan_fasilitas as scope
 
 MODELS={
@@ -25,7 +26,8 @@ MODELS={
 }
 @lru_cache(maxsize=1)
 def source_ok():
- try:return hashlib.sha256(Path(scope.__file__).read_bytes()).hexdigest()==LOCATION_SHA256
+ try:return (hashlib.sha256(Path(scope.__file__).read_bytes()).hexdigest()==LOCATION_SHA256
+             and hashlib.sha256(Path(cermin.__file__).read_bytes()).hexdigest()==MIRROR_SHA256)
  except OSError:return False
 def number(v,minimum=0):
  if type(v) is not int or not minimum<=v<=2**63-1:raise ValueError('Angka QC berbeda')
@@ -152,7 +154,7 @@ async def baca(request,jenis):
   async with SessionLocal() as db:
    if db.get_bind().dialect.name!='postgresql':return None
    all_,warehouses=await warehouse_scope(db,akun.user)
-  p=dict(jenis=jenis,page=page,size=ukuran(request.query_params.get('batas')),cari=request.query_params.get('cari','').strip()[:120],all=all_,warehouses=warehouses,source=LOCATION_SHA256)
+  p=dict(jenis=jenis,page=page,size=ukuran(request.query_params.get('batas')),cari=request.query_params.get('cari','').strip()[:120],all=all_,warehouses=warehouses,source=SOURCE_SHA256)
   encoded=base64.urlsafe_b64encode(json.dumps(p,separators=(',',':')).encode()).decode().rstrip('=')
   if len(encoded)>16384:return None
   path='/riwayat-qc/'+jenis+'?baca='+hashlib.sha256(encoded.encode()).hexdigest()

@@ -190,7 +190,7 @@
     "/api/v1/qc": {
       "get": {
         "summary": "Private internal QC list; all rounds for selected parents in one read-only repeatable-read snapshot",
-        "description": "Native authorizes feature and derives allowed warehouses from canonical cakupan_fasilitas. x-reader-params is base64url JSON QCReadParameters, SHA256-bound to the existing short-lived actor/company/room proof. Not a public API. Full native fallback on any unavailable/unsupported response.",
+        "description": "Native authorizes feature and derives allowed warehouses from canonical cakupan_fasilitas. Mirrored cancelled purchases follow app.models.cermin; both source hashes bind this contract. x-reader-params is base64url JSON QCReadParameters, SHA256-bound to the existing short-lived actor/company/room proof. Not a public API. Full native fallback on any unavailable/unsupported response.",
         "security": [
           {
             "proof": [],

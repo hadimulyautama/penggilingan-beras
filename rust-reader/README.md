@@ -84,7 +84,9 @@ langsung PostgreSQL melalui **pool dan proses reader yang sama**. Native tetap
 memeriksa sesi/fitur dan menurunkan cakupan gudang dari `cakupan_fasilitas`;
 parameter ditandatangani dengan capability singkat terikat actor/company/room
 serta digest parameter. SQL lokasi dihasilkan dari fungsi kanonis yang sama,
-dikunci hash sumber; perubahan sumber yang belum ditinjau kembali ke Native.
+dikunci hash sumber; kebijakan cermin pembelian yang dibatalkan juga mengikuti
+`app.models.cermin`. Kedua hash mengikat kontrak reader; sumber yang berubah
+tanpa review kembali ke Native.
 Tidak ada SQL/identifier yang dikirim pengguna.
 
 Count, pemilihan induk, semua putaran QC induk terpilih, pemilik dan asal bahan
