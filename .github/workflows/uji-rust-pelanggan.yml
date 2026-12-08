@@ -101,12 +101,12 @@ jobs:
           python scripts/rust_acuan/parity.py pf_b
           python scripts/rust_pelanggan/parity.py pf_a
           mv "$UJI_RUST_OUT/evidence/pf_a-parity.json" "$UJI_RUST_OUT/evidence/pf_a-customer-regression.json"
+          python scripts/rust_lini/image_suite.py pf_a
+          python scripts/rust_lini/benchmark.py pf_a
           python scripts/rust_lini/browser_suite.py
           mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/browser-server-multi.json"
           rm "$UJI_RUST_OUT/private/browser.json"
           UJI_LINI_SINGLE=1 python scripts/rust_lini/browser_suite.py
-          python scripts/rust_lini/image_suite.py pf_a
-          python scripts/rust_lini/benchmark.py pf_a
       - name: Remove only owned synthetic databases
         if: always()
         working-directory: candidate
