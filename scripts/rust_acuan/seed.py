@@ -31,7 +31,7 @@ async def main():
                Dryer(warehouse_id=wid,nama='Pengering A',kapasitas_kg=1000,status='aktif'),
                Dryer(warehouse_id=wid,nama='Pengering rusak',kapasitas_kg=1000,status='rusak'),
                Dryer(warehouse_id=wid,nama='Pengering perawatan',kapasitas_kg=1000,status='maintenance')])
-  await db.execute(text("UPDATE warehouses SET nama_gudang=' Gudang 2 — Penyosohan - timur ' WHERE id=2"))
+  await db.execute(text("UPDATE warehouses SET nama_gudang='\x1f Gudang 2 — Penyosohan - timur ' WHERE id=2"))
   await db.commit()
  await e.dispose()
  from app.services.seed import seed_master

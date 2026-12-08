@@ -34,7 +34,9 @@ fn lokasi(rows: Vec<Lokasi>) -> Vec<String> {
                 .split(" — ")
                 .next()
                 .unwrap_or("")
-                .trim();
+                // Python str.strip juga menganggap U+001C..U+001F sebagai
+                // whitespace. Pertahankan label lama, termasuk data impor.
+                .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
             format!("{gudang} · {}", r.nama)
         })
         .collect()
@@ -112,13 +114,13 @@ pub async fn readiness(request: Request) -> Response {
     if !pelanggan::instansi(&request) {
         return gagal(StatusCode::FORBIDDEN);
     }
-    match db::transaction(async |_| {
+    match tokio::time::timeout(std::time::Duration::from_secs(3), db::transaction(async |_| {
         pelanggan::pastikan_ruang().await?;
         let ro = db::query!("SELECT current_setting('transaction_read_only')").scalar::<String>().await?;
         if ro.as_deref() != Some("on") { return Err(laravel::Error::msg("Bukan transaksi baca-saja")); }
         Ok(())
-    }).await {
-        Ok(()) => (StatusCode::OK, [("cache-control", "no-store")], Json(serde_json::json!({"reader":"padiflow-laravel-rust-acuan","read_only":true,"pool_max":2,"contract":1}))).into_response(),
+    })).await {
+        Ok(Ok(())) => (StatusCode::OK, [("cache-control", "no-store")], Json(serde_json::json!({"reader":"padiflow-laravel-rust-acuan","read_only":true,"pool_max":2,"contract":1}))).into_response(),
         _ => gagal(StatusCode::SERVICE_UNAVAILABLE),
     }
 }
@@ -129,7 +131,7 @@ mod tests {
     #[test]
     fn potong_label_sama_dengan_native() {
         let out = lokasi(vec![Lokasi {
-            gudang: " Gudang 2 — Penyosohan - timur ".into(),
+            gudang: "\u{1f} Gudang 2 — Penyosohan - timur ".into(),
             nama: "Silo A".into(),
         }]);
         assert_eq!(out, vec!["Gudang 2 · Silo A"]);
