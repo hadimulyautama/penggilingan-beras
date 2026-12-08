@@ -29,12 +29,12 @@ async def main():
     when=stamp+timedelta(seconds=i//3,microseconds=wid)
     job=jobs[i%3] if i%4 else None;parents=[]
     for cond in ('basah','kering'):
-     b=PurchaseBatch(kode_batch=f'{C.tenant}-{cond[:1]}{wid}-{i:03}',warehouse_id=wid if i else None,dryer_id=dryers.get(wid) if i==0 else None,supplier_id=1+(i%2),jasa_id=job,berat_total_kg=Decimal('12345.67'),kondisi_gabah=cond,kadar_air_awal_persen=Decimal('18.23'),tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=1,status_batch='baru',sumber_berat='manual',no_polisi_truk=f'{C.tenant} W{wid} <&>')
+     b=PurchaseBatch(kode_batch=f'{C.tenant}-{cond[:1]}{wid}-{i:03}',warehouse_id=wid if i else None,dryer_id=dryers.get(wid) if i==0 else None,supplier_id=None if job else 1+(i%2),jasa_id=job,berat_total_kg=Decimal('12345.67'),kondisi_gabah=cond,kadar_air_awal_persen=Decimal('18.23'),tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=1,status_batch='baru',sumber_berat='manual',no_polisi_truk=f'{C.tenant} W{wid} <&>')
      if i==26:b.dibatalkan_pada=stamp
      db.add(b);await db.flush();parents.append(b)
      q=PurchaseBatchQc(purchase_batch_id=b.id,lamur=True,jumlah_sak_lamur=2,biji_hijau='sedikit',densiti='padat',input_by=1);db.add(q);await db.flush()
      for n in range(5):db.add(PurchaseBatchQcSample(purchase_batch_qc_id=q.id,nomor_sampel=n+1,kadar_air_1=Decimal('18.25')+n,kadar_air_2=Decimal('21.75')-n,lamur=n==0,jumlah_sak_lamur=2 if n==0 else 0,biji_hijau='sedikit',densiti='padat',input_by=1,created_at=when+timedelta(microseconds=n)))
-    pk=PkPurchaseBatch(kode_batch=f'{C.tenant}-p{wid}-{i:03}',warehouse_id=wid if i else None,supplier_id=1,jasa_id=job,berat_total_kg=Decimal('100.01'),jumlah_karung=2,ukuran_karung_kg=50,tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=1,status_batch='diterima',jenis_pk='ks',sumber_berat='manual',no_polisi_truk=f'{C.tenant} PK <&>')
+    pk=PkPurchaseBatch(kode_batch=f'{C.tenant}-p{wid}-{i:03}',warehouse_id=wid if i else None,supplier_id=None if job else 1,jasa_id=job,berat_total_kg=Decimal('100.01'),jumlah_karung=2,ukuran_karung_kg=50,tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=1,status_batch='diterima',jenis_pk='ks',sumber_berat='manual',no_polisi_truk=f'{C.tenant} PK <&>')
     if i==26:pk.dibatalkan_pada=stamp # Native QC history deliberately retains it.
     mill=MillingProcess(kode_proses=f'{C.tenant}-m{wid}-{i:03}',warehouse_id=wid if i else None,lini_produksi_id=lines[(wid,'penggilingan')] if i%2 else None,silo_id=silos.get(wid),waktu_mulai=stamp,status='selesai',created_by=1,jasa_id=job)
     pol=PolishingProcess(kode_proses=f'{C.tenant}-s{wid}-{i:03}',lini_produksi_id=lines[(wid,'penyosohan')] if i%2 else None,waktu_mulai=stamp,status='proses' if i%2 else 'selesai',created_by=1,jasa_id=job)

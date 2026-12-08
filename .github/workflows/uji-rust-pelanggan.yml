@@ -262,6 +262,9 @@ jobs:
       - name: Operator Chromium and WebKit controlled-worker screens
         working-directory: candidate
         run: python scripts/rust_qc/browser_suite.py
+      - name: QC archive count versus page selection and actual plans
+        working-directory: candidate
+        run: python scripts/rust_qc/archive_profile.py pf_a
       - name: Remove only owned synthetic databases
         if: always()
         working-directory: candidate

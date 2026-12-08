@@ -108,3 +108,15 @@ baseline/kandidat/baseline/flag-off, fingerprint semua tabel dan cleanup wajib.
 Batasnya bukan Safari fisik atau benchmark volume produksi. Dampak panduan/
 pembaruan/contoh ID dan EN: perubahan implementasi pembaca internal, tanpa
 perubahan langkah operator; pemeriksaan Website terpisah, tidak otomatis terbit.
+
+Uji arsip terarah (`scripts/rust_qc/archive_profile.py`) membandingkan SQL
+Native yang ditangkap dari GET Operator dengan count/pemilihan identitas
+Rust pada halaman awal, halaman terakhir, pencarian dan batas gudang yang
+sama. Fixture tambahan: 2.000 induk/kategori; gabah tetap maksimum lima
+sampel yang sah, PK/beras 20 putaran (140.000 tambahan seluruh kategori).
+Prepared statement, p50/p95/p99 100 sampel, generic/custom-plan counters dan
+EXPLAIN EXECUTE ANALYZE BUFFERS dicatat terpisah dari HTTP.
+Pengelompokan seluruh riwayat sebelum LIMIT/OFFSET **tetap ada**; migrasi ini
+bukan bukti query ringan untuk arsip jutaan baris atau pagination immutable
+antarpermintaan. Tidak ada cursor, indeks/proyeksi/skema baru atau perubahan
+konfigurasi produksi. Status/angka hasil uji hanya sah bila receipt final ada.
