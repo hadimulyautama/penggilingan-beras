@@ -1,4 +1,5 @@
 mod acuan;
+mod lini;
 mod pelanggan;
 use laravel::config::database::{ConnectionConfig, Database};
 use laravel::db::sqlx::postgres::PgConnectOptions;
@@ -28,6 +29,8 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/pelanggan-kledo", pelanggan::index);
                 route.get("/readiness", pelanggan::readiness);
                 route.get("/v1/acuan", acuan::index);
+                route.get("/v1/lini-produksi", lini::index);
+                route.get("/v1/lini-produksi/readiness", lini::readiness);
                 route.get("/v1/acuan/readiness", acuan::readiness);
             });
             router.health("/up");

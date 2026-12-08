@@ -1,11 +1,11 @@
-name: Laravel Rust Acuan terarah
+name: Laravel Rust Lini terarah
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  acuan:
-    if: startsWith(github.ref, 'refs/heads/codex/padiflow-rust-acuan-')
+  lini:
+    if: startsWith(github.ref, 'refs/heads/codex/padiflow-rust-lini-')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hadimulyautama/penggilingan-beras
-          ref: 8ec08fd225de4e6d85261a303d5b2e9dd6633a45
+          ref: c05ac391d32812ef3d13b9f76fada9057c0f270c
           path: baseline
       - uses: actions/checkout@v4
         with:
@@ -71,7 +71,7 @@ jobs:
           docker cp "$id:/app/bin/padiflow-pelanggan-reader" "$UJI_RUST_BINARY"
           docker rm "$id"
           chmod +x "$UJI_RUST_BINARY"
-          docker build --build-arg RAILWAY_GIT_COMMIT_SHA=8ec08fd225de4e6d85261a303d5b2e9dd6633a45 -t pf-rust-baseline baseline
+          docker build --build-arg RAILWAY_GIT_COMMIT_SHA=c05ac391d32812ef3d13b9f76fada9057c0f270c -t pf-rust-baseline baseline
           mkdir -p "$UJI_RUST_OUT/evidence"
           sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
           docker image inspect pf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
@@ -84,7 +84,7 @@ jobs:
         working-directory: candidate
         run: |
           python -m playwright install --with-deps chromium webkit
-          python -m pytest -q tests/test_pelanggan_rust.py tests/test_acuan_rust.py
+          python -m pytest -q tests/test_pelanggan_rust.py tests/test_acuan_rust.py tests/test_lini_rust.py
       - name: Synthetic PostgreSQL tenants and exact native gates
         working-directory: candidate
         run: |
@@ -92,14 +92,21 @@ jobs:
           python scripts/rust_acuan/bootstrap_shared.py
           python scripts/rust_acuan/seed.py pf_a
           python scripts/rust_acuan/seed.py pf_b
+          python scripts/rust_lini/seed_lini.py pf_a
+          python scripts/rust_lini/seed_lini.py pf_b
+          python scripts/rust_lini/parity.py pf_a
+          python scripts/rust_lini/parity.py pf_b
           python scripts/rust_acuan/parity.py pf_a
           mv "$UJI_RUST_OUT/evidence/pf_a-parity.json" "$UJI_RUST_OUT/evidence/pf_a-acuan-parity.json"
           python scripts/rust_acuan/parity.py pf_b
           python scripts/rust_pelanggan/parity.py pf_a
           mv "$UJI_RUST_OUT/evidence/pf_a-parity.json" "$UJI_RUST_OUT/evidence/pf_a-customer-regression.json"
-          python scripts/rust_acuan/browser_suite.py
-          python scripts/rust_acuan/image_suite.py pf_a
-          python scripts/rust_acuan/benchmark.py pf_a
+          python scripts/rust_lini/browser_suite.py
+          mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/browser-server-multi.json"
+          rm "$UJI_RUST_OUT/private/browser.json"
+          UJI_LINI_SINGLE=1 python scripts/rust_lini/browser_suite.py
+          python scripts/rust_lini/image_suite.py pf_a
+          python scripts/rust_lini/benchmark.py pf_a
       - name: Remove only owned synthetic databases
         if: always()
         working-directory: candidate
@@ -107,6 +114,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: laravel-rust-acuan-${{ github.sha }}
+          name: laravel-rust-lini-${{ github.sha }}
           path: rust-evidence/evidence
           if-no-files-found: error

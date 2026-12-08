@@ -177,3 +177,44 @@ async def baca_acuan(user):
         return _acuan(response.json())
     except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError):
         return None
+
+
+def _lini(data):
+    if not isinstance(data, list):
+        raise ValueError("Daftar lini berbeda")
+    previous = 0
+    for row in data:
+        if (not isinstance(row, dict) or set(row) != {"value", "label", "warehouse_id"}
+                or type(row["value"]) is not int or not previous < row["value"] <= 2147483647
+                or type(row["warehouse_id"]) is not int or not 0 < row["warehouse_id"] <= 2147483647
+                or not isinstance(row["label"], str)):
+            raise ValueError("Kontrak lini berbeda")
+        previous = row["value"]
+    return data
+
+
+async def baca_lini(user, jenis):
+    # Jenis baru/kustom tetap melalui pembaca native. Jenis+gudang diperiksa
+    # oleh route sebelum capability diterbitkan dan sebelum hasil menuju UI.
+    if (jenis not in {"pengeringan", "penggilingan", "penyosohan"} or not _aktif()
+            or os.environ.get("PADIFLOW_RUST_LINI", "1") != "1"
+            or _KLIEN is None or _KUNCI is None or _PROSES is None
+            or _PROSES.returncode is not None):
+        return None
+    from hmu_identitas.ruang_data import klaim_sesi
+    claims = klaim_sesi()
+    if not claims:
+        return None
+    proof = {**claims, "actor": user.id, "exp": int(time.time()) + 2,
+             "path": "/api/actions/lini-produksi?jenis=" + jenis,
+             "contract": 1, "ability": "lini-produksi:baca"}
+    encoded = base64.urlsafe_b64encode(json.dumps(proof, separators=(",", ":")).encode()).decode().rstrip("=")
+    sig = base64.urlsafe_b64encode(hmac.new(_KUNCI, encoded.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    try:
+        response = await _KLIEN.get("/api/v1/lini-produksi", headers={
+            "x-reader-proof": encoded, "x-reader-signature": sig, "x-reader-jenis": jenis})
+        if response.status_code != 200:
+            return None
+        return _lini(response.json())
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, OverflowError):
+        return None

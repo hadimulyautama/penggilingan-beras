@@ -6209,12 +6209,25 @@ async def catat_bobot_pengeringan(req: BobotPengeringanReq,user: User=Depends(pe
     return {'ok':True,'pesan':'Bobot hasil flowing scale tercatat. Penerimaan dan saldo stok tidak diubah.','data':data}
 
 @router.get('/actions/lini-produksi')
-async def pilihan_lini_produksi(jenis: str, user: User = Depends(pengguna_aksi)) -> list[dict]:
+async def pilihan_lini_produksi(jenis: str, user: User = Depends(pengguna_aksi), response: Response = None) -> list[dict]:
     from sqlalchemy import select
     from app.models import LiniProduksi, JenisProsesProduksi, Warehouse
     from app.services.fasilitas import izin_gudang
     # Mempertahankan pemisahan izin tindakan lama.
     _require(await _is_jenis_operator(user,jenis))
+    from app.web import pelanggan_rust
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store"
+    baris = await pelanggan_rust.baca_lini(user, jenis)
+    if baris is not None:
+        if response is not None:
+            response.headers["X-PadiFlow-Lini-Reader"] = "laravel-rust"
+        # Aktor efektif yang sama, bukan memuat ulang profil atau menyalin
+        # aturan izin ke klien/Rust. Kolom gudang tidak pernah dikirim ke UI.
+        return [{"value":r["value"],"label":r["label"]} for r in baris
+                if izin_gudang(user,r["warehouse_id"])]
+    if response is not None:
+        response.headers["X-PadiFlow-Lini-Reader"] = "native"
     async with SessionLocal() as db:
         q=select(LiniProduksi).join(JenisProsesProduksi).join(Warehouse).where(
             JenisProsesProduksi.kode==jenis,JenisProsesProduksi.aktif.is_(True),

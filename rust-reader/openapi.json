@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PadiFlow internal read-only Laravel Rust",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "servers": [
     {
@@ -119,6 +119,70 @@
           },
           "503": {
             "description": "Read unavailable, scope invalid or deadline exceeded; native fallback"
+          }
+        }
+      }
+    },
+    "/api/v1/lini-produksi": {
+      "get": {
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Reader-Jenis",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pengeringan",
+                "penggilingan",
+                "penyosohan"
+              ]
+            },
+            "description": "Bound by signed native path /api/actions/lini-produksi?jenis=...; custom kinds stay native."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Internal active master rows, native izin_gudang filters before public {value:int,label:string} DTO",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "value",
+                      "label",
+                      "warehouse_id"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": "integer"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "warehouse_id": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid capability, process kind or scope"
+          },
+          "503": {
+            "description": "Read unavailable; whole native fallback"
           }
         }
       }

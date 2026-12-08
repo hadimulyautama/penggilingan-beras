@@ -52,3 +52,19 @@ sehingga kedua jalur native. Payload tidak lengkap, proses mati, batas waktu
 atau scope tidak cocok memakai seluruh pembaca native. Readiness Acuan
 privat memerlukan nonce instance dan tidak mengembalikan data pelanggan.
 Tidak ada migrasi/backfill/penulis; rollback kode ke #155 tetap kompatibel.
+
+## Pemilih lini produksi
+
+Satu SELECT master untuk `/api/actions/lini-produksi?jenis=...` berpindah ke
+router Laravel for Rust `/api/v1/lini-produksi`, memakai pool yang sama.
+Native `_is_jenis_operator` tetap dijalankan sebelum capability dan
+`izin_gudang` tetap dijalankan pada aktor efektif sebelum DTO menuju UI.
+Kolom warehouse_id hanya kontrak internal. Value publik tetap integer.
+Filter jenis aktif/lini aktif/gudang aktif dan urutan id sama. Tidak membaca
+alat sibuk, bahan atau stok; validasi Simpan tetap di writer kanonis.
+
+Capability mengikat path+jenis; header jenis tidak boleh dipertukarkan.
+Tiga jenis standar didukung; jenis baru/kustom tetap native, tanpa menolak
+kontrak lama. `PADIFLOW_RUST_LINI=0` mematikan irisan ini saja. Saklar induk
+pelanggan tetap saklar proses bersama. Tidak ada cache lintas request,
+proses/pool baru, skema, izin atau writer. Rollback kode ke #156 kompatibel.
