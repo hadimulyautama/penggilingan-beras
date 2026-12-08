@@ -29,6 +29,15 @@ async def main():
      raise AssertionError('Native SSE did not establish: '+str(events[mark:]))
     page.on('dialog',lambda d:d.accept())
     await context.add_cookies([dict(name='produksi_lihat',value='operator:'+view,url=cfg['origin'])])
+    # A real login flow already has a server-issued double-submit cookie.
+    # Signed fixture login alone omits it; prime it before any document or
+    # parallel registry frame can be rendered with a different fresh nonce.
+    primed=await context.request.get(cfg['origin']+'/api/sesi-formulir')
+    assert primed.status==200 and (await primed.json())['aktif'] is True
+    assert any(c['name']=='produksi_csrf' and c['value'] for c in await context.cookies())
+    confirmed=await context.request.get(cfg['origin']+'/api/sesi-formulir')
+    session=await confirmed.json()
+    assert confirmed.status==200 and session['aktif'] is True and session['token']
     print(sys.argv[1],width,kind,'open',flush=True)
     await page.request.get(cfg['origin']+'/__fixture/rust')
     mark=len(events);stage[0]='open '+kind
@@ -81,6 +90,7 @@ async def main():
     restored=await page.evaluate("async k=>{let r=await fetch('/api/actions/lini-produksi?jenis='+k);return {reader:r.headers.get('X-PadiFlow-Lini-Reader'),rows:await r.json()}}",kind)
     assert restored['reader']=='laravel-rust' and restored['rows']==data['rows']
     print(sys.argv[1],width,kind,'restored',flush=True)
+    assert await page.locator('#sesi-berubah').count()==0,'Native session guard reported a stale fixture'
     assert not errors,errors
     report.append(dict(width=width,kind=kind,warehouse=view,rows=len(data['rows']),reader='laravel-rust',native_equal=True,reload_back=True,no_submit=True))
     await context.close()
