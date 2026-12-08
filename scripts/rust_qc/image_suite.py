@@ -31,6 +31,9 @@ async def main():
       r=await C.get(c,kind);assert r.status_code==200
       assert r.headers.get('x-padiflow-qc-reader')==expected,(image,flag,kind,r.headers.get('x-padiflow-qc-reader'))
       pieces.append(C.canonical(r.text))
+     # Reuse the server-issued synthetic double-submit cookie across rebuilds,
+     # so complete-document comparison does not conflate a fresh nonce with data.
+     if c.cookies.get('produksi_csrf'):cookie['produksi_csrf']=c.cookies['produksi_csrf']
      import hashlib
      payload=json.dumps(pieces,ensure_ascii=False,separators=(',',':'))
      outputs.append(hashlib.sha256(payload.encode()).hexdigest());assert outputs[-1]==outputs[0]

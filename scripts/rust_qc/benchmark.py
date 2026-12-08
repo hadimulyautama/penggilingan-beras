@@ -1,5 +1,12 @@
 import asyncio,os,time,statistics,math,resource,psutil
 import common_qc as C
+from sqlalchemy import event
+connection_state={'active':0,'peak':0}
+@event.listens_for(C.engine.sync_engine.pool,'checkout')
+def checkout(*args):
+ connection_state['active']+=1;connection_state['peak']=max(connection_state['peak'],connection_state['active'])
+@event.listens_for(C.engine.sync_engine.pool,'checkin')
+def checkin(*args):connection_state['active']-=1
 async def main():
  pairs=await C.clients();before=await C.snapshot();await C.reader.mulai();assert C.reader._PROSES
  c=pairs[0][1];result={};path='/riwayat-qc/pk-hasil-giling?batas=20'
@@ -11,10 +18,11 @@ async def main():
   def cpu(proc):
    t=proc.cpu_times();return t.user+t.system
   for workers in (1,4):
-   cpu_samples={'native':[],'laravel-rust':[]};rss_samples={'native':[],'laravel-rust':[]};times={'native':[],'laravel-rust':[]};counts={'native':[],'laravel-rust':[]};expected=None
+   cpu_samples={'native':[],'laravel-rust':[]};rss_samples={'native':[],'laravel-rust':[]};times={'native':[],'laravel-rust':[]};counts={'native':[],'laravel-rust':[]};connection_peaks={'native':[],'laravel-rust':[]};expected=None
    for block in range(10):
     for flag,label in ([('0','native'),('1','laravel-rust')] if block%2==0 else [('1','laravel-rust'),('0','native')]):
      os.environ['PADIFLOW_RUST_QC']=flag
+     connection_state['peak']=connection_state['active']
      sem=asyncio.Semaphore(workers)
      async def one():
       nonlocal expected
@@ -29,9 +37,10 @@ async def main():
      cpu_samples[label].append(dict(native_ms_per_request=(cpu(native_process)-ncpu)*100,rust_ms_per_request=(cpu(rust_process)-rcpu)*100))
      rss_samples[label].append(dict(native=native_process.memory_info().rss,rust=rust_process.memory_info().rss))
      counts[label].append(len(C.queries)/10)
+     connection_peaks[label].append(connection_state['peak'])
    result[str(workers)]={}
    for label,values in times.items():
-    values.sort();result[str(workers)][label]=dict(n=len(values),p50_ms=values[49],p95_ms=values[94],p99_ms=values[98],native_sql_per_request=statistics.mean(counts[label]),min_ms=values[0],max_ms=values[-1],native_cpu_ms_per_request=statistics.mean(x['native_ms_per_request'] for x in cpu_samples[label]),rust_cpu_ms_per_request=statistics.mean(x['rust_ms_per_request'] for x in cpu_samples[label]),native_rss_max_bytes=max(x['native'] for x in rss_samples[label]),rust_rss_max_bytes=max(x['rust'] for x in rss_samples[label]))
+    values.sort();result[str(workers)][label]=dict(n=len(values),p50_ms=values[49],p95_ms=values[94],p99_ms=values[98],native_sql_per_request=statistics.mean(counts[label]),native_pool_checkout_peak=max(connection_peaks[label]),min_ms=values[0],max_ms=values[-1],native_cpu_ms_per_request=statistics.mean(x['native_ms_per_request'] for x in cpu_samples[label]),rust_cpu_ms_per_request=statistics.mean(x['rust_ms_per_request'] for x in cpu_samples[label]),native_rss_max_bytes=max(x['native'] for x in rss_samples[label]),rust_rss_max_bytes=max(x['rust'] for x in rss_samples[label]))
   # Actual PG backend pool bound and application name, read-only metadata only.
   async with C.Session() as db:
    pool=await db.scalar(C.text("SELECT count(*) FROM pg_stat_activity WHERE application_name='padiflow-pelanggan-laravel-rust' AND datname=current_database()"));assert pool<=2

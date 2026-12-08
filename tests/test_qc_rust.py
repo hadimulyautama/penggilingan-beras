@@ -61,3 +61,19 @@ async def test_scope_uses_native_predicate_without_querying_silo(role,wid,all_sc
  result=await Q.warehouse_scope(DB(),SimpleNamespace(role=role,default_warehouse_id=wid))
  assert result==(True,[]) if all_scope else result==(False,[wid] if wid else [])
  assert len(calls)==(0 if all_scope else 1)
+
+@pytest.mark.asyncio
+async def test_portal_does_not_issue_internal_qc_capability(monkeypatch):
+ from types import SimpleNamespace
+ from app.web.portal import scope
+ monkeypatch.setattr(scope,'is_customer_read',lambda request:True)
+ monkeypatch.setattr(Q,'source_ok',lambda:True)
+ monkeypatch.setenv('PADIFLOW_RUST_QC','1')
+ assert await Q.baca(SimpleNamespace(method='GET',state=SimpleNamespace()),'pk-luar') is None
+
+@pytest.mark.asyncio
+async def test_location_source_drift_falls_back_without_issuing_capability(monkeypatch):
+ from types import SimpleNamespace
+ monkeypatch.setattr(Q,'source_ok',lambda:False)
+ monkeypatch.setenv('PADIFLOW_RUST_QC','1')
+ assert await Q.baca(SimpleNamespace(method='GET',state=SimpleNamespace()),'pk-luar') is None

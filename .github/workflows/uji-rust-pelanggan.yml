@@ -217,8 +217,16 @@ jobs:
           sha256sum "$UJI_RUST_BINARY" > "$UJI_RUST_OUT/evidence/binary.sha256"
           docker image inspect pf-rust-candidate > "$UJI_RUST_OUT/evidence/candidate-image.json"
       - name: Rebuild baseline for mandatory release rollback
-        if: inputs.cakupan != 'diagnosis'
-        run: docker build --build-arg RAILWAY_GIT_COMMIT_SHA=31ee69280394db91f87264cff41c43758a756b63 -t pf-rust-baseline baseline
+        uses: docker/build-push-action@v6
+        with:
+          context: baseline
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: pf-rust-baseline
+          build-args: RAILWAY_GIT_COMMIT_SHA=31ee69280394db91f87264cff41c43758a756b63
+          cache-from: type=gha,scope=pf-qc-baseline-31ee
+          cache-to: type=gha,scope=pf-qc-baseline-31ee,mode=max
       - name: Fixture tools for remaining release gates
         run: |
           python -m pip install -r candidate/requirements.txt -r candidate/requirements-dev.txt playwright==1.62.0 psutil

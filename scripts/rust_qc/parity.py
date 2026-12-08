@@ -53,6 +53,7 @@ async def main():
    return {**headers,'x-reader-proof':enc,'x-reader-signature':sig}
   private='/api/v1/qc'
   assert (await C.reader._KLIEN.get(private)).status_code==403
+  assert (await C.reader._KLIEN.get(private,headers=signed({**proof,'exp':int(time.time())+2}))).status_code==200
   for patch in (dict(company_id=other['company']),dict(ruang_id=other['room']),dict(actor=0),dict(exp=int(time.time())-10),dict(exp=int(time.time())+100),dict(ability='write'),dict(path='/other'),dict(contract=2),dict(extra='x')):
    assert (await C.reader._KLIEN.get(private,headers=signed({**proof,**patch}))).status_code==403
   changed=json.loads(base64.urlsafe_b64decode(headers['x-reader-params']+'=='));changed['warehouses']=[999];changed['all']=False
@@ -75,20 +76,29 @@ async def main():
    count=await db.scalar(text('SELECT count(*) FROM purchase_batch_qc_samples'));await db.execute(text("UPDATE purchase_batch_qc_samples SET kadar_air_1=kadar_air_1+0.01"));await db.commit()
   for kind in ('gabah-basah','gabah-kering'):await compare(admin,kind,{})
   async with C.Session() as db:await db.execute(text("UPDATE purchase_batch_qc_samples SET kadar_air_1=kadar_air_1-0.01"));await db.commit()
-  # Actual request snapshots remain internally coherent during committed edits.
+  # Toggle 8 synthetic parents across the 100/20 last-page boundary while
+  # reads count, clamp, select identities and fetch all rounds. A torn
+  # count/list snapshot can produce an empty sixth page / native fallback.
+  async with C.Session() as db:
+   saved=list(await db.execute(text("SELECT id,dibatalkan_pada FROM purchase_batches WHERE kode_batch LIKE '%025' ORDER BY id")))
+   assert len(saved)==8
   async def edits():
-   for i in range(12):
+   from datetime import datetime,timezone
+   for i in range(24):
     async with C.Session() as db:
-     await db.execute(text("UPDATE purchase_batch_qc_samples SET kadar_air_1=:v WHERE id IN(SELECT id FROM purchase_batch_qc_samples ORDER BY id LIMIT 5)"),{'v':'18.25' if i%2 else '19.25'});await db.commit()
+     await db.execute(text("UPDATE purchase_batches SET dibatalkan_pada=:v WHERE id=ANY(:ids)"),dict(v=datetime(2026,12,1,tzinfo=timezone.utc) if i%2 else None,ids=[r[0] for r in saved]));await db.commit()
+    await asyncio.sleep(.005)
   async def reads():
    for _ in range(12):
-    r=await C.get(admin,'gabah-basah');assert r.status_code==200 and r.headers['x-padiflow-qc-reader']=='laravel-rust'
-  # Save and restore exact values, not a rounded reconstruction.
-  async with C.Session() as db:values=list(await db.execute(text('SELECT id,kadar_air_1 FROM purchase_batch_qc_samples ORDER BY id LIMIT 5')))
+    r=await C.get(admin,'gabah-basah',halaman=999999)
+    assert r.status_code==200 and r.headers['x-padiflow-qc-reader']=='laravel-rust'
+    doc=BeautifulSoup(r.text,'html.parser');node=doc.select_one('[data-daftar-page]');total=int(node['data-dl-total']);page=int(node['data-dl-page'])
+    assert page==max(1,(total+19)//20)
+    assert len(doc.select('[data-daftar-page] [data-dl-row]'))==total-(page-1)*20
   try:await asyncio.gather(edits(),reads(),reads())
   finally:
    async with C.Session() as db:
-    for id,v in values:await db.execute(text('UPDATE purchase_batch_qc_samples SET kadar_air_1=:v WHERE id=:id'),dict(id=id,v=v))
+    for id,v in saved:await db.execute(text('UPDATE purchase_batches SET dibatalkan_pada=:v WHERE id=:id'),dict(id=id,v=v))
     await db.commit()
   for route,header in (('/api/acuan','x-padiflow-acuan-reader'),('/api/actions/pelanggan-kledo','x-padiflow-pelanggan-reader'),('/api/actions/lini-produksi?jenis=penggilingan','x-padiflow-lini-reader')):
    r=await admin.get(route);assert r.status_code==200 and r.headers[header]=='laravel-rust'
@@ -99,7 +109,7 @@ async def main():
   await C.reader.tutup();await C.reader.mulai()
   for kind in C.KINDS:assert (await C.get(admin,kind)).headers['x-padiflow-qc-reader']=='laravel-rust'
   assert before==await C.snapshot(),'Synthetic tests changed business/schema/account data'
-  C.receipt(C.tenant+'-qc-parity.json',dict(cases=report,complete_html_equal=True,all_rounds=True,proof_denials=11,revocation=True,foreign_token=True,freshness=True,concurrent_reads=24,concurrency_limitations='Concurrent commits exercised; exact count-to-fetch interleaving not forced. Single repeatable-read transaction structurally verified and readiness checked by image gate.',fallback_restart=True,pool_observed=pool,business_unchanged=True))
+  C.receipt(C.tenant+'-qc-parity.json',dict(cases=report,complete_html_equal=True,all_rounds=True,proof_denials=11,revocation=True,foreign_token=True,freshness=True,concurrent_reads=24,concurrency_limitations='Concurrent cancellation crosses last-page boundary; exact count-to-fetch interleaving not forced. Single repeatable-read transaction structurally verified and readiness checked by image gate.',fallback_restart=True,pool_observed=pool,business_unchanged=True))
   print(C.tenant,len(report),'QC native/Rust pairs PASS',flush=True)
  finally:
   for c in locals().get('extra',[]):await c.aclose()
