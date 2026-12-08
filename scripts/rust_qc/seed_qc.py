@@ -41,10 +41,10 @@ async def main():
     db.add_all([pk,mill,pol]);await db.flush()
     if i%2==0 and wid in silos:db.add(PolishingSiloUsage(polishing_process_id=pol.id,silo_id=silos[wid],awal_tetap_kg=Decimal('1000.01'),masuk_tetap_kg=0))
     # Both direct and drying-lot sources, with several names/plates.
-    direct_storage=SiloStorage(silo_id=physical_silos[wid],purchase_batch_id=parents[0].id,tipe_masuk='langsung_kering',jasa_id=job,tanggal_masuk=stamp,tanggal_keluar=stamp+timedelta(hours=1),input_by=1,status='kosong');db.add(direct_storage);await db.flush()
-    db.add(MillingProcessSource(milling_process_id=mill.id,silo_storage_id=direct_storage.id,purchase_batch_id=parents[0].id,berat_kg=Decimal('123.45')))
+    direct_storage=SiloStorage(silo_id=physical_silos[wid],purchase_batch_id=parents[1].id,tipe_masuk='langsung_kering',jasa_id=job,tanggal_masuk=stamp,tanggal_keluar=stamp+timedelta(hours=1),input_by=1,status='kosong');db.add(direct_storage);await db.flush()
+    db.add(MillingProcessSource(milling_process_id=mill.id,silo_storage_id=direct_storage.id,purchase_batch_id=parents[1].id,berat_kg=Decimal('123.45')))
     lot=DryingLot(kode_lot=f'DQ-{wid}-{i:03}',dryer_id=dryers.get(wid),status='selesai',created_by=1,jasa_id=job);db.add(lot);await db.flush()
-    db.add(DryingLotBatch(drying_lot_id=lot.id,purchase_batch_id=parents[1].id))
+    db.add(DryingLotBatch(drying_lot_id=lot.id,purchase_batch_id=parents[0].id))
     lot_storage=SiloStorage(silo_id=physical_silos[wid],drying_lot_id=lot.id,tipe_masuk='dari_pengeringan',jasa_id=job,tanggal_masuk=stamp,tanggal_keluar=stamp+timedelta(hours=1),input_by=1,status='kosong');db.add(lot_storage);await db.flush()
     db.add(MillingProcessSource(milling_process_id=mill.id,silo_storage_id=lot_storage.id,drying_lot_id=lot.id,berat_kg=Decimal('234.56')))
     for n in range(5):
