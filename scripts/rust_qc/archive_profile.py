@@ -11,8 +11,7 @@ from app.web.qc_rust import MODELS
 N=2000;ROUNDS=20
 PREFIX=dict(zip(C.KINDS,('ARC-b','ARC-k','ARC-m','ARC-p','ARC-s')))
 
-def ident(v):
- assert re.fullmatch('[a-z_]+',v);return v
+from sql_identifier import ident
 
 def copy_sql(cls,template,from_,overrides):
  cols=[c.name for c in cls.__table__.columns if c.name!='id']

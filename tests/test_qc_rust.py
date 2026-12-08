@@ -88,3 +88,17 @@ def test_mirror_policy_hides_cancelled_pk_and_milling_origins():
  for name in ('direct','lots'):assert 'purchase_batches.dibatalkan_pada IS NULL' in d['kinds']['pk-hasil-giling'][name]
  # Cancelled QC rice samples are history, not mirrored purchase cancellation.
  assert 'qc.dibatalkan_pada IS NULL' not in d['kinds']['beras-hasil-sosoh']['count']
+
+
+def test_archive_sql_identifiers_cover_real_mapped_columns_and_reject_operators():
+ import importlib.util
+ from pathlib import Path
+ path=Path(__file__).resolve().parents[1]/'scripts/rust_qc/sql_identifier.py'
+ spec=importlib.util.spec_from_file_location('qc_identifiers',path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+ for models in Q.MODELS.values():
+  for cls in models[:3]:
+   if cls is not None:
+    assert m.ident(cls.__tablename__)==cls.__tablename__
+    for c in cls.__table__.columns:assert m.ident(c.name)==c.name
+ for value in ('id; DROP TABLE users','id OR true','1id','public.users','',None):
+  with pytest.raises(ValueError):m.ident(value)

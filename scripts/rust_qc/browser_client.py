@@ -5,7 +5,7 @@ KINDS=('gabah-basah','gabah-kering','pk-hasil-giling','pk-luar','beras-hasil-sos
 async def main():
  root=Path(os.environ['UJI_RUST_OUT']);cfg=json.loads((root/'private/browser.json').read_text());report=[]
  async with async_playwright() as p:
-  browser=await getattr(p,sys.argv[1]).launch(proxy={'server':cfg['origin']})
+  browser=await getattr(p,sys.argv[1]).launch()
   try:
    for width,view,kinds in [(w,v,ks) for w in (320,390,1440) for v,ks in [('g1',KINDS[:3]),('g2',KINDS[3:])]]:
     ctx=await browser.new_context(viewport=dict(width=width,height=850),service_workers='allow',reduced_motion='reduce');page=await ctx.new_page();errors=[];observed=[];pending=set();streams=[];transport=[]
@@ -38,11 +38,12 @@ async def main():
      r=await page.goto(url,wait_until='domcontentloaded') if url else await page.reload(wait_until='domcontentloaded')
      await stream_ready(mark);await settled();return r
 
-    await ctx.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin']),dict(name='produksi_lihat',value='operator:'+view,url=cfg['origin'])])
-    for _ in range(2):assert (await ctx.request.get(cfg['origin']+'/api/sesi-formulir')).status==200
-    await document(cfg['origin']+'/pengaturan/peran')
-    await page.evaluate("async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));}")
     try:
+     await ctx.add_cookies([dict(name=cfg['cookie_name'],value=cfg['cookie'],url=cfg['origin']),dict(name='produksi_lihat',value='operator:'+view,url=cfg['origin'])])
+     for _ in range(2):
+      primed=await ctx.request.get(cfg['origin']+'/api/sesi-formulir');assert primed.status==200,('fixture session status',primed.status)
+     await document(cfg['origin']+'/pengaturan/peran')
+     await page.evaluate("async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}));}")
      for kind in kinds:
       observed.clear();path=cfg['origin']+'/riwayat-qc/'+kind
       await document(path);await expect(page.locator('[data-daftar-page] [data-dl-row]')).to_have_count(20)
