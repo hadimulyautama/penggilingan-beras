@@ -76,3 +76,49 @@ tertimpa. Halaman/formulir tetap menerbitkan nonce dan seluruh validasi POST
 serta izin tetap sama; sumber frontend/worker tidak diubah. Regresi HTTP
 membuktikan permintaan worker tanpa cookie tidak menerbitkan nonce, formulir
 mempertahankan nonce, dan POST tanpa token ke path worker tetap ditolak.
+
+### Riwayat QC internal (gabah basah/kering, PK hasil giling/luar, beras sosoh)
+
+`GET /api/v1/qc` memindahkan pembacaan daftar ke Laravel for Rust 0.2.0,
+langsung PostgreSQL melalui **pool dan proses reader yang sama**. Native tetap
+memeriksa sesi/fitur dan menurunkan cakupan gudang dari `cakupan_fasilitas`;
+parameter ditandatangani dengan capability singkat terikat actor/company/room
+serta digest parameter. SQL lokasi dihasilkan dari fungsi kanonis yang sama,
+dikunci hash sumber; kebijakan cermin pembelian yang dibatalkan juga mengikuti
+`app.models.cermin`. Kedua hash mengikat kontrak reader; sumber yang berubah
+tanpa review kembali ke Native.
+Tidak ada SQL/identifier yang dikirim pengguna.
+
+Count, pemilihan induk, semua putaran QC induk terpilih, pemilik dan asal bahan
+memakai satu transaksi **READ ONLY / REPEATABLE READ**. NUMERIC melintasi DTO
+sebagai teks Decimal. Penilaian QC, formatter, UI, URL, detail dan portal tetap
+Native. Pagination 10/20/50/100 (20 bawaan), pencarian literal dan tie order
+mengikuti kontrak lama; tidak ada pemotongan putaran per induk.
+
+`PADIFLOW_RUST_QC=0` memulihkan kelima daftar ke pembaca Native; saklar induk
+reader tetap berlaku. Timeout, payload tidak sesuai, scope tidak didukung,
+worker tidak siap atau hash lokasi berbeda memicu **fallback penuh**, bukan
+penggabungan data parsial. Tidak ada cache hasil lintas permintaan, writer,
+izin, skema, layanan atau pool baru. Rollback kode ke #157 kompatibel karena
+tidak ada migrasi/backfill. Rehearsal image adalah rebuild sumber baseline,
+bukan klaim digest image produksi identik.
+
+Gerbang manual QC ada di workflow `uji-rust-pelanggan.yml`, hanya branch
+`codex/padiflow-rust-qc-*` dan input `cakupan=rilis`; bukan CI penuh. Fixture
+localhost milik runner, dua perusahaan, browser Chromium/WebKit Linux, image
+baseline/kandidat/baseline/flag-off, fingerprint semua tabel dan cleanup wajib.
+Batasnya bukan Safari fisik atau benchmark volume produksi. Dampak panduan/
+pembaruan/contoh ID dan EN: perubahan implementasi pembaca internal, tanpa
+perubahan langkah operator; pemeriksaan Website terpisah, tidak otomatis terbit.
+
+Uji arsip terarah (`scripts/rust_qc/archive_profile.py`) membandingkan SQL
+Native yang ditangkap dari GET Operator dengan count/pemilihan identitas
+Rust pada halaman awal, halaman terakhir, pencarian dan batas gudang yang
+sama. Fixture tambahan: 2.000 induk/kategori; gabah tetap maksimum lima
+sampel yang sah, PK/beras 20 putaran (140.000 tambahan seluruh kategori).
+Prepared statement, p50/p95/p99 100 sampel, generic/custom-plan counters dan
+EXPLAIN EXECUTE ANALYZE BUFFERS dicatat terpisah dari HTTP.
+Pengelompokan seluruh riwayat sebelum LIMIT/OFFSET **tetap ada**; migrasi ini
+bukan bukti query ringan untuk arsip jutaan baris atau pagination immutable
+antarpermintaan. Tidak ada cursor, indeks/proyeksi/skema baru atau perubahan
+konfigurasi produksi. Status/angka hasil uji hanya sah bila receipt final ada.

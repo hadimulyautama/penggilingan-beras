@@ -784,6 +784,8 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
         from app.web.riwayat_qc_sosoh import halaman
         return await halaman(request, referensi)
 
+    from app.web import qc_rust
+    qc_data = await qc_rust.baca(request,jenis) if referensi is None and not is_customer_read(request) else None
     grouped: dict[str, dict] = {}
     qc_detail = {}
     paged=jenis in ('gabah-basah','gabah-kering','pk-hasil-giling','pk-luar') and referensi is None and not is_customer_read(request)
@@ -798,26 +800,30 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
         # Pagination memilih induk berizin saja. Rumus QC dan seluruh relasi
         # anak tetap dibaca oleh cabang native, bukan dihitung ulang di sini.
         nonlocal page_data,item_meta
-        if cari:
-            pola='%'+cari.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
-            stmt=stmt.where(kode.ilike(pola,escape='\\'))
-        total=await db.scalar(select(func.count()).select_from(stmt.subquery()))
-        pages=max(1,(total+size-1)//size);current=min(page,pages)
-        query=stmt.add_columns(kode.label('ref'),func.max(waktu).label('stamp'),func.max(event_id).label('event_id'))
-        if jenis in ('pk-hasil-giling','pk-luar'):
-            from sqlalchemy.orm import aliased
-            from app.models import PkPurchaseQcLog
-            log_model,foreign=(MillingQcLog,'milling_process_id') if jenis=='pk-hasil-giling' else (PkPurchaseQcLog,'pk_purchase_batch_id')
-            log=aliased(log_model)
-            first_event=(select(log.id).where(getattr(log,foreign)==model.id)
-                .order_by(log.waktu,log.id).limit(1).correlate(model).scalar_subquery())
-            # Native menyusun putaran PK dari yang tertua, lalu stable-sort
-            # proses menurut waktu terakhir. Pertahankan tie tampilan itu.
-            query=query.add_columns(func.min(waktu).label('first_stamp'),first_event.label('first_event')).order_by(
-                func.max(waktu).desc(),func.min(waktu),first_event,model.id)
+        if qc_data is not None:
+            total=qc_data.total;pages=max(1,(total+size-1)//size);current=qc_data.page
+            identities=qc_data.identities
         else:
-            query=query.order_by(func.max(waktu).desc(),func.max(event_id).desc(),model.id.desc())
-        identities=(await db.execute(query.limit(size).offset((current-1)*size))).all()
+            if cari:
+                pola='%'+cari.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+                stmt=stmt.where(kode.ilike(pola,escape='\\'))
+            total=await db.scalar(select(func.count()).select_from(stmt.subquery()))
+            pages=max(1,(total+size-1)//size);current=min(page,pages)
+            query=stmt.add_columns(kode.label('ref'),func.max(waktu).label('stamp'),func.max(event_id).label('event_id'))
+            if jenis in ('pk-hasil-giling','pk-luar'):
+                from sqlalchemy.orm import aliased
+                from app.models import PkPurchaseQcLog
+                log_model,foreign=(MillingQcLog,'milling_process_id') if jenis=='pk-hasil-giling' else (PkPurchaseQcLog,'pk_purchase_batch_id')
+                log=aliased(log_model)
+                first_event=(select(log.id).where(getattr(log,foreign)==model.id)
+                    .order_by(log.waktu,log.id).limit(1).correlate(model).scalar_subquery())
+                # Native menyusun putaran PK dari yang tertua, lalu stable-sort
+                # proses menurut waktu terakhir. Pertahankan tie tampilan itu.
+                query=query.add_columns(func.min(waktu).label('first_stamp'),first_event.label('first_event')).order_by(
+                    func.max(waktu).desc(),func.min(waktu),first_event,model.id)
+            else:
+                query=query.order_by(func.max(waktu).desc(),func.max(event_id).desc(),model.id.desc())
+            identities=(await db.execute(query.limit(size).offset((current-1)*size))).all()
         def order_key(row):
             if jenis not in ('pk-hasil-giling','pk-luar'):
                 return row.stamp.isoformat()+'|'+str(row.event_id).zfill(20)+'|'+str(row.id).zfill(20)
@@ -853,7 +859,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     catatan_kosong = None
     async with SessionLocal() as db:
-        if paged:
+        if paged and qc_data is None:
             await db.connection(execution_options={"isolation_level":"REPEATABLE READ"})
         if jenis in ("gabah-basah", "gabah-kering"):
             kondisi = "basah" if jenis == "gabah-basah" else "kering"
@@ -871,7 +877,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                     PurchaseBatchQcSample.created_at,PurchaseBatchQcSample.id)
             else:
                 batch_terbaru=batch_terbaru.order_by(func.max(PurchaseBatchQcSample.created_at).desc(),PurchaseBatch.id.desc()).limit(200)
-            hasil = (await db.execute(
+            hasil = qc_data.hasil if qc_data is not None else (await db.execute(
                 select(PurchaseBatch, PurchaseBatchQc, PurchaseBatchQcSample,
                        Supplier.nama_supplier, User.nama)
                 .join(PurchaseBatchQc, PurchaseBatchQc.purchase_batch_id == PurchaseBatch.id)
@@ -887,7 +893,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                           PurchaseBatchQcSample.id.desc())
             )).all()
             from app.services.jasa import nama_pemilik_banyak
-            pemilik = await nama_pemilik_banyak(db, {b.jasa_id for b, _, _, _, _ in hasil})
+            pemilik = qc_data.pemilik if qc_data is not None else await nama_pemilik_banyak(db, {b.jasa_id for b, _, _, _, _ in hasil})
             if referensi and hasil:
                 batch, header, *_ = hasil[0]
                 # Nilai parent diperbarui layanan catat_qc_gabah dari seluruh
@@ -934,7 +940,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                     PkPurchaseQcLog.waktu,PkPurchaseQcLog.id)
             else:
                 batch_terbaru=batch_terbaru.order_by(func.max(PkPurchaseQcLog.waktu).desc()).limit(200)
-            hasil = (await db.execute(
+            hasil = qc_data.hasil if qc_data is not None else (await db.execute(
                 select(PkPurchaseBatch, PkPurchaseQcLog, Supplier.nama_supplier, User.nama)
                 .join(PkPurchaseQcLog, PkPurchaseQcLog.pk_purchase_batch_id == PkPurchaseBatch.id)
                 .outerjoin(Supplier, Supplier.id == PkPurchaseBatch.supplier_id)
@@ -950,7 +956,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                     qc_detail = dict(gudang=await _nama_gudang_qc(db,PkPurchaseBatch,batch.id), titipan=bool(batch.jasa_id),
                         sumber=f"/barang-masuk/{batch.timbangan_transaksi_id}" if batch.timbangan_transaksi_id else None)
             from app.services.jasa import nama_pemilik_banyak
-            pemilik = await nama_pemilik_banyak(db, {b.jasa_id for b, _, _, _ in hasil})
+            pemilik = qc_data.pemilik if qc_data is not None else await nama_pemilik_banyak(db, {b.jasa_id for b, _, _, _ in hasil})
             putaran_per_batch = {}
             for batch, qc, nama_supplier, pencatat in sorted(hasil, key=lambda x:(x[1].waktu,x[1].id)):
                 putaran_per_batch[batch.id] = putaran_per_batch.get(batch.id,0)+1
@@ -975,7 +981,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                     MillingQcLog.waktu,MillingQcLog.id)
             else:
                 proses_terbaru=proses_terbaru.order_by(func.max(MillingQcLog.waktu).desc()).limit(200)
-            hasil = (await db.execute(
+            hasil = qc_data.hasil if qc_data is not None else (await db.execute(
                 select(MillingProcess, MillingQcLog, User.nama)
                 .join(MillingQcLog, MillingQcLog.milling_process_id == MillingProcess.id)
                 .outerjoin(User, User.id == MillingQcLog.input_by)
@@ -990,11 +996,11 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                     qc_detail = dict(gudang=await _nama_gudang_qc(db,MillingProcess,process.id), titipan=bool(process.jasa_id),
                         sumber=f"/proses-aktif/giling/{process.kode_proses}" if process.status != 'selesai' else f"/riwayat-giling/{process.id}")
             from app.services.jasa import nama_pemilik_banyak
-            pemilik = await nama_pemilik_banyak(db, {p.jasa_id for p, _, _ in hasil})
+            pemilik = qc_data.pemilik if qc_data is not None else await nama_pemilik_banyak(db, {p.jasa_id for p, _, _ in hasil})
             proses_ids = {p.id for p, _, _ in hasil}
             asal_proses: dict[int, set[str]] = {}
             plat_proses: dict[int, set[str]] = {}
-            sumber_langsung = (await db.execute(
+            sumber_langsung = qc_data.sumber_langsung if qc_data is not None else (await db.execute(
                 select(MillingProcessSource.milling_process_id,
                        Supplier.nama_supplier, PurchaseBatch.no_polisi_truk)
                 .join(PurchaseBatch,
@@ -1002,7 +1008,7 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
                 .outerjoin(Supplier, Supplier.id == PurchaseBatch.supplier_id)
                 .where(MillingProcessSource.milling_process_id.in_(proses_ids))
             )).all()
-            sumber_lot = (await db.execute(
+            sumber_lot = qc_data.sumber_lot if qc_data is not None else (await db.execute(
                 select(MillingProcessSource.milling_process_id,
                        Supplier.nama_supplier, PurchaseBatch.no_polisi_truk)
                 .join(DryingLotBatch,
@@ -1073,9 +1079,9 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
     if paged:
         for row in rows:row.update(item_meta[row['ref']])
         rows.sort(key=lambda row:row['rank'])
-    return await render_laci(request, "riwayat_qc.html", judul=judul,
+    return qc_rust.tandai(await render_laci(request, "riwayat_qc.html", judul=judul,
                              rows=rows, catatan_kosong=catatan_kosong,
-                             jenis=jenis,**page_data)
+                             jenis=jenis,**page_data),qc_data,enabled=paged)
 
 
 async def _gagal_koreksi(request, akun, detail, id_, form, pesan):

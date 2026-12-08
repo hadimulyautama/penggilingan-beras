@@ -1,0 +1,4 @@
+"""Kontrak sumber lokasi/cermin reader QC; dihasilkan generate_contract.py."""
+LOCATION_SHA256='4d86bc8575f4fd49253de824dc3a17dda9ae5505cbfbeb05ecd0660ec50d9271'
+MIRROR_SHA256='e5d2bad371986c80304a639e6fd288fdd3632cff8fa09e8b697df113dda3f2a9'
+SOURCE_SHA256='59a77d3a2df6665ad3a27ca720751e43f6e46c6053376be6fcfc3bbd4c376d99'
