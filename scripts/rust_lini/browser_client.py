@@ -57,17 +57,21 @@ async def main():
      # Do not assume Chromium/WebKit restore the same live modal from bfcache.
      print(sys.argv[1],width,kind,'close then Back',flush=True)
      stage[0]='close '+kind
+     await page.evaluate("window.__liniClosePopped=false;window.addEventListener('popstate',()=>window.__liniClosePopped=true,{once:true})")
      await page.keyboard.press('Escape')
      await page.locator('#lembar').wait_for(state='hidden')
+     await page.wait_for_function('window.__liniClosePopped===true')
      assert '/pekerjaan' in page.url
      stage[0]='leave via user navigation '+kind
      home=page.locator('a[href="/"]:visible').first
      if not await home.count():await page.locator('#buka-laci').click()
      await page.locator('a[href="/"]:visible').first.click()
      await page.wait_for_url(cfg['origin']+'/')
+     await page.locator('[data-halaman-isi=beranda]').wait_for(state='visible')
      stage[0]='back '+kind
      await page.go_back(wait_until='domcontentloaded')
      await page.wait_for_url('**/pekerjaan*')
+     await page.locator('[data-halaman-isi=pekerjaan]').wait_for(state='visible')
      assert '/pekerjaan' in page.url
      mark=len(events);stage[0]='reopen '+kind
      await page.goto(cfg['origin']+'/pekerjaan?buka='+action,wait_until='domcontentloaded');await stream_ready(mark)
@@ -79,6 +83,11 @@ async def main():
      assert not errors,errors
      report.append(dict(width=width,kind=kind,warehouse=view,rows=len(data['rows']),reader='laravel-rust',native_equal=True,reload_back=True,no_submit=True))
     await context.close()
+  except Exception:
+   if not page.is_closed():
+    (root/'evidence'/('lini-failure-'+sys.argv[1]+'.html')).write_text(await page.content())
+    await page.screenshot(path=str(root/'evidence'/('lini-failure-'+sys.argv[1]+'.png')),full_page=True)
+   raise
   finally:await browser.close()
  (root/'evidence'/('lini-browser-'+('single-' if single else 'multi-')+sys.argv[1]+'.json')).write_text(json.dumps(report,indent=2));print(sys.argv[1],len(report),'form profiles PASS')
 asyncio.run(main())
