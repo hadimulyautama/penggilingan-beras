@@ -36,7 +36,7 @@ async def main():
      for n in range(5):db.add(PurchaseBatchQcSample(purchase_batch_qc_id=q.id,nomor_sampel=n+1,kadar_air_1=Decimal('18.25')+n,kadar_air_2=Decimal('21.75')-n,lamur=n==0,jumlah_sak_lamur=2 if n==0 else 0,biji_hijau='sedikit',densiti='padat',input_by=1,created_at=when+timedelta(microseconds=n)))
     pk=PkPurchaseBatch(kode_batch=f'{C.tenant}-p{wid}-{i:03}',warehouse_id=wid if i else None,supplier_id=None if job else 1,jasa_id=job,berat_total_kg=Decimal('100.01'),jumlah_karung=2,ukuran_karung_kg=50,tanggal_pembelian=stamp.date(),waktu_pembelian=stamp,input_by=1,status_batch='diterima',jenis_pk='ks',sumber_berat='manual',no_polisi_truk=f'{C.tenant} PK <&>')
     if i==26:pk.dibatalkan_pada=stamp # Native QC history deliberately retains it.
-    mill=MillingProcess(kode_proses=f'{C.tenant}-m{wid}-{i:03}',warehouse_id=wid if i else None,lini_produksi_id=lines[(wid,'penggilingan')] if i%2 else None,silo_id=silos.get(wid),waktu_mulai=stamp,status='selesai',created_by=1,jasa_id=job)
+    mill=MillingProcess(kode_proses=f'{C.tenant}-m{wid}-{i:03}',warehouse_id=wid if i else None,lini_produksi_id=lines[(wid,'penggilingan')] if i%2 else None,silo_id=physical_silos[wid],waktu_mulai=stamp,status='selesai',created_by=1,jasa_id=job)
     pol=PolishingProcess(kode_proses=f'{C.tenant}-s{wid}-{i:03}',lini_produksi_id=lines[(wid,'penyosohan')] if i%2 else None,waktu_mulai=stamp,status='proses' if i%2 else 'selesai',created_by=1,jasa_id=job)
     db.add_all([pk,mill,pol]);await db.flush()
     if i%2==0 and wid in silos:db.add(PolishingSiloUsage(polishing_process_id=pol.id,silo_id=silos[wid],awal_tetap_kg=Decimal('1000.01'),masuk_tetap_kg=0))
