@@ -126,11 +126,11 @@ jobs:
         working-directory: candidate
         run: |
           set +e
-          UJI_LINI_LOGIN_UI=1 UJI_LINI_DIAG=1 UJI_LINI_NATIVE_BASELINE=1 UJI_PF_SOURCE="$GITHUB_WORKSPACE/baseline" python scripts/rust_lini/browser_suite.py
+          UJI_LINI_SW_BLOCK=1 UJI_LINI_LOGIN_UI=1 UJI_LINI_DIAG=1 UJI_LINI_NATIVE_BASELINE=1 UJI_PF_SOURCE="$GITHUB_WORKSPACE/baseline" python scripts/rust_lini/browser_suite.py
           baseline_rc=$?
           mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/diagnostic-baseline-server.json"
           rm -f "$UJI_RUST_OUT/private/browser.json"
-          UJI_LINI_LOGIN_UI=1 UJI_LINI_DIAG=1 python scripts/rust_lini/browser_suite.py
+          UJI_LINI_SW_BLOCK=1 UJI_LINI_LOGIN_UI=1 UJI_LINI_DIAG=1 python scripts/rust_lini/browser_suite.py
           candidate_rc=$?
           mv "$UJI_RUST_OUT/evidence/browser-server.json" "$UJI_RUST_OUT/evidence/diagnostic-candidate-server.json"
           printf '{"baseline_exit":%s,"candidate_exit":%s,"promotable":false}\n' "$baseline_rc" "$candidate_rc" > "$UJI_RUST_OUT/evidence/diagnostic-outcome.json"

@@ -1,4 +1,4 @@
-import asyncio,json,socket,os
+import asyncio,json,socket,os,hashlib,time
 import common_lini as C
 import uvicorn
 from starlette.requests import Request
@@ -20,6 +20,26 @@ async def main():
    mask=list(await db.scalars(C.text('SELECT id FROM lini_produksi WHERE aktif=true')))
    await db.execute(C.text("UPDATE lini_produksi SET aktif=false WHERE kode LIKE 'fixture_%'"));await db.commit()
  state={'writes':[],'auth_posts':[],'reads':0,'single_fixture':mask is not None,'source_commit':__import__('subprocess').check_output(['git','-C',str(C.SOURCE),'rev-parse','HEAD'],text=True).strip(),'diagnostic_baseline':os.environ.get('UJI_LINI_NATIVE_BASELINE')=='1'}
+ async def tracked(scope,receive,send):
+  # Diagnostic hashes compare cookie issuance and actual document scope;
+  # never retain cookie values, passwords, bearer tokens or request bodies.
+  if scope['type']!='http':return await local(scope,receive,send)
+  r=Request(scope);entry=dict(path=r.url.path,method=r.method,t=time.monotonic())
+  digest=lambda v:hashlib.sha256(v.encode()).hexdigest()[:16] if v else ''
+  entry['csrf_in']=digest(r.cookies.get('produksi_csrf',''))
+  entry['view_in']=r.cookies.get('produksi_lihat','')
+  async def capture(message):
+   if message['type']=='http.response.start':
+    entry['status']=message['status'];issued=[]
+    from http.cookies import SimpleCookie
+    for key,value in message.get('headers',[]):
+     if key.lower()==b'set-cookie':
+      c=SimpleCookie();c.load(value.decode('latin1'))
+      if 'produksi_csrf' in c:issued.append(digest(c['produksi_csrf'].value))
+    entry['csrf_issued']=issued
+    state.setdefault('session_transport',[]).append(entry)
+   await send(message)
+  return await local(scope,receive,capture)
  async def local(scope,receive,send):
   if scope['type']=='http':
    r=Request(scope)
@@ -39,7 +59,7 @@ async def main():
  data=dict(origin='http://127.0.0.1:'+str(sock.getsockname()[1]),cookie_name=C.security.NAMA_COOKIE,cookie=C.security.buat_token(pairs[1][0]),tenant=C.tenant)
  if login is not None:data['login']=login
  path=C.ROOT/'private/browser.json';path.write_text(json.dumps(data));path.chmod(0o600)
- server=uvicorn.Server(uvicorn.Config(local,log_level='error',lifespan='off',timeout_graceful_shutdown=3))
+ server=uvicorn.Server(uvicorn.Config(tracked,log_level='error',lifespan='off',timeout_graceful_shutdown=3))
  try:await server.serve(sockets=[sock])
  finally:
   if mask is not None:

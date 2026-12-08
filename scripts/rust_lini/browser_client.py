@@ -7,6 +7,7 @@ async def main():
  diag=os.environ.get('UJI_LINI_DIAG')=='1';baseline=os.environ.get('UJI_LINI_NATIVE_BASELINE')=='1'
  assert not baseline or diag
  expected_reader=None if baseline else 'laravel-rust';native_reader=None if baseline else 'native'
+ assert os.environ.get('UJI_LINI_SW_BLOCK')!='1' or diag,'Worker contrast is diagnostic only'
  variant='baseline' if baseline else 'candidate';tag=('diagnostic-'+variant+'-') if diag else ''
  cases=[(w,*entry) for w in (320,390,1440) for entry in [('penggilingan','g1','mulai_giling'),('penyosohan','g2','mulai_penyosohan')]]
  if diag:cases=[(1440,'penggilingan','g1','mulai_giling')]*3
@@ -16,7 +17,7 @@ async def main():
    # Independent effective-warehouse profiles. Manually changing the view
    # cookie of a live tab correctly trips SESIFORM's scope-change guard.
    for case_no,(width,kind,view,action) in enumerate(cases):
-    context=await browser.new_context(viewport=dict(width=width,height=900));page=await context.new_page();errors=[];events=[];stage=['setup']
+    context=await browser.new_context(viewport=dict(width=width,height=900),service_workers='block' if os.environ.get('UJI_LINI_SW_BLOCK')=='1' else 'allow');page=await context.new_page();errors=[];events=[];stage=['setup']
     trace=root/'evidence'/(tag+'lini-transport-'+('single-' if single else 'multi-')+sys.argv[1]+'-'+kind+'-'+str(width)+'-'+str(case_no)+'.json')
     def record(event,**data):
      events.append(dict(event=event,stage=stage[0],elapsed=monotonic(),**data));trace.write_text(json.dumps(events,indent=2))
