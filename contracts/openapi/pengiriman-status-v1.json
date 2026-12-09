@@ -1,0 +1,386 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow status verifikasi pengiriman",
+    "version": "1.0.0",
+    "description": "Kandidat baca saja. Tidak mengubah status timbang TeraFlow, tautan, stok, muatan atau verifikasi. Token layanan dan identitas manusia wajib; pemanggil layanan mempertahankan validasi sesi TeraFlow sebelum meneruskan ID akun. Perusahaan berasal konfigurasi server, bukan parameter routing DB. Tidak ada cache hasil."
+  },
+  "paths": {
+    "/internal/pengiriman/v1/tiket/{tid}/status": {
+      "get": {
+        "operationId": "bacaStatusVerifikasiPengiriman",
+        "security": [
+          {
+            "internalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "tid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "X-HMU-Company",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-HMU-Ruang",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Operator-Akun",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "X-Produksi-Lihat",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Hanya menurunkan peran atau memilih gudang sesuai izin kanonis; tidak memberi hak baru."
+          },
+          {
+            "name": "X-Operator-Versi",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "description": "Versi token sesi bersama yang sudah divalidasi TeraFlow; dibandingkan ulang dengan akun aktif PadiFlow."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status PadiFlow dibaca pada snapshot transaksi ini. Belum berarti tidak ada perintah aktif tertaut, bukan konfirmasi tiket TeraFlow tidak ada.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "contract",
+                    "tiket_id",
+                    "kode",
+                    "alasan",
+                    "perintah",
+                    "checked_at"
+                  ],
+                  "properties": {
+                    "contract": {
+                      "const": 1
+                    },
+                    "tiket_id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "kode": {
+                      "enum": [
+                        "belum",
+                        "menunggu",
+                        "terverifikasi",
+                        "tidak_pasti"
+                      ]
+                    },
+                    "alasan": {
+                      "enum": [
+                        null,
+                        "skema_belum_siap",
+                        "batas_baca",
+                        "tautan_ambigu",
+                        "status_tidak_dikenal"
+                      ]
+                    },
+                    "perintah": {
+                      "type": "array",
+                      "maxItems": 1000,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "kode",
+                          "status",
+                          "href"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 2147483647
+                          },
+                          "kode": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "perintah",
+                              "dimuat",
+                              "selesai"
+                            ]
+                          },
+                          "href": {
+                            "type": "string",
+                            "pattern": "^/barang-keluar/[1-9][0-9]*$"
+                          }
+                        }
+                      }
+                    },
+                    "checked_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "kode": {
+                            "enum": [
+                              "belum",
+                              "tidak_pasti"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "perintah": {
+                            "maxItems": 0
+                          }
+                        }
+                      },
+                      "else": {
+                        "properties": {
+                          "perintah": {
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "kode": {
+                            "const": "tidak_pasti"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "alasan": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "else": {
+                        "properties": {
+                          "alasan": {
+                            "type": "null"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "kode": {
+                            "const": "terverifikasi"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "perintah": {
+                            "items": {
+                              "properties": {
+                                "status": {
+                                  "const": "selesai"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "kode": {
+                            "const": "menunggu"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "perintah": {
+                            "contains": {
+                              "properties": {
+                                "status": {
+                                  "enum": [
+                                    "perintah",
+                                    "dimuat"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token, perusahaan, akun, produk atau cakupan ditolak.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "API internal tidak diaktifkan.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Parameter tidak sah.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pembaca tidak siap, dinonaktifkan, timeout, atau gagal. Jangan ubah menjadi nol, belum atau terverifikasi.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "internalToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Internal-Token"
+      }
+    }
+  }
+}

@@ -149,6 +149,8 @@ app.include_router(kabar_router)
 app.include_router(stok_router)
 app.include_router(lihat_sebagai_router)
 app.include_router(internal_router)
+from app.web.internal_pengiriman_status import router as pengiriman_status_router
+app.include_router(pengiriman_status_router)
 app.include_router(internal_kledo_router)
 app.include_router(auth_router)
 from app.web.portal.auth import router as portal_auth_router
