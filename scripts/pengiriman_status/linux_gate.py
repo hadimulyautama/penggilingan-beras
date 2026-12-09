@@ -1,5 +1,6 @@
 """Gerbang image/latensi terarah. Hanya Docker network + PG database milik run ini."""
 import asyncio,hashlib,json,math,os,platform,shutil,socket,subprocess,sys,time,uuid
+from datetime import datetime,timezone,timedelta
 from pathlib import Path
 SOURCE=Path(os.environ['UJI_PF_SOURCE']).resolve();BASELINE=Path(os.environ['UJI_BASE_SOURCE']).resolve();ROOT=Path(os.environ['UJI_STATUS_OUT']).resolve()
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -15,7 +16,7 @@ OWNED=[];CREATED_NETWORK=False
 def docker(*args,timeout=180):
  p=subprocess.run(['docker',*args],capture_output=True,text=True,timeout=timeout)
  if p.returncode:raise RuntimeError(p.stderr[-1800:])
- return p.stdout.strip()
+ return (p.stdout+p.stderr if args and args[0]=='logs' else p.stdout).strip()
 def port():
  with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
 def save(name,data):(EVIDENCE/name).write_text(json.dumps(data,ensure_ascii=False,indent=2,default=str)+'\n')
@@ -74,6 +75,9 @@ async def main():
     result[t]=list(await c.fetchrow('SELECT count(*),md5(coalesce(string_agg(md5(row_to_json(x)::text),\'\' ORDER BY md5(row_to_json(x)::text)),\'\')) FROM "'+t+'" x'))
    return result
   before=await snapshot();save('snapshot-before.json',before)
+  monitoring_started=datetime.now(timezone.utc)
+  assert await c.fetchval('SELECT count(*) FROM hmu_monitoring_sources')==0
+  save('monitoring-before.json',[])
   values=dict(DATABASE_URL=f"postgresql+asyncpg://fixture:uji@{PG_NAME}:5432/uji_rust_pf_a",SECRET_KEY=cfg['secret'],TIMBANGAN_SECRET_KEY=cfg['secret'],HMU_COMPANY_ID='41',HMU_RUANG_DATA=cfg['room'],HMU_SESI_LAMA_SAMPAI='0',INTERNAL_API_TOKEN='fixture-status-only',HMU_MONITORING_ENABLED='0',KLEDO_API_KEY='',WEB_CONCURRENCY='1',PORT='18080',DB_POOL_SIZE='2',DB_MAX_OVERFLOW='2',APP_TIMEZONE='Asia/Jakarta')
   envfile=PRIVATE/'image.env';envfile.write_text('\n'.join(k+'='+v for k,v in values.items())+'\n');envfile.chmod(0o600)
   headers={'X-Internal-Token':'fixture-status-only','X-HMU-Company':'41','X-HMU-Ruang':cfg['room'],'X-Operator-Akun':'1','X-Operator-Versi':'1'}
@@ -154,7 +158,15 @@ print(json.dumps(dict(children=1,framework=meta['framework'],database=meta['data
     docker('stop','--time','20',name);docker('rm','-v',name);OWNED.remove(name)
   after=await snapshot();save('snapshot-after.json',after)
   differences=[t for t in before if before[t]!=after[t]];save('snapshot-differences.json',differences)
-  assert not differences,('Unexpected fixture mutation',differences)
+  # Native lifespan selalu mengirim dua heartbeat, tanpa feature flag.
+  # Validasi payload metadata secara eksplisit; jangan mengecualikan tabel buta.
+  monitoring=[dict(x) for x in await c.fetch('SELECT company_id,aplikasi,mulai,terakhir,versi FROM hmu_monitoring_sources ORDER BY aplikasi')]
+  save('monitoring-after.json',monitoring)
+  assert {(r['company_id'],r['aplikasi']) for r in monitoring}=={(41,'padiflow'),(41,'portal')}
+  assert len(monitoring)==2 and all(r['versi']=='' and monitoring_started<=r['mulai']<=r['terakhir']<=datetime.now(timezone.utc)+timedelta(seconds=5) for r in monitoring)
+  unexpected=[t for t in differences if t!='hmu_monitoring_sources']
+  assert not unexpected,('Unexpected fixture mutation',unexpected)
+  save('integrity.json',dict(business_and_auth_tables_identical=True,only_native_heartbeat_rows_changed=2,validated_monitoring_scope=True))
   save('cycles.json',cycles);save('latency.json',dict(cells=metrics,volume=100000,n_per_cell=120,platform=EXECUTION,production=False,p99_claim=False,speedup_claim=False))
  finally:await c.close()
  print('Linux image cycles and controlled-volume latency PASS; '+str(OUT),flush=True)
@@ -162,12 +174,15 @@ print(json.dumps(dict(children=1,framework=meta['framework'],database=meta['data
 if __name__=='__main__':
  try:asyncio.run(main())
  finally:
+  cleanup_errors=[]
   for name in reversed(OWNED):
    try:docker('stop','--time','10',name);docker('rm','-v',name)
-   except Exception:pass
+   except Exception as exc:cleanup_errors.append(dict(resource=name,error=str(exc)))
   if CREATED_NETWORK:
    try:docker('network','rm',NETWORK)
-   except Exception:pass
+   except Exception as exc:cleanup_errors.append(dict(resource=NETWORK,error=str(exc)))
   if PRIVATE.exists():
    assert (PRIVATE/'owner').read_text()==OWNER
    shutil.rmtree(PRIVATE)
+  if EVIDENCE.exists():save('cleanup.json',dict(owner=OWNER,errors=cleanup_errors,private_removed=not PRIVATE.exists()))
+  assert not cleanup_errors,cleanup_errors

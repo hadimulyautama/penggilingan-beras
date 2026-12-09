@@ -136,3 +136,12 @@ Aturan helper, grant dan peran tidak diubah. Pemeriksaan sesi milik setiap
 permintaan tetap wajib sebelum RPC; koneksi aktif milik permintaan lain bukan
 bukti sesi permintaan ini masih terbuka. Run Linux exact berikutnya wajib
 menutup startup/rollback dan konkurensi 1/2/4 tanpa menaikkan pool.
+
+Gerbang b1dc500 menutup startup/off/on/off/rollback serta 720 GET (100 ribu
+perintah sintetis, Admin dan Operator G2, konkurensi 1/2/4). Pemeriksaan
+sidik akhir gagal hanya pada tabel heartbeat native: sebelum 0, sesudah 2.
+Sumber kolektor yang identik baseline selalu upsert padiflow+portal saat
+lifespan, tanpa memakai HMU_MONITORING_ENABLED. Harness diperketat untuk
+memeriksa dua kunci company/aplikasi, waktu dan versi itu secara eksplisit;
+seluruh sidik tabel bisnis/auth tetap wajib identik. Bukan penghapusan guard
+data atau perubahan monitoring produk. Run green exact masih wajib.
