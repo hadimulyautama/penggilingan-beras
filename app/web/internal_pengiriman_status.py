@@ -45,9 +45,12 @@ async def aktor(request, token, ident, versi, lihat):
         _,gudang=P.urai(lihat)
         if P.operator_saja(efektif.role) and gudang and P.boleh_ganti_gudang(user.role):
             efektif.default_warehouse_id=await db.scalar(select(Warehouse.id).where(Warehouse.kode_fungsi==gudang,Warehouse.aktif.is_(True)))
-        if not (can_see_financials(efektif) or await _is_g2_operator(efektif)):
-            raise HTTPException(403,'Di luar cakupan Pengiriman PadiFlow.')
-        return user.id,ruang.klaim()
+        actor_id=user.id
+    # Helper gudang kanonis membuka sesinya sendiri. Lepaskan koneksi auth
+    # sebelum memanggilnya agar pool terbatas tidak menunggu dirinya sendiri.
+    if not (can_see_financials(efektif) or await _is_g2_operator(efektif)):
+        raise HTTPException(403,'Di luar cakupan Pengiriman PadiFlow.')
+    return actor_id,ruang.klaim()
 
 def decode(data, ident):
     if not isinstance(data,dict) or set(data)!={'contract','tiket_id','kode','alasan','perintah'}:raise ValueError()

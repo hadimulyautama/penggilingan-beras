@@ -60,3 +60,44 @@ async def test_batas_identitas_sebelum_auth_db(monkeypatch,header,value):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://uji') as c:
         r=await c.get('/internal/pengiriman/v1/tiket/7/status',headers={**{'X-Operator-Akun':'1','X-Operator-Versi':'1'},header:value})
     assert r.status_code==422
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('warehouse,expected',[(2,True),(1,False),(None,False)])
+async def test_operator_gudang_dengan_pool_satu_koneksi(monkeypatch,warehouse,expected):
+    """Helper gudang native harus bisa meminjam setelah auth melepas koneksi."""
+    from types import SimpleNamespace
+    from contextlib import asynccontextmanager
+    from fastapi import HTTPException,Request
+    from hmu_identitas.ruang_data import RuangData
+    from hmu_identitas.model import Akun
+    from app.web import api,internal_pengiriman_status as S
+    held=0
+    class DB:
+        def get_bind(self):return SimpleNamespace(dialect=SimpleNamespace(name='postgresql'))
+        async def execute(self,statement):
+            return SimpleNamespace(scalars=lambda:SimpleNamespace(first=lambda:2))
+        async def get(self,model,ident):
+            if model is Akun:return SimpleNamespace(user_id=7,status='aktif',token_version=1)
+            return SimpleNamespace(id=7,role='operator',default_warehouse_id=warehouse,status='aktif')
+    @asynccontextmanager
+    async def session():
+        nonlocal held
+        assert held==0,'Nested checkout would exhaust a one-connection pool'
+        held+=1
+        try:yield DB()
+        finally:held-=1
+    async def permitted(*args):pass
+    room=RuangData(company_id=41,ruang_id='00000000-0000-4000-8000-000000000041',sesi_lama_sampai=0)
+    monkeypatch.setattr(RuangData,'lingkungan',lambda **kw:room)
+    monkeypatch.setattr(S,'_pastikan_token',lambda token:None)
+    monkeypatch.setattr(S,'perusahaan_integrasi',permitted)
+    monkeypatch.setattr(S,'_hak_operator_produk',permitted)
+    monkeypatch.setattr(S,'SessionLocal',session)
+    monkeypatch.setattr(api,'SessionLocal',session)
+    request=Request({'type':'http','headers':[(b'x-hmu-company',b'41'),(b'x-hmu-ruang',room.ruang_id.encode())]})
+    if expected:
+        assert (await S.aktor(request,'fixture',7,1,None))[0]==7
+    else:
+        with pytest.raises(HTTPException) as exc:await S.aktor(request,'fixture',7,1,None)
+        assert exc.value.status_code==403
+    assert held==0

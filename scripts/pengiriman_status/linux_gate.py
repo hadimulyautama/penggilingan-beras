@@ -146,6 +146,7 @@ print(json.dumps(dict(children=1,framework=meta['framework'],database=meta['data
         started=time.perf_counter()
         for j in range(0,120,concurrency):await asyncio.gather(*(request() for _ in range(concurrency)))
         metrics.append(dict(other_load=load,actor=actor,concurrency=concurrency,n=120,p50_ms=pct(values_ms,.5),p95_ms=pct(values_ms,.95),min_ms=min(values_ms),max_ms=max(values_ms),server_p95_ms=pct(app_ms,.95),gateway_query_counts=sorted(set(counts)),samples=values_ms,elapsed_s=time.perf_counter()-started))
+        save('latency-progress.json',metrics)
      assert (await h.get('/api/v1/pengiriman-status')).status_code==404
      cycles.append(dict(image=image,flag=flag,status=data.status_code,health=health.json(),image_id=images['baseline' if image==BASE else 'candidate']['Id']))
    finally:

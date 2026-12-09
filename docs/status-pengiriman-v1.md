@@ -123,3 +123,16 @@ required checks yang berlaku. Izin satu PR publik TeraFlow #39 sudah habis
 dan tidak berlaku di PadiFlow. Belum membuat PR publik, push atau deploy.
 Tidak menjalankan CI penuh, mengubah data/izin/skema produksi atau Website.
 Rekonsiliasi lintas proyek melalui Jimmy sebelum konsumen baru diaktifkan.
+
+## Koneksi autentikasi Operator
+
+Gerbang Linux pertama pada 50b7d1d gagal ReadTimeout pada pembacaan serentak.
+Review menemukan pemeriksaan gudang kanonis meminjam koneksi sendiri ketika
+sesi auth luar masih terbuka. Fixture PostgreSQL pool satu koneksi membuktikan
+versi lama memberi 503 untuk Operator; sesudah sesi luar ditutup sebelum helper
+gudang, G2 mendapat 200 dan G1/tanpa gudang tetap 403, pada dua perusahaan.
+Empat pembaca G2 serentak lulus dengan satu koneksi; fingerprint tabel tetap.
+Aturan helper, grant dan peran tidak diubah. Pemeriksaan sesi milik setiap
+permintaan tetap wajib sebelum RPC; koneksi aktif milik permintaan lain bukan
+bukti sesi permintaan ini masih terbuka. Run Linux exact berikutnya wajib
+menutup startup/rollback dan konkurensi 1/2/4 tanpa menaikkan pool.
