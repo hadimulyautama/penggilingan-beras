@@ -282,3 +282,70 @@ jobs:
           name: ${{ inputs.cakupan == 'diagnosis' && 'laravel-rust-qc-diagnosis' || 'laravel-rust-qc' }}-${{ github.sha }}
           path: rust-evidence/evidence
           if-no-files-found: error
+
+  pengiriman-status:
+    name: pengiriman-status-linux
+    if: startsWith(github.ref, 'refs/heads/codex/padiflow-status-pengiriman-') && inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      UJI_STATUS_OUT: ${{ github.workspace }}/status-evidence
+      UJI_PF_SOURCE: ${{ github.workspace }}/candidate
+      UJI_BASE_SOURCE: ${{ github.workspace }}/baseline
+      UJI_TF_SOURCE: ${{ github.workspace }}/timbangan
+      UJI_TF_PYTHON: ${{ github.workspace }}/timbangan/.venv/bin/python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/penggilingan-beras
+          ref: cf35392d95abd573ad650b447214bdc86e0add1b
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/timbangan
+          ref: d2f661f600d91bf825377c00352a312610ba3d22
+          path: timbangan
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: candidate/requirements*.txt
+      - uses: docker/setup-buildx-action@v3
+      - name: Alat fixture terarah tanpa rahasia produksi
+        run: |
+          python -m pip install -r candidate/requirements.txt -r candidate/requirements-dev.txt
+          python -m venv timbangan/.venv
+          timbangan/.venv/bin/python -m pip install -r timbangan/requirements.txt
+      - name: Image Linux kandidat exact tanpa publikasi
+        uses: docker/build-push-action@v6
+        with:
+          context: candidate
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: pf-status-pengiriman:linux-candidate
+          build-args: RAILWAY_GIT_COMMIT_SHA=${{ github.sha }}
+          cache-from: type=gha,scope=pf-status-candidate
+          cache-to: type=gha,scope=pf-status-candidate,mode=max
+      - name: Rebuild baseline rollback source exact
+        uses: docker/build-push-action@v6
+        with:
+          context: baseline
+          load: true
+          push: false
+          platforms: linux/amd64
+          tags: pf-status-pengiriman:linux-baseline
+          build-args: RAILWAY_GIT_COMMIT_SHA=cf35392d95abd573ad650b447214bdc86e0add1b
+          cache-from: type=gha,scope=pf-status-baseline
+          cache-to: type=gha,scope=pf-status-baseline,mode=max
+      - name: Startup off-on rollback dan p95 fixture 100 ribu
+        run: python candidate/scripts/pengiriman_status/linux_gate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: status-pengiriman-linux-${{ github.sha }}
+          path: status-evidence/**/evidence
+          if-no-files-found: error
