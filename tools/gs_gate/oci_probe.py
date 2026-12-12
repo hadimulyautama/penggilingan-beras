@@ -203,7 +203,11 @@ class FullImageBudget:
     def timeline(self):return [{k:v for k,v in row.items() if k!='started_at_monotonic'} for row in self.events]
 
 class BudgetCLI:
-    def __init__(self,base,budget):self.base=base;self.budget=budget;self.config=base.config
+    def __init__(self,base,budget):self.base=base;self.budget=budget;self.config=base.config;self.progress=None
+    def observe_progress(self,value):
+        if self.progress is not None:
+            try:self.progress.observe(value)
+            except Exception:self.progress.unavailable=True
     def __call__(self,args,timeout=30):
         import signal
         self.budget.check();started=self.budget.clock()
@@ -214,8 +218,13 @@ class BudgetCLI:
         try:
             while True:
                 self.budget.check();check(self.budget.clock()-started<=timeout,'DOCKER_COMMAND_TIMEOUT')
-                try:out,_=p.communicate(timeout=1);break
-                except subprocess.TimeoutExpired:continue
+                try:
+                    out,err=p.communicate(timeout=1)
+                    self.observe_progress(err)
+                    break
+                except subprocess.TimeoutExpired as e:
+                    self.observe_progress(e.stderr)
+                    continue
             check(p.returncode==0,'DOCKER_COMMAND_FAILED');self.budget.check();return out.strip()
         except BaseException:
             if p.poll() is None:
@@ -497,6 +506,385 @@ def run_format_probe(base,candidate,out):
     return supervise(FormatProbe(base,candidate,out))
 
 
+
+# Numeric Buildx diagnostic only; never an image/source acceptance oracle.
+class BuildProgress:
+    STAGES={'rust-reader','riwayat-rust','riwayat-ui','pf_giling_sosoh','internal'}
+    OPS={'RUN':'run','COPY':'copy','FROM':'resolve','WORKDIR':'workdir','ENV':'metadata','ARG':'metadata','ENTRYPOINT':'metadata','CMD':'metadata','LABEL':'metadata'}
+    def __init__(self,clock=None):
+        self.clock=clock or time.monotonic;self.started=self.clock();self.offset=0;self.pending=b'';self.rows={};self.truncated=False;self.unavailable=False
+    def observe(self,value):
+        if value is None:return
+        raw=value.encode('utf-8','replace') if isinstance(value,str) else value
+        if not isinstance(raw,bytes):self.unavailable=True;return
+        if len(raw)<self.offset:self.truncated=True;self.offset=0;self.pending=b''
+        delta=raw[self.offset:];self.offset=len(raw)
+        if len(delta)>65536:delta=delta[-65536:];self.truncated=True;self.pending=b''
+        chunks=(self.pending+delta).split(b'\n');self.pending=chunks.pop()[-1024:]
+        for line in chunks:
+            if len(line)>1024:self.truncated=True;continue
+            self.line(line.decode('utf-8','replace'))
+    def line(self,line):
+        hit=re.fullmatch(r'#([0-9]{1,6}) (.*)',line)
+        if not hit:return
+        step=int(hit[1]);text=hit[2];now=max(0,(self.clock()-self.started)*1000)
+        category=None
+        head=re.match(r'\[([a-z-]+)(?: [0-9]+/[0-9]+)?\] ([A-Z]+)(?: |$)',text)
+        if head and head[1] in self.STAGES and head[2] in self.OPS:category=head[1]+':'+self.OPS[head[2]]
+        if text in ('exporting to docker image format','exporting to oci image format','exporting layers','exporting manifest','exporting config'):
+            category={'exporting to docker image format':'export:docker','exporting to oci image format':'export:oci','exporting layers':'export:layers','exporting manifest':'export:manifest','exporting config':'export:config'}[text]
+        if category is not None:
+            if step not in self.rows:
+                if len(self.rows)>=128:self.truncated=True;return
+                self.rows[step]={'step':step,'category':category,'first_observed_ms':now,'last_observed_ms':now,'cache_hit':False,'complete':False}
+            self.rows[step]['last_observed_ms']=now
+        elif step in self.rows:
+            row=self.rows[step]
+            if text=='CACHED':row.update(cache_hit=True,complete=True,buildkit_elapsed_ms=0,last_observed_ms=now)
+            elif re.fullmatch(r'DONE ([0-9]{1,5}(?:\.[0-9]{1,6})?)s',text):
+                elapsed=float(text[5:-1])*1000
+                if elapsed<=36000000:row.update(complete=True,buildkit_elapsed_ms=elapsed,last_observed_ms=now)
+    def receipt(self):
+        now=max(0,(self.clock()-self.started)*1000)
+        rows=[dict(v,observed_elapsed_ms=max(0,(v['last_observed_ms'] if v['complete'] else now)-v['first_observed_ms'])) for v in self.rows.values()]
+        unfinished=[v for v in rows if not v['complete']]
+        return {'scope':'allowlisted observations; concurrent steps; last incomplete is not critical-path proof','steps':rows,'cache_hits':sum(v['cache_hit'] for v in rows),'last_incomplete':max(unfinished,key=lambda v:v['last_observed_ms']) if unfinished else None,'truncated':self.truncated,'unavailable':self.unavailable}
+
+class CandidateImageBudget(FullImageBudget):
+    ACTIVE_SECONDS=1500
+    def receipt(self):
+        value=super().receipt();value["active_limit_seconds"]=self.ACTIVE_SECONDS;return value
+
+class CandidateImageOnly(Adapter):
+    def content_receipt(self,evidence):
+        check(set(evidence)=={'identity','binaries','default_flags_off'},'CONTENT_RECEIPT_FIELDS')
+        assert_runtime(evidence['identity'],'candidate',self.report['source']['candidate'],self.manifest,self.provider)
+        hashes=binary_receipt(evidence['binaries'],'candidate')
+        check(evidence['default_flags_off'] is True,'CANDIDATE_DEFAULT_FLAGS_NOT_OFF')
+        return {'binary_sha256':hashes,'default_flags_off':True,'source_and_komit_match':True,'application_started':False}
+    def execute(self):
+        self.report['release_status']='HOLD_RUNTIME_PG_PROFILE_AND_IMAGE_HANDOFF_UNPROVEN'
+        self.report['scope']='CANDIDATE_IMAGE_INTEGRITY_ONLY_NO_PG_NO_APPLICATION'
+        self.budget=CandidateImageBudget(self.out);self.cli=BudgetCLI(self.cli,self.budget)
+        self.phase('engine_preconditions');self.preconditions();self.phase('prepare_builder')
+        builder=self.owner+'-builder';rec=self.owned.reserve('builder',builder)
+        try:self.cli(['buildx','inspect',builder]);raise ProbeError('BUILDER_ALREADY_EXISTS')
+        except ProbeError as e:
+            if str(e)!='DOCKER_COMMAND_FAILED':raise
+        self.cli(['buildx','create','--name',builder,'--driver','docker-container','--driver-opt','image='+self.pins['materials']['buildkit']],90);rec['created']=True;self.owned.save()
+        text=gate.recipe((self.base/'Dockerfile').read_text(),(self.candidate/'Dockerfile').read_text(),self.pins,self.manifest)
+        recipe=self.private/'candidate.Dockerfile';recipe.write_text(text)
+        check(recipe.read_bytes()==(self.candidate/'Dockerfile').read_bytes(),'CANDIDATE_ROOT_NOT_IDENTICAL')
+        self.report['recipe_sha256']=gate.sha(recipe);self.report['recipe_hashes']={'candidate':gate.sha(recipe)}
+        tag=self.owner+'-candidate:local';image=self.owned.reserve('image',self.owner+'-candidate');image['name']=tag
+        archive=self.private/'candidate.docker.tar';oci=self.private/'candidate.oci.tar'
+        self.budget.start_image('candidate');self.report['active_phase']='build_export_candidate'
+        progress=BuildProgress(self.budget.clock);self.cli.progress=progress
+        self.report['candidate_command_budget_seconds']=1200
+        try:self.cli(['buildx','build','--progress=plain','--builder',builder,'--platform','linux/amd64','-f',str(recipe),'--target','pf_giling_sosoh','--tag',tag,'--label',LABEL+'='+self.owner,'--build-arg','RAILWAY_GIT_COMMIT_SHA='+self.report['source']['candidate'],'--provenance=false','--output','type=docker,compression=uncompressed,force-compression=true,dest='+str(archive),'--output','type=oci,dest='+str(oci),str(self.candidate)],1200)
+        finally:
+            self.cli.progress=None;self.report['build_progress']=progress.receipt()
+        self.phase('verify_exports_candidate');self.budget.verify_archive(archive);self.budget.verify_archive(oci)
+        ev=oci_verify(oci);check(ev['labels'].get(LABEL)==self.owner,'CANDIDATE_IMAGE_OWNER');config=docker_archive_verify(archive,ev['config'],ev['diff_ids'])
+        self.phase('load_config_candidate');image['load_started']=True;self.owned.save()
+        self.cli(['load','--input',str(archive)],120);image.update(id=config,created=True);self.owned.save()
+        check(self.owned.inspect(image)['Id']==config,'LOADED_IMAGE_CONFIG_MISMATCH')
+        ev['loaded_container_config_matches']=True;self.report['images']['candidate']=ev
+        self.report['build_stages']=[{'kind':'candidate','config':config,'loaded_config_verified':True,'exports':[{'format':'docker' if f==archive else 'oci','sha256':gate.sha(f),'bytes':f.stat().st_size} for f in [archive,oci]]}]
+        self.phase('release_exports_candidate')
+        for f in [archive,oci]:
+            check(f.parent==self.private and f.is_file() and not f.is_symlink(),'FULL_EXPORT_CLEANUP_SCOPE');f.unlink()
+        self.budget.finish_image();self.phase('release_builder');self.cli(['buildx','rm',builder],90);rec['removed']=True;self.owned.save()
+        self.report['builder_released_before_runtime']=True
+        paths={n for n in self.provider if n.startswith('app/')}
+        paths.update(n for n in self.manifest['code'] if n.startswith('app/') or n==gate.BUNDLE or n.endswith('/THIRD-PARTY-LICENSES.txt'))
+        code='from pathlib import Path;import hashlib,json,os;root=Path("/app");paths='+repr(sorted(paths))+';names=["padiflow-pelanggan-reader","padiflow-riwayat-navigasi"];flags='+repr(self.profile['flags'])+';print(json.dumps({"identity":{"komit":(root/"KOMIT").read_text(),"hashes":{n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in paths}},"binaries":{n:{"sha256":hashlib.sha256((root/"bin"/n).read_bytes()).hexdigest(),"executable":os.access(root/"bin"/n,os.X_OK)} for n in names},"default_flags_off":all(os.environ.get(n,"0")=="0" for n in flags)}))'
+        self.phase('verify_candidate_content')
+        one=self.owned.create('container',self.owner+'-content',['run','-d','--name',self.owner+'-content','--label',LABEL+'='+self.owner,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--cpus','1','--memory','256m','--entrypoint','python',tag,'-B','-c',code])
+        check(self.cli(['wait',one['name']],30)=='0','CANDIDATE_CONTENT_PROBE_FAILED')
+        content=json.loads(self.cli(['logs',one['name']]))
+        self.report['candidate_content']=self.content_receipt(content)
+        check(self.report['build_progress']['steps'] and not self.report['build_progress']['unavailable'],'BUILD_PROGRESS_NOT_PROVEN')
+        self.report['engineering_status']='PASS_CANDIDATE_IMAGE_INTEGRITY_ONLY'
+        return self.report
+
+
+# Same-engine custody and bounded first smoke. No production recipe/runtime changes.
+class SmokeBudget(FullImageBudget):
+    ACTIVE_SECONDS=2100
+    LIMITS={'candidate':1200,'qa':240,'pg_seed':180,'smoke':480}
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs);self.group=None;self.group_start=self.clock();self.spent={k:0 for k in self.LIMITS};self.windows=[]
+    def used(self,key):
+        return self.spent[key]+(self.clock()-self.group_start if self.group==key else 0)
+    def check(self):
+        super().check()
+        if self.group:check(self.used(self.group)<=self.LIMITS[self.group],'SMOKE_PHASE_TIME_BUDGET:'+self.group.upper())
+        for name,deadline in self.windows:check(self.clock()<=deadline,'SMOKE_WINDOW_TIME_BUDGET:'+name.upper())
+    def enter(self,key):
+        check(key in self.LIMITS,'SMOKE_GROUP_ENUM');self.check()
+        if self.group:self.spent[self.group]=self.used(self.group)
+        self.group=key;self.group_start=self.clock();self.check()
+    def admit(self,seconds):
+        self.check();check(self.ACTIVE_SECONDS-(self.clock()-self.started)>=seconds,'SMOKE_TOTAL_ADMISSION')
+        if self.group:check(self.LIMITS[self.group]-self.used(self.group)>=seconds,'SMOKE_PHASE_ADMISSION')
+    def window(self,name,seconds):
+        from contextlib import contextmanager
+        @contextmanager
+        def scope():
+            check(re.fullmatch('[a-z_]{1,40}',name) is not None,'SMOKE_WINDOW_ENUM');self.admit(seconds);self.windows.append((name,self.clock()+seconds))
+            try:
+                yield
+                self.check()
+            finally:self.windows.pop()
+        return scope()
+    def receipt(self):
+        value=super().receipt();value.update(active_limit_seconds=self.ACTIVE_SECONDS,group_limit_seconds=dict(self.LIMITS),group_used_seconds={k:self.used(k) for k in self.LIMITS});return value
+
+def smoke_public(adapter):
+    report=adapter.report
+    images={k:{a:v[a] for a in ('manifest','config','all_oci_blobs_verified','loaded_container_config_matches') if a in v} for k,v in report['images'].items()}
+    keys=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed')
+    value={k:report.get(k) for k in keys};value.update(images=images,deploy_authorized=False,cleanup_pending=True)
+    if hasattr(adapter,'budget'):value.update(budget=adapter.budget.receipt(),timeline=adapter.budget.timeline())
+    return value
+
+class SameJobSmoke(CandidateImageOnly):
+    def persist(self):put(self.out/'smoke-work.public.json',smoke_public(self))
+    def phase(self,name):
+        super().phase(name)
+        if hasattr(self,'budget'):self.persist()
+    def bind(self,rec,expected):
+        check(re.fullmatch('sha256:[0-9a-f]{64}',expected) is not None,'SMOKE_IMAGE_ID_REQUIRED')
+        value=self.owned.inspect(rec);check(value.get('Image')==expected,'SMOKE_CONTAINER_IMAGE_ID_MISMATCH');return value
+    def run_container(self,suffix,image,env,command=None,namespace=None):
+        check(image in (self.candidate_id,self.images.get('qa')),'SMOKE_UNVERIFIED_IMAGE_REFERENCE')
+        rec=super().run_container(suffix,image,env,command,namespace);self.bind(rec,image);return rec
+    def builder(self):
+        self.preconditions();builder=self.owner+'-builder';rec=self.owned.reserve('builder',builder)
+        try:self.cli(['buildx','inspect',builder]);raise ProbeError('BUILDER_ALREADY_EXISTS')
+        except ProbeError as e:
+            if str(e)!='DOCKER_COMMAND_FAILED':raise
+        self.cli(['buildx','create','--name',builder,'--driver','docker-container','--driver-opt','image='+self.pins['materials']['buildkit']],90);rec['created']=True;self.owned.save();return builder,rec
+    def build_one(self,kind,text,target,timeout):
+        recipe=self.private/(kind+'.Dockerfile');recipe.write_text(text)
+        if kind=='candidate':check(recipe.read_bytes()==(self.candidate/'Dockerfile').read_bytes(),'CANDIDATE_ROOT_NOT_IDENTICAL')
+        self.report.setdefault('recipe_hashes',{})[kind]=gate.sha(recipe)
+        tag=self.owner+'-'+kind+':local';rec=self.owned.reserve('image',self.owner+'-'+kind);rec['name']=tag
+        archive=self.private/(kind+'.docker.tar');oci=self.private/(kind+'.oci.tar')
+        self.budget.start_image(kind);self.report['active_phase']='build_export_'+kind;self.persist()
+        args=['buildx','build','--progress=plain','--builder',self.smoke_builder,'--platform','linux/amd64','-f',str(recipe),'--target',target,'--tag',tag,'--label',LABEL+'='+self.owner,'--build-arg','RAILWAY_GIT_COMMIT_SHA='+self.report['source']['candidate'],'--provenance=false','--output','type=docker,compression=uncompressed,force-compression=true,dest='+str(archive)]
+        if kind=='candidate':args+=['--output','type=oci,dest='+str(oci)]
+        else:args+=['--build-context','pf_baseline_source='+str(self.base)]
+        progress=BuildProgress(self.budget.clock);self.cli.progress=progress
+        try:self.cli([*args,str(self.candidate)],timeout)
+        finally:
+            self.cli.progress=None;self.report.setdefault('build_progress',{})[kind]=progress.receipt();self.persist()
+        self.phase('verify_exports_'+kind);self.budget.verify_archive(archive)
+        if kind=='candidate':self.budget.verify_archive(oci)
+        ev=oci_verify(oci) if kind=='candidate' else None
+        if ev:check(ev['labels'].get(LABEL)==self.owner,'CANDIDATE_IMAGE_OWNER')
+        config=docker_archive_verify(archive,ev['config'] if ev else None,ev['diff_ids'] if ev else None)
+        self.phase('load_config_'+kind);rec['load_started']=True;self.owned.save();self.cli(['load','--input',str(archive)],120);rec.update(id=config,created=True);self.owned.save()
+        loaded=self.owned.inspect(rec);check(loaded['Id']==config,'LOADED_IMAGE_CONFIG_MISMATCH')
+        if ev:ev['loaded_container_config_matches']=True
+        else:ev={'config':config,'loaded_container_config_matches':True}
+        self.report['images'][kind]=ev;self.images[kind]=config
+        if kind=='candidate':self.candidate_id=config;self.report['candidate_id']=config
+        else:
+            diffs=loaded.get('RootFS',{}).get('Layers',[]);wanted=self.report['images']['candidate']['diff_ids']
+            check(diffs[:len(wanted)]==wanted and len(diffs)>len(wanted),'QA_ROOTFS_PREFIX_MISMATCH');self.report['qa_rootfs_prefix_verified']=True
+        files=[archive]+([oci] if kind=='candidate' else [])
+        self.report.setdefault('build_stages',[]).append({'kind':kind,'config':config,'loaded_config_verified':True,'exports':[{'format':'docker' if f==archive else 'oci','sha256':gate.sha(f),'bytes':f.stat().st_size} for f in files]})
+        self.phase('release_exports_'+kind)
+        for f in files:check(f.parent==self.private and f.is_file() and not f.is_symlink(),'FULL_EXPORT_CLEANUP_SCOPE');f.unlink()
+        self.budget.finish_image();self.persist()
+        check(progress.receipt()['steps'] and not progress.receipt()['unavailable'],'BUILD_PROGRESS_NOT_PROVEN')
+        return rec
+    def image_probe(self,kind,code):
+        image=self.images[kind];name=self.owner+'-content-'+kind
+        rec=self.owned.create('container',name,['run','-d','--name',name,'--label',LABEL+'='+self.owner,'--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--cpus','1','--memory','256m','--entrypoint','python',image,'-B','-c',code])
+        self.bind(rec,image);check(self.cli(['wait',name],20)=='0','SMOKE_CONTENT_PROBE_FAILED');value=json.loads(self.cli(['logs',name]));self.bind(rec,image);return value
+    def verify_candidate_content(self):
+        paths={n for n in self.provider if n.startswith('app/')}
+        paths.update(n for n in self.manifest['code'] if n.startswith('app/') or n==gate.BUNDLE or n.endswith('/THIRD-PARTY-LICENSES.txt'))
+        code='from pathlib import Path;import hashlib,json,os;root=Path("/app");paths='+repr(sorted(paths))+';names=["padiflow-pelanggan-reader","padiflow-riwayat-navigasi"];flags='+repr(self.profile['flags'])+';print(json.dumps({"identity":{"komit":(root/"KOMIT").read_text(),"hashes":{n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in paths}},"binaries":{n:{"sha256":hashlib.sha256((root/"bin"/n).read_bytes()).hexdigest(),"executable":os.access(root/"bin"/n,os.X_OK)} for n in names},"default_flags_off":all(os.environ.get(n,"0")=="0" for n in flags)}))'
+        self.report['candidate_content']=self.content_receipt(self.image_probe('candidate',code))
+    def content(self,kind,expected):
+        code='from pathlib import Path;import hashlib,json;root=Path("/app");names='+repr(sorted(expected))+';print(json.dumps({n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in names}))'
+        check(self.image_probe(kind,code)==expected,'SMOKE_QA_TOOL_HASH_MISMATCH')
+    def prepare_images(self):
+        self.budget.enter('candidate');self.phase('smoke_candidate_setup');self.smoke_builder,self.builder_rec=self.builder()
+        root=gate.recipe((self.base/'Dockerfile').read_text(),(self.candidate/'Dockerfile').read_text(),self.pins,self.manifest)
+        self.candidate_record=self.build_one('candidate',root,'pf_giling_sosoh',1080)
+        self.phase("verify_candidate_content");self.verify_candidate_content();self.persist()
+        self.budget.enter('qa');self.phase('smoke_qa_setup');self.build_one('qa',qa_recipe(root),'pf_gate_qa',180)
+        expected={'tools/gs_gate/qa_probe.py':gate.sha(self.candidate/'tools/gs_gate/qa_probe.py'),'tests/pg/test_gs_gate_fixture.py':gate.sha(self.candidate/'tools/gs_gate/fixture_seed.py'),'app/services/riwayat_jeda.py':gate.sha(self.base/'app/services/riwayat_jeda.py')}
+        self.content('qa',expected);self.report['qa_content_verified']=True
+        self.phase('release_builder');self.cli(['buildx','rm',self.smoke_builder],60);self.builder_rec['removed']=True;self.owned.save()
+    def prepare_pg(self):
+        self.budget.enter('pg_seed');self.phase('smoke_pg_startup')
+        net=self.owned.create('network',self.owner+'-net',['network','create','--internal','--label',LABEL+'='+self.owner,self.owner+'-net']);self.network=net['name']
+        self.pw=secrets.token_hex(24);ep=self.envfile('postgres',{'POSTGRES_USER':'fixture','POSTGRES_PASSWORD':self.pw,'POSTGRES_DB':'postgres'})
+        self.pg=self.owned.create('container',self.owner+'-pg',['run','-d','--name',self.owner+'-pg','--label',LABEL+'='+self.owner,'--network',self.network,'--cpus','1','--memory','768m','--env-file',str(ep),'--tmpfs','/var/lib/postgresql:rw,nosuid,nodev,size=512m',self.pins['materials']['postgres'],'-c','max_connections=48','-c','shared_buffers=64MB'])
+        deadline=self.budget.clock()+45
+        while True:
+            try:self.cli(['exec',self.pg['name'],'pg_isready','-U','fixture'],3);break
+            except ProbeError as e:
+                if str(e)!='DOCKER_COMMAND_FAILED':raise
+                check(self.budget.clock()<deadline,'PG_STARTUP_TIMEOUT');time.sleep(.2)
+        version=self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-Atc','SHOW server_version']);require_pg_target(version);self.report['server_version']=version
+    def seed(self,tenant):
+        self.budget.enter('pg_seed');self.phase('smoke_seed_'+str(tenant))
+        db='uji_gs_'+self.owner[3:]+'_'+str(tenant)+'_small';check(re.fullmatch('uji_gs_[0-9a-f]{16}_(141|142)_small',db),'FIXTURE_DB_ALLOWLIST')
+        self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-v','ON_ERROR_STOP=1','-c','CREATE DATABASE "'+db+'"'])
+        self.cfg=self.private/(str(tenant)+'-small.json');secret=secrets.token_hex(40)
+        self.qa_env={'DATABASE_URL':'postgresql+asyncpg://fixture:'+self.pw+'@127.0.0.1:5432/'+db,'UJI_PG_URL':'postgresql+asyncpg://fixture:'+self.pw+'@127.0.0.1:5432/'+db,'SECRET_KEY':secret,'HMU_MONITORING_ENABLED':'0','GS_OWNER':self.owner,'GS_COMPANY':str(tenant),'GS_SHAPE':json.dumps({'name':'small','processes_per_kind':2,'jeda_per_process':22}),'GS_CFG':'/proof/'+self.cfg.name,'APP_TIMEZONE':'Asia/Jakarta' if tenant==141 else 'America/New_York','PYTHONDONTWRITEBYTECODE':'1'}
+        self.qa('seed');cfg=gate.load(self.cfg);check(cfg['company']==tenant and cfg['owner']==self.owner,'FIXTURE_IDENTITY')
+        appenv={**cfg['env'],'DATABASE_URL':'postgresql+asyncpg://fixture:'+self.pw+'@'+self.pg['name']+':5432/'+db,'SECRET_KEY':secret,'WEB_CONCURRENCY':'4','PORT':'8080','HMU_PEKERJA_PORT':'8090','DB_POOL_SIZE':'2','DB_MAX_OVERFLOW':'1','HMU_MONITORING_ENABLED':'0','APP_TIMEZONE':self.qa_env['APP_TIMEZONE'],'PADIFLOW_RUST_PELANGGAN':'1'}
+        self.qa_mode='candidate'
+        return db,appenv
+    def cycle(self,tenant,mode,env):
+        on=mode=='on';fallback=tenant==141 and on;duration=120 if fallback else 90
+        self.budget.admit(duration);result=None;app=None
+        with self.budget.window('cycle',duration):
+            with self.budget.window('health',30):
+                self.phase('smoke_start_'+str(tenant)+'_'+mode);settings=dict(env)
+                for flag in self.profile['flags']:settings[flag]='1' if on else '0'
+                # Check the originally verified image tag has not been rebound, but run by ID.
+                check(self.owned.inspect(self.candidate_record)['Id']==self.candidate_id,'SMOKE_CANDIDATE_ID_CHANGED')
+                app=self.run_container('app-'+str(tenant)+'-small-'+mode,self.candidate_id,settings);origin='http://'+app['name']+':8080'
+                self.qa('smoke-health',origin=origin,off=not on,timeout=30)
+            try:
+                with self.budget.window('reads',20):
+                    self.phase('smoke_reads_'+str(tenant)+'_'+mode);self.bind(app,self.candidate_id);identity=self.identity(app,'candidate',on);check(identity['binary_sha256']==self.report['candidate_content']['binary_sha256'],'SMOKE_RUNTIME_BINARY_CUSTODY');readers=self.reader_checks(app,on)
+                    probe=self.qa('smoke',origin=origin,off=not on,timeout=20)
+                    result={'tenant':tenant,'mode':mode,'start_image_id':self.candidate_id,'identity_start_verified':True,'source_binary_flags':identity,'readers':readers,'probe':probe,'flag_restore_only':mode=='rollback'}
+                if fallback:
+                    with self.budget.window('fallback',30):
+                        self.phase('smoke_fallback');self.reader_checks(app,True,kill=True)
+                        check(self.qa('smoke-fallback',origin=origin,off=False,timeout=20)['fallback_503'] is True,'SMOKE_FALLBACK_NOT_PROVEN');result['fallback_503']=True
+                # Verify source/binary/flags while still running, then verify ID after graceful stop.
+            except BaseException as e:
+                self.record_failure(e);raise
+            finally:
+                with self.budget.window('shutdown',40):
+                    self.phase('smoke_shutdown_'+str(tenant)+'_'+mode)
+                    if result is not None:self.identity(app,'candidate',on);result['identity_end_verified']=True
+                    self.stop_app(app);self.bind(app,self.candidate_id)
+            result['end_image_id']=self.candidate_id;result['graceful_shutdown']=True
+        self.report['cycles'].append(result);self.persist()
+    def record_failure(self,error):
+        code=str(error) if isinstance(error,ProbeError) and re.fullmatch('[A-Z0-9_:]+',str(error)) else type(error).__name__
+        self.report.setdefault('first_failure',{'phase':self.report.get('active_phase'),'reason':code})
+    def execute(self):
+        self.report.update(scope='SAME_JOB_CANDIDATE_FIRST_SMOKE',engineering_status='WORK_IN_PROGRESS_CLEANUP_PENDING',release_status='HOLD_OLD_IMAGE_ROLLBACK_FULL_PROFILE_BROWSER_UNPROVEN',cycles=[],tenants_completed=[])
+        self.budget=SmokeBudget(self.out);self.cli=BudgetCLI(self.cli,self.budget);self.persist()
+        self.prepare_images();self.prepare_pg()
+        for tenant in (141,142):
+            db,env=self.seed(tenant);self.budget.enter('smoke')
+            with self.budget.window('fingerprint',15):before=self.qa('fingerprint',timeout=15)
+            for mode in (('off','on','rollback') if tenant==141 else ('on',)):self.cycle(tenant,mode,env)
+            with self.budget.window('fingerprint_drop',15):
+                self.phase('smoke_drop_'+str(tenant));after=self.qa('fingerprint',timeout=15);check(before==after,'BUSINESS_FINGERPRINT_CHANGED')
+                count=self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-Atc',"SELECT count(*) FROM pg_stat_activity WHERE datname='"+db+"'"])
+                check(count=='0','FIXTURE_CONNECTIONS_NOT_CLOSED');self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-v','ON_ERROR_STOP=1','-c','DROP DATABASE "'+db+'"'])
+                self.report['tenants_completed'].append({'tenant':tenant,'business_auth_fingerprint_match':True,'zero_sessions':True,'exact_db_dropped':True,'metadata_scope':'existing canonical oracle excludes native monitoring/usage telemetry'});self.persist()
+        self.report['engineering_status']='WORK_COMPLETE_CLEANUP_PENDING';self.budget.check();self.budget.finish_active();self.persist();return self.report
+
+def validate_smoke_seal(candidate):
+    root=Path(candidate).resolve();spec=gate.load(root/'gate/adapter-contract.json')
+    check(spec.get('implementation_status')=='IMPLEMENTED_UNIT_REVIEWED_RUNTIME_UNVERIFIED' and spec.get('driver')=='tools/gs_gate/oci_probe.py','SMOKE_ADAPTER_SPEC')
+    driver=root/spec['driver'];check(driver.is_file() and not driver.is_symlink() and root in driver.resolve().parents,'SMOKE_ADAPTER_PATH')
+    check(gate.sha(driver)==spec.get('driver_sha256'),'SMOKE_ADAPTER_SEAL')
+    gate.validate_adapter_files(root,spec)
+
+def run_smoke_work(base,candidate,out):
+    validate_context(base,candidate,out)
+    setup=Path(out)/'setup-start.monotonic';check(setup.is_file() and not setup.is_symlink() and setup.stat().st_size<=64,'SMOKE_SETUP_CLOCK_REQUIRED')
+    started=float(setup.read_text());check(math.isfinite(started) and 0<=time.monotonic()-started<=180,'SMOKE_SETUP_TIME_BUDGET')
+    validate_smoke_seal(candidate)
+    adapter=SameJobSmoke(base,candidate,out)
+    # Initialization is persistent before the first engine resource is created.
+    put(Path(out)/'smoke-owner.private.json',{'owner':adapter.owner,'source':adapter.report['source']})
+    try:adapter.execute()
+    except BaseException as e:
+        adapter.record_failure(e);adapter.report['engineering_status']='STOP';adapter.report['reason']=adapter.report['first_failure']['reason']
+        if hasattr(adapter,'budget'):adapter.budget.finish_active()
+        adapter.persist();raise ProbeError(adapter.report['reason']) from None
+    # No automatic resource cleanup here: the same-job workflow always step owns it.
+    return adapter.report
+
+def smoke_cleanup(out,cli=None,clock=None):
+    out=Path(out);validate_output(out);private=out/'private';clean=out/'cleanup.json'
+    if not private.exists():
+        if clean.exists():
+            check(clean.is_file() and not clean.is_symlink(),'SMOKE_CLEANUP_RECEIPT_PATH');prior=gate.load(clean)
+            check(not prior.get('errors') and prior.get('private_inputs_removed') is True and prior.get('remaining_owned_resources')==0,'SMOKE_PREVIOUS_CLEANUP_FAILED');return prior
+        check(not (out/'smoke-owner.private.json').exists(),'SMOKE_LEDGER_OR_CLEANUP_MISSING')
+        result={'errors':[],'remaining_owned_resources':0,'private_inputs_removed':True,'no_work_initialized':True};put(clean,result);return result
+    check(private.is_dir() and not private.is_symlink() and (private/'OWNER').is_file() and not (private/'OWNER').is_symlink(),'SMOKE_PRIVATE_OWNER_PATH')
+    owner=(private/'OWNER').read_text();check(re.fullmatch('gs-[0-9a-f]{16}',owner) is not None,'SMOKE_OWNER_FORMAT')
+    if (out/'smoke-owner.private.json').exists():
+        state=out/'smoke-owner.private.json';check(state.is_file() and not state.is_symlink() and state.stat().st_size<=4096,'SMOKE_OWNER_STATE_PATH');check(gate.load(state)['owner']==owner,'SMOKE_OWNER_MISMATCH')
+    now=clock or time.monotonic;deadline=now()+270;base_cli=cli or CLI(private/'docker-config')
+    def limited(args,timeout=30):
+        remaining=deadline-now();check(remaining>0,'SMOKE_CLEANUP_TIME_BUDGET');return base_cli(args,timeout=min(timeout,remaining))
+    # Missing ledger after OWNER initialization is uncertain, never invent an empty one.
+    ledger=private/'owned-resources.private.json';check(ledger.is_file() and not ledger.is_symlink(),'SMOKE_RESOURCE_LEDGER_MISSING')
+    result=Owned(private,owner,limited).cleanup();result['private_inputs_removed']=False
+    if not result['errors']:
+        check(private.parent==out and (private/'OWNER').read_text()==owner,'PRIVATE_PATH_OWNER');shutil.rmtree(private);result['private_inputs_removed']=True
+    put(clean,result);check(not result['errors'],'SMOKE_CLEANUP_FAILED');return result
+
+def smoke_complete(value,clean):
+    check(value.get('engineering_status')=='WORK_COMPLETE_CLEANUP_PENDING','SMOKE_WORK_INCOMPLETE')
+    check(not clean.get('errors') and clean.get('remaining_owned_resources')==0 and clean.get('private_inputs_removed') is True,'SMOKE_CLEANUP_NOT_PROVEN')
+    require_pg_target(value.get('server_version'))
+    b=value.get('budget',{});check(b.get('active_limit_seconds')==2100 and type(b.get('active_elapsed_ms')) in (int,float) and math.isfinite(b['active_elapsed_ms']) and 0<=b['active_elapsed_ms']<=2100000,'SMOKE_BUDGET_PROOF')
+    used=b.get('group_used_seconds',{});check(set(used)==set(SmokeBudget.LIMITS) and all(type(used[k]) in (int,float) and math.isfinite(used[k]) and 0<=used[k]<=limit for k,limit in SmokeBudget.LIMITS.items()),'SMOKE_PHASE_BUDGET_PROOF')
+    check(b.get('initial_free_bytes',0)>=64*1024**3 and b.get('minimum_free_bytes',0)>=16*1024**3 and 0<=b.get('maximum_observed_growth_bytes',-1)<=48*1024**3,'SMOKE_DISK_PROOF')
+    source=value['source'];check(source.get('base')==gate.BASE and all(source.get(k) is True for k in ('code63_verified','provider27_unchanged','baseline_root_verified')),'SMOKE_SOURCE_PROOF')
+    check(source.get('candidate_root_sha256')==gate.load(gate.ROOT/'gate/adapter-contract.json')['production_root_sha256'],'SMOKE_ROOT_PROOF')
+    image=value['images']['candidate'];expected=value['candidate_id']
+    check(re.fullmatch('sha256:[0-9a-f]{64}',expected) and expected==image['config'] and re.fullmatch('sha256:[0-9a-f]{64}',image.get('manifest','')) and image.get('all_oci_blobs_verified') is True and image.get('loaded_container_config_matches') is True,'SMOKE_CUSTODY_IMAGE')
+    content=value.get('candidate_content',{});check(content.get('source_and_komit_match') is True and content.get('default_flags_off') is True and content.get('application_started') is False,'SMOKE_CANDIDATE_CONTENT_PROOF')
+    check(value.get('qa_content_verified') is True and value.get('qa_rootfs_prefix_verified') is True,'SMOKE_QA_CUSTODY')
+    wanted=[(141,'off'),(141,'on'),(141,'rollback'),(142,'on')];rows=value.get('cycles',[])
+    check([(r.get('tenant'),r.get('mode')) for r in rows]==wanted,'SMOKE_CYCLE_MATRIX')
+    for row in rows:
+        check(row.get('start_image_id')==expected==row.get('end_image_id') and row.get('identity_start_verified') is True and row.get('identity_end_verified') is True and row.get('graceful_shutdown') is True,'SMOKE_CYCLE_CUSTODY')
+        check(row.get('source_binary_flags',{}).get('binary_sha256')==content.get('binary_sha256'),'SMOKE_RUNTIME_BINARY_CUSTODY')
+        matches=row.get('source_binary_flags',{}).get('flags_match',{});check(set(matches)==set(gate.load(gate.ROOT/'gate/read-profile.json')['flags']) and all(v is True for v in matches.values()),'SMOKE_FLAG_PROOF')
+        check(row.get('probe',{}).get('parity') is True and row['probe'].get('permissions') is True,'SMOKE_CYCLE_FUNCTION')
+    check(rows[1].get('fallback_503') is True and rows[2].get('flag_restore_only') is True,'SMOKE_FLAG_FALLBACK')
+    done=value.get('tenants_completed',[]);check([r.get('tenant') for r in done]==[141,142] and all(all(r.get(k) is True for k in ('business_auth_fingerprint_match','zero_sessions','exact_db_dropped')) for r in done),'SMOKE_FIXTURE_COMPLETION')
+    stages=value.get('build_stages',[]);check([r.get('kind') for r in stages]==['candidate','qa'],'SMOKE_BUILD_STAGES')
+    for stage in stages:
+        check(stage.get('loaded_config_verified') is True and stage.get('config')==value['images'][stage['kind']]['config'],'SMOKE_STAGE_LOAD')
+        formats=[v.get('format') for v in stage.get('exports',[])];check(formats==(['docker','oci'] if stage['kind']=='candidate' else ['docker']),'SMOKE_ARCHIVE_SET')
+        for export in stage['exports']:check(type(export.get('bytes')) is int and 0<export['bytes']<=4*1024**3 and re.fullmatch('[0-9a-f]{64}',export.get('sha256','')),'SMOKE_ARCHIVE_PROOF')
+    return True
+
+def finalize_smoke(out):
+    out=Path(out);validate_output(out);path=out/'smoke-work.public.json';value={}
+    try:
+        check(path.is_file() and not path.is_symlink() and path.stat().st_size<=1024**2,'SMOKE_WORK_RECEIPT_MISSING')
+        value=gate.load(path);check(type(value) is dict,'SMOKE_WORK_RECEIPT_TYPE');check(value['source']['base']==gate.BASE and value['source']['candidate']==os.environ.get('GITHUB_SHA'),'SMOKE_SOURCE_CONTEXT')
+        cp=out/'cleanup.json';check(cp.is_file() and not cp.is_symlink() and cp.stat().st_size<=65536,'SMOKE_CLEANUP_RECEIPT_PATH');clean=gate.load(cp);check(type(clean) is dict,'SMOKE_CLEANUP_RECEIPT_TYPE');check(not (out/'private').exists(),'SMOKE_PRIVATE_INPUTS_REMAIN');smoke_complete(value,clean)
+        value['engineering_status']='PASS_CANDIDATE_FIRST_SMOKE'
+    except (ProbeError,OSError,KeyError,ValueError,TypeError) as e:
+        if type(value) is not dict:value={}
+        value['engineering_status']='STOP';value.setdefault('reason',str(e) if isinstance(e,ProbeError) else type(e).__name__)
+        try:
+            cp=out/'cleanup.json';check(cp.is_file() and not cp.is_symlink() and cp.stat().st_size<=65536,'SMOKE_CLEANUP_RECEIPT_PATH');clean=gate.load(cp);check(type(clean) is dict,'SMOKE_CLEANUP_RECEIPT_TYPE')
+        except (ProbeError,OSError,ValueError,TypeError):clean={'errors':['CLEANUP_RECEIPT_MISSING_OR_INVALID'],'remaining_owned_resources':None,'private_inputs_removed':False}
+    allowed=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','images','budget','timeline','deploy_authorized','cleanup_pending')
+    value={k:v for k,v in value.items() if k in allowed}
+    value.update(cleanup=clean,cleanup_pending=False,deploy_authorized=False,release_status='HOLD_OLD_IMAGE_ROLLBACK_FULL_PROFILE_BROWSER_UNPROVEN')
+    put(out/'summary.json',value);put(out/'public-materials.json',{k:value.get(k) for k in ('source','images','candidate_id','build_stages','qa_content_verified','qa_rootfs_prefix_verified')});put(out/'public-metrics.json',{'cycles':value.get('cycles',[]),'scope':'first smoke only; no p95 or DOM proof'})
+    check(value['engineering_status']=='PASS_CANDIDATE_FIRST_SMOKE','SMOKE_NOT_PROVEN');return value
+
 def validate_context(base,candidate,out):
     validate_output(out)
     meta={'event':os.environ.get('GITHUB_EVENT_NAME',''),'repository':os.environ.get('GITHUB_REPOSITORY',''),'ref':os.environ.get('GITHUB_REF',''),'sha':os.environ.get('GITHUB_SHA','')}
@@ -521,16 +909,22 @@ def supervise(adapter):
         if clean['errors'] or clean.get('private_inputs_removed') is not True:
             adapter.report['engineering_status']='STOP';adapter.report.setdefault('reason','CLEANUP_NOT_PROVEN')
         # Numeric metrics and reasons only. No fixture cookies/env/SQL rows or raw stdout.
-        public={'source':adapter.report['source'],'engineering_status':adapter.report.get('engineering_status','STOP'),'release_status':adapter.report['release_status'],'reason':adapter.report.get('reason'),'first_failure':adapter.report.get('first_failure'),'active_phase':adapter.report.get('active_phase'),'server_version':adapter.report.get('server_version'),'budget':adapter.report.get('budget'),'timeline':adapter.report.get('timeline',[]),'build_stages':adapter.report.get('build_stages',[]),'builder_released_before_runtime':adapter.report.get('builder_released_before_runtime'),'images':{k:{**{a:v[a] for a in ('manifest','config','all_oci_blobs_verified','loaded_container_config_matches') if a in v},**({'layer_count':len(v['diff_ids'])} if 'diff_ids' in v else {})} for k,v in adapter.report['images'].items()},'runs':adapter.report['runs'],'cleanup':clean,'deploy_authorized':False}
+        public={'source':adapter.report['source'],'engineering_status':adapter.report.get('engineering_status','STOP'),'release_status':adapter.report['release_status'],'reason':adapter.report.get('reason'),'first_failure':adapter.report.get('first_failure'),'active_phase':adapter.report.get('active_phase'),'scope':adapter.report.get('scope'),'candidate_command_budget_seconds':adapter.report.get('candidate_command_budget_seconds'),'build_progress':adapter.report.get('build_progress'),'candidate_content':adapter.report.get('candidate_content'),'server_version':adapter.report.get('server_version'),'budget':adapter.report.get('budget'),'timeline':adapter.report.get('timeline',[]),'build_stages':adapter.report.get('build_stages',[]),'builder_released_before_runtime':adapter.report.get('builder_released_before_runtime'),'images':{k:{**{a:v[a] for a in ('manifest','config','all_oci_blobs_verified','loaded_container_config_matches') if a in v},**({'layer_count':len(v['diff_ids'])} if 'diff_ids' in v else {})} for k,v in adapter.report['images'].items()},'runs':adapter.report['runs'],'cleanup':clean,'deploy_authorized':False}
         put(adapter.out/'summary.json',public);put(adapter.out/'public-metrics.json',{'runs':adapter.report['runs'],'release_status':adapter.report['release_status']});put(adapter.out/'public-materials.json',{'source':adapter.report['source'],'images':public['images'],'server_version':adapter.report.get('server_version'),'build_stages':adapter.report.get('build_stages',[]),'recipe_sha256':adapter.report.get('recipe_sha256'),'recipe_hashes':adapter.report.get('recipe_hashes',{}),'runtime_binary_sha256':adapter.report.get('runtime_binary_sha256',{}),'controlled_flag_status':adapter.report.get('controlled_flag_status',{})})
     check(not error and not clean['errors'] and clean['private_inputs_removed'],'IMAGE_GATE_STOP_OR_CLEANUP_FAILED');return adapter.report
 def run(base,candidate,out):
     validate_context(base,candidate,out)
     return supervise(Adapter(base,candidate,out))
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--base',required=True);p.add_argument('--candidate',required=True);p.add_argument('--out',required=True);p.add_argument('--format-probe-only',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--base',required=True);p.add_argument('--candidate',required=True);p.add_argument('--out',required=True);p.add_argument('--format-probe-only',action='store_true');p.add_argument('--candidate-image-only',action='store_true');p.add_argument('--same-job-smoke',action='store_true');p.add_argument('--smoke-cleanup',action='store_true');p.add_argument('--smoke-finalize',action='store_true');a=p.parse_args()
     try:
-        if a.format_probe_only:run_format_probe(a.base,a.candidate,a.out)
+        check(sum([a.format_probe_only,a.candidate_image_only,a.same_job_smoke,a.smoke_cleanup,a.smoke_finalize])<=1,'CONFLICTING_PROBE_MODES')
+        if a.smoke_cleanup:smoke_cleanup(a.out)
+        elif a.smoke_finalize:finalize_smoke(a.out)
+        elif a.same_job_smoke:run_smoke_work(a.base,a.candidate,a.out)
+        elif a.candidate_image_only:
+            validate_context(a.base,a.candidate,a.out);supervise(CandidateImageOnly(a.base,a.candidate,a.out))
+        elif a.format_probe_only:run_format_probe(a.base,a.candidate,a.out)
         else:run(a.base,a.candidate,a.out)
     except (ProbeError,gate.Stop,OSError,ValueError,KeyError) as e:
         code=str(e) if isinstance(e,(ProbeError,gate.Stop)) and re.fullmatch('[A-Z0-9_:]+',str(e)) else type(e).__name__;print('STOP:'+code);raise SystemExit(2)

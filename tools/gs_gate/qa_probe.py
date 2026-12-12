@@ -7,6 +7,48 @@ def check(ok,code):
     if not ok:raise RuntimeError(code)
 def quantile(values):
     n=len(values);return {'n':n,'p50_ms':statistics.median(values),'p95_ms':sorted(values)[math.ceil(.95*n)-1] if n>=20 else None,'p95_method':'nearest rank; below20 suppressed','target_evaluable':n>=120,'samples_ms':values}
+
+def smoke_foreign(cfg):
+    from app.web import security
+    from hmu_identitas import token
+    aid,version=security.baca_token(cfg['cookies']['admin'])
+    return token.buat_token(security._kunci(),akun_id=aid,versi=version,umur_detik=3600,ekstra={'company_id':283-cfg['company'],'ruang_id':cfg['env']['HMU_RUANG_DATA']})
+
+async def smoke_http(action,h,get,cfg,canonical,on):
+    if action=='smoke-health':
+        deadline=time.monotonic()+25
+        while True:
+            try:
+                q=await h.get('/health',timeout=1)
+                if q.status_code==200 and q.json().get('status')=='ok' and q.json().get('company_id')==cfg['company'] and q.json().get('skema',{}).get('selaras'):return {'ready':True,'company':cfg['company'],'schema':True}
+            except Exception:pass
+            check(time.monotonic()<deadline,'SMOKE_HEALTH_TIMEOUT');await asyncio.sleep(.15)
+    check(action in ('smoke','smoke-fallback'),'SMOKE_ACTION_ENUM')
+    if action=='smoke-fallback':
+        for kind in ('giling','sosoh'):
+            q=await get('/api/padiflow/v1/riwayat/'+kind+'/'+str(cfg['ids'][kind])+'/jeda')
+            check(q.status_code==503,'MISSING_READER_NOT_FAIL_CLOSED')
+        return {'fallback_503':True,'requests':2}
+    cfg['cookies']['foreign_other']=smoke_foreign(cfg)
+    result={'parity':True,'permissions':True,'reads':[],'first_html_ms':{},'fixture_rows_actual':cfg['row_counts'],'scope':'small first smoke only; no p50/p95, warmup or DOM claim'}
+    for kind,allowed,denied in [('giling','g1','g2'),('sosoh','g2','g1')]:
+        url='/api/padiflow/v1/riwayat/'+kind+'/'+str(cfg['ids'][kind])+'/jeda';leaf='/riwayat-'+kind+'/'+str(cfg['ids'][kind])
+        for role,status in [(allowed,200 if on else 503),(denied,403),('guest',401),('foreign_other',401)]:
+            q=await get(url,role);check(q.status_code==status,'SMOKE_ROLE_OR_FOREIGN_SCOPE')
+        for page in (1,2,999):
+            expected=await canonical(kind,page);params={'halaman_jeda':str(page)};api=await get(url,params=params)
+            if on:check(api.status_code==200 and api.json()==expected and api.headers.get('cache-control')=='private, no-store','SMOKE_CANONICAL_REST')
+            else:check(api.status_code==503,'SMOKE_DEFAULT_OFF_API')
+            started=time.monotonic();html=await get(leaf,params=params);elapsed=(time.monotonic()-started)*1000;check(html.status_code==200,'SMOKE_CANONICAL_HTML')
+            from bs4 import BeautifulSoup
+            body=BeautifulSoup(html.text,'html.parser').get_text(' ',strip=True);check(all(row['sebab'] in body for row in expected['items']),'SMOKE_HTML_HISTORY')
+            if page==1:result['first_html_ms'][kind]=elapsed
+            result['reads'].append({'kind':kind,'requested_page':page,'canonical_page':expected['halaman'],'canonical_total':expected['jumlah']})
+    asset=await h.get('/riwayat-ui/riwayat-nav.js')
+    if on:check(asset.status_code==200 and hashlib.sha256(asset.content).hexdigest()=='127da952a2b9d8a553e67ac95ef82faaa721ab3835f42c69117cdd0a5fd8205d','SMOKE_BUNDLE_HASH')
+    else:check(asset.status_code==404,'SMOKE_DEFAULT_OFF_ASSET')
+    return result
+
 async def main(action):
     cfgpath=Path(os.environ['GS_CFG']);check(cfgpath.parent==Path('/proof') and cfgpath.is_file() and not cfgpath.is_symlink(),'FIXTURE_FILE_SCOPE');cfg=json.loads(cfgpath.read_text());owner=cfg['owner']
     check(re.fullmatch('gs-[0-9a-f]{16}',owner) and cfg['company'] in (141,142),'FIXTURE_IDENTITY')
@@ -37,7 +79,9 @@ async def main(action):
                 async def get(path,role='admin',params=None):
                     headers={} if role=='guest' else {'Cookie':cfg['cookie_name']+'='+cfg['cookies'][role]}
                     return await h.get(path,headers=headers,params=params)
-                if action=='health':
+                if action.startswith('smoke'):
+                    result=await asyncio.wait_for(smoke_http(action,h,get,cfg,canonical,on),timeout=27 if action=='smoke-health' else 14)
+                elif action=='health':
                     deadline=time.monotonic()+60
                     while True:
                         try:

@@ -351,7 +351,7 @@ jobs:
           if-no-files-found: error
 
   giling-sosoh-linux:
-    name: Giling-Sosoh full image engineering gate — no deploy
+    name: Giling-Sosoh same-image first smoke — no deploy
     if: >-
       github.event_name == 'workflow_dispatch' &&
       startsWith(github.ref, 'refs/heads/codex/padiflow-giling-sosoh-gate-') &&
@@ -366,47 +366,67 @@ jobs:
     env:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
-      - name: Initialize owned receipt path
+      - name: Initialize owned receipt path and setup clock
         run: |
           printf 'GS_RECEIPTS=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import os,pathlib,time
+          p=pathlib.Path(os.environ["RUNNER_TEMP"])/("gs-gate-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"])
+          p.mkdir(mode=0o700,exist_ok=False)
+          (p/"setup-start.monotonic").write_text(str(time.monotonic()))
+          PY
       - name: Checkout exact baseline; no stored credential
+        timeout-minutes: 1
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 9bb80663a35eee52c4a1d5be97582e08d5edd2b0
           path: baseline
           persist-credentials: false
       - name: Checkout immutable dispatch commit; no stored credential
+        timeout-minutes: 1
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           path: candidate
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify 63 files, bundle, provider, scope and materials
+      - name: Verify exact source, scope and production recipe
+        timeout-minutes: 1
+        run: |
+          python3 candidate/tools/gs_gate/gate.py preflight --base baseline --candidate candidate --out "$GS_RECEIPTS"
+          python3 candidate/tools/gs_gate/gate.py recipe --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Build verified image and run bounded first smoke in this job
+        timeout-minutes: 36
         run: >-
-          python3 candidate/tools/gs_gate/gate.py preflight
+          python3 candidate/tools/gs_gate/oci_probe.py --same-job-smoke
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Verify exact production root recipe; isolate baseline comparison
-        run: >-
-          python3 candidate/tools/gs_gate/gate.py recipe
-          --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Full synthetic image lifecycle and read profile
-        timeout-minutes: 37
-        run: >-
-          python3 candidate/tools/gs_gate/gate.py execute
-          --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Owner-only cleanup, even on failure
+      - name: Single owner cleanup, even after work failure or timeout
         timeout-minutes: 5
         if: always()
         run: >-
-          python3 candidate/tools/gs_gate/gate.py cleanup
+          python3 candidate/tools/gs_gate/oci_probe.py --smoke-cleanup
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Enforce bounded public receipts
+      - name: Finalize after cleanup and save bounded receipts only
+        timeout-minutes: 1
         if: always()
-        id: probe_receipts
-        run: >-
-          python3 -c 'import os,pathlib; r=pathlib.Path(os.environ["GS_RECEIPTS"]); ns=["summary.json","cleanup.json","public-materials.json","public-metrics.json"]; ps=[r/n for n in ns if (r/n).exists()]; assert ps and all(p.is_file() and not p.is_symlink() for p in ps); assert sum(p.stat().st_size for p in ps)<=2097152'
-      - name: Save bounded full receipts to log and compact summary only
-        if: ${{ always() && steps.probe_receipts.outcome == 'success' }}
-        run: >-
-          python3 -c 'import os,pathlib,json; r=pathlib.Path(os.environ["GS_RECEIPTS"]); ns=["summary.json","cleanup.json","public-materials.json","public-metrics.json"]; ps=[r/n for n in ns if (r/n).exists()]; assert ps and all(p.is_file() and not p.is_symlink() for p in ps); assert sum(p.stat().st_size for p in ps)<=2097152; ds={p.name:json.loads(p.read_text()) for p in ps}; payload=json.dumps(ds,sort_keys=True,indent=2); assert len(payload.encode())<=2097152; sm=ds.get("summary.json",{}); compact={k:sm.get(k) for k in ["source","engineering_status","release_status","reason","first_failure","server_version","images","budget","cleanup"]}; compact["profile_groups_completed"]=len(sm.get("runs",[])); short=json.dumps(compact,sort_keys=True,indent=2); assert len(short.encode())<=65536; md="### Synthetic full image engineering gate; no deploy authorization\n\n```json\n"+short+"\n```\n"; pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a").write(md); print("GS_IMAGE_RECEIPTS_BEGIN\n"+payload+"\nGS_IMAGE_RECEIPTS_END")'
+        run: |
+          python3 - <<'PY'
+          import json,os,pathlib,subprocess,sys
+          r=pathlib.Path(os.environ["GS_RECEIPTS"])
+          result=subprocess.run([sys.executable,"candidate/tools/gs_gate/oci_probe.py","--smoke-finalize","--base","baseline","--candidate","candidate","--out",str(r)])
+          names=["summary.json","cleanup.json","public-materials.json","public-metrics.json"]
+          ps=[r/n for n in names if (r/n).exists()]
+          assert ps and all(p.is_file() and not p.is_symlink() for p in ps)
+          assert sum(p.stat().st_size for p in ps)<=2097152
+          ds={p.name:json.loads(p.read_text()) for p in ps}
+          payload=json.dumps(ds,sort_keys=True,indent=2);assert len(payload.encode())<=2097152
+          sm=ds.get("summary.json",{})
+          keys=["source","engineering_status","release_status","reason","first_failure","scope","server_version","images","candidate_id","qa_content_verified","qa_rootfs_prefix_verified","budget","cleanup"]
+          compact={k:sm.get(k) for k in keys};compact["smoke_cycles_completed"]=len(sm.get("cycles",[]))
+          short=json.dumps(compact,sort_keys=True,indent=2);assert len(short.encode())<=65536
+          fence=chr(96)*3
+          md="### Same-image first smoke; no old-image rollback, benchmark or deploy authorization\n\n"+fence+"json\n"+short+"\n"+fence+"\n"
+          pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a").write(md)
+          print("GS_IMAGE_RECEIPTS_BEGIN\n"+payload+"\nGS_IMAGE_RECEIPTS_END")
+          raise SystemExit(result.returncode)
+          PY
