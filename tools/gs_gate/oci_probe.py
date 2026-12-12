@@ -34,6 +34,36 @@ def qa_failure_receipt(private,owner,action,attempt):
     finally:
         if fd is not None:os.close(fd)
     return result
+READER_MESSAGES={
+ 'READER_EXEC_FAILURE':'Owned reader probe command failed; raw output withheld.',
+ 'READER_RECEIPT_INVALID':'Reader probe returned an invalid bounded receipt.',
+ 'READER_PROCESS_LAYOUT':'Reader count or port uniqueness did not match the fixture.',
+ 'READER_READINESS_STATUS':'Unsigned readiness must return HTTP 403 on the reader-specific path.',
+ 'READER_READINESS_TRANSPORT':'Unsigned readiness could not complete on the owned loopback reader.',
+ 'READER_KILL_FAILURE':'Owned Riwayat reader termination did not complete.',
+ 'READER_DIAGNOSTIC_INVALID':'Reader diagnostic did not match its fixed schema.'}
+def reader_observations_public(value):
+    if type(value) is not list or len(value)>16:return None
+    out=[]
+    for row in value:
+        if type(row) is not dict or set(row)!={'reader','path','outcome','http_status'}:return None
+        kind=row.get('reader');path=row.get('path');state=row.get('outcome');status=row.get('http_status')
+        if type(kind) is not str or kind not in ('official','riwayat'):return None
+        if path!=('/api/riwayat/readiness' if kind=='riwayat' else '/api/readiness'):return None
+        if type(state) is not str or state not in ('HTTP','TIMEOUT','TRANSPORT','PROBE_ERROR'):return None
+        if state=='HTTP':
+            if type(status) is not int or not 100<=status<=599:return None
+        elif status is not None:return None
+        out.append({'reader':kind,'path':path,'outcome':state,'http_status':status})
+    return out
+def reader_failure_public(value):
+    invalid={'code':'READER_DIAGNOSTIC_INVALID','message':READER_MESSAGES['READER_DIAGNOSTIC_INVALID'],'observations':[]}
+    if type(value) is not dict or set(value)!={'code','message','observations'}:return invalid
+    code=value.get('code')
+    if type(code) is not str or code not in READER_MESSAGES or value.get('message')!=READER_MESSAGES[code]:return invalid
+    rows=reader_observations_public(value.get('observations'))
+    if rows is None:return invalid
+    return {'code':code,'message':READER_MESSAGES[code],'observations':rows}
 def check(ok,code):
     if not ok: raise ProbeError(code)
 def digest(b):return 'sha256:'+hashlib.sha256(b).hexdigest()
@@ -368,7 +398,7 @@ class Adapter:
         return {'binary_sha256':values,'flags_match':evidence['flag_match']}
 
     def reader_checks(self,app,on,kill=False):
-        # Only exact executable basenames from owned app, no /proc env/secret output.
+        # Never read response bodies, headers, /proc env or raw exception text.
         code='''import pathlib,json,os,signal,urllib.request,urllib.error
 rows=[]
 for p in pathlib.Path('/proc').iterdir():
@@ -379,16 +409,55 @@ for p in pathlib.Path('/proc').iterdir():
  if name not in ('padiflow-pelanggan-reader','padiflow-riwayat-navigasi'):continue
  if '--port' not in a or '--host' not in a or a[a.index('--host')+1]!='127.0.0.1':raise RuntimeError('reader_scope')
  port=int(a[a.index('--port')+1]);rows.append({'pid':int(p.name),'name':name,'port':port})
+checks=[]
 for row in rows:
- try:urllib.request.urlopen('http://127.0.0.1:'+str(row['port'])+'/api/readiness',timeout=2);raise RuntimeError('unsigned_ready')
- except urllib.error.HTTPError as e:
-  if e.code!=403:raise
-if KILL:
- for r in rows:
-  if r['name']=='padiflow-riwayat-navigasi':os.kill(r['pid'],signal.SIGTERM)
-print(json.dumps({'official':sum(r['name']=='padiflow-pelanggan-reader' for r in rows),'riwayat':sum(r['name']=='padiflow-riwayat-navigasi' for r in rows),'unique_ports':len({r['port'] for r in rows})==len(rows),'unsigned_ready_denied':True}))
-'''.replace('if KILL:','if '+str(bool(kill))+':')
-        result=json.loads(self.cli(['exec',app['name'],'python','-c',code]));check(result['official']==4 and result['riwayat']==(4 if on else 0) and result['unique_ports'],'READER_COEXISTENCE_OR_READINESS');return result
+ kind='riwayat' if row['name']=='padiflow-riwayat-navigasi' else 'official'
+ path='/api/riwayat/readiness' if kind=='riwayat' else '/api/readiness'
+ observed={'reader':kind,'path':path,'outcome':'PROBE_ERROR','http_status':None}
+ try:
+  response=urllib.request.urlopen('http://127.0.0.1:'+str(row['port'])+path,timeout=2)
+  status=response.status;response.close()
+  if type(status) is int and 100<=status<=599:observed.update(outcome='HTTP',http_status=status)
+ except urllib.error.HTTPError as error:
+  status=error.code;error.close()
+  if type(status) is int and 100<=status<=599:observed.update(outcome='HTTP',http_status=status)
+ except TimeoutError:observed['outcome']='TIMEOUT'
+ except urllib.error.URLError as error:observed['outcome']='TIMEOUT' if isinstance(error.reason,TimeoutError) else 'TRANSPORT'
+ except Exception:pass
+ checks.append(observed)
+allowed=all(x['outcome']=='HTTP' and x['http_status']==403 for x in checks)
+kill_failed=False
+if KILL and allowed:
+ for row in rows:
+  if row['name']=='padiflow-riwayat-navigasi':
+   try:os.kill(row['pid'],signal.SIGTERM)
+   except OSError:kill_failed=True
+print(json.dumps({'schema':1,'official':sum(r['name']=='padiflow-pelanggan-reader' for r in rows),'riwayat':sum(r['name']=='padiflow-riwayat-navigasi' for r in rows),'unique_ports':len({r['port'] for r in rows})==len(rows),'checks':checks,'kill_failed':kill_failed}))
+'''.replace('if KILL and allowed:','if '+str(bool(kill))+' and allowed:')
+        def failed(reason,observations):
+            self.report.setdefault('reader_probe_failure',{'code':reason,'message':READER_MESSAGES[reason],'observations':observations})
+        try:raw=self.cli(['exec',app['name'],'python','-c',code])
+        except ProbeError:
+            failed('READER_EXEC_FAILURE',[]);raise
+        try:
+            if type(raw) is not str or len(raw.encode())>8192:raise ValueError()
+            value=json.loads(raw)
+            if type(value) is not dict or set(value)!={'schema','official','riwayat','unique_ports','checks','kill_failed'}:raise ValueError()
+            if type(value['schema']) is not int or value['schema']!=1:raise ValueError()
+            if any(type(value[k]) is not int or not 0<=value[k]<=16 for k in ('official','riwayat')):raise ValueError()
+            if type(value['unique_ports']) is not bool or type(value['kill_failed']) is not bool:raise ValueError()
+            observations=reader_observations_public(value['checks'])
+            if observations is None or any(sum(x['reader']==k for x in observations)!=value[k] for k in ('official','riwayat')):raise ValueError()
+        except (ValueError,TypeError,KeyError,RecursionError):
+            failed('READER_RECEIPT_INVALID',[]);raise ProbeError('READER_PROBE_RECEIPT_INVALID') from None
+        if value['official']!=4 or value['riwayat']!=(4 if on else 0) or not value['unique_ports']:
+            failed('READER_PROCESS_LAYOUT',observations);raise ProbeError('READER_COEXISTENCE_OR_READINESS')
+        if any(x['outcome']!='HTTP' or x['http_status']!=403 for x in observations):
+            failed('READER_READINESS_STATUS' if all(x['outcome']=='HTTP' for x in observations) else 'READER_READINESS_TRANSPORT',observations)
+            raise ProbeError('READER_READINESS_FAILED')
+        if value['kill_failed']:
+            failed('READER_KILL_FAILURE',observations);raise ProbeError('READER_KILL_FAILED')
+        return {'official':value['official'],'riwayat':value['riwayat'],'unique_ports':True,'unsigned_ready_denied':True}
     def resource_counters(self,app):
         code='import pathlib,json;r=pathlib.Path("/sys/fs/cgroup");v=dict(x.split() for x in (r/"cpu.stat").read_text().splitlines());print(json.dumps({"cpu_usec":int(v["usage_usec"]),"memory_peak":int((r/"memory.peak").read_text())}))'
         v=json.loads(self.cli(['exec',app['name'],'python','-c',code]));check(v['cpu_usec']>=0 and v['memory_peak']>0,'CGROUP_COUNTERS_UNAVAILABLE');return v
@@ -682,9 +751,10 @@ class SmokeBudget(FullImageBudget):
 def smoke_public(adapter):
     report=adapter.report
     images={k:{a:v[a] for a in ('manifest','config','all_oci_blobs_verified','loaded_container_config_matches') if a in v} for k,v in report['images'].items()}
-    keys=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','qa_failure')
+    keys=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed')
     value={k:report.get(k) for k in keys};value.update(images=images,deploy_authorized=False,cleanup_pending=True)
     if report.get('qa_failure') is not None:value['qa_failure']=qa_failure_public(report['qa_failure'])
+    if report.get('reader_probe_failure') is not None:value['reader_probe_failure']=reader_failure_public(report['reader_probe_failure'])
     if hasattr(adapter,'budget'):value.update(budget=adapter.budget.receipt(),timeline=adapter.budget.timeline())
     return value
 
@@ -920,9 +990,10 @@ def finalize_smoke(out):
         try:
             cp=out/'cleanup.json';check(cp.is_file() and not cp.is_symlink() and cp.stat().st_size<=65536,'SMOKE_CLEANUP_RECEIPT_PATH');clean=gate.load(cp);check(type(clean) is dict,'SMOKE_CLEANUP_RECEIPT_TYPE')
         except (ProbeError,OSError,ValueError,TypeError):clean={'errors':['CLEANUP_RECEIPT_MISSING_OR_INVALID'],'remaining_owned_resources':None,'private_inputs_removed':False}
-    allowed=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','images','budget','timeline','deploy_authorized','cleanup_pending','qa_failure')
+    allowed=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','images','budget','timeline','deploy_authorized','cleanup_pending','qa_failure','reader_probe_failure')
     value={k:v for k,v in value.items() if k in allowed}
     if 'qa_failure' in value:value['qa_failure']=qa_failure_public(value['qa_failure'])
+    if 'reader_probe_failure' in value:value['reader_probe_failure']=reader_failure_public(value['reader_probe_failure'])
     value.update(cleanup=clean,cleanup_pending=False,deploy_authorized=False,release_status='HOLD_OLD_IMAGE_ROLLBACK_FULL_PROFILE_BROWSER_UNPROVEN')
     put(out/'summary.json',value);put(out/'public-materials.json',{k:value.get(k) for k in ('source','images','candidate_id','build_stages','qa_content_verified','qa_rootfs_prefix_verified')});put(out/'public-metrics.json',{'cycles':value.get('cycles',[]),'scope':'first smoke only; no p95 or DOM proof'})
     check(value['engineering_status']=='PASS_CANDIDATE_FIRST_SMOKE','SMOKE_NOT_PROVEN');return value

@@ -2,10 +2,10 @@
   "schema": 4,
   "implementation_status": "IMPLEMENTED_UNIT_REVIEWED_RUNTIME_UNVERIFIED",
   "driver": "tools/gs_gate/oci_probe.py",
-  "driver_sha256": "aada37ff1702fb5d73ba1aeed8d5809815420bcf4bd186d6e6b05750474c0142",
+  "driver_sha256": "cf71d847c4e1d166c1c69535b4d2cbcc7441a45818c645b951dc2626e9ef60a4",
   "code_files": {
     "tools/gs_gate/gate.py": "6a6d1fe718d84da18ba4ab1cc47840c5aca8332792b775b0562766e883ead328",
-    "tools/gs_gate/oci_probe.py": "aada37ff1702fb5d73ba1aeed8d5809815420bcf4bd186d6e6b05750474c0142",
+    "tools/gs_gate/oci_probe.py": "cf71d847c4e1d166c1c69535b4d2cbcc7441a45818c645b951dc2626e9ef60a4",
     "tools/gs_gate/qa_probe.py": "1b572b9eb5cac41e678cb0aa663ef2b0de8d70128dfdd85b6303b7a6757bb57e",
     "tools/gs_gate/fixture_seed.py": "333bf9246070d8407dd898e8ecb5c6d50e2596c73352e3efe07cb04c62ba5f01",
     "gate/read-profile.json": "f973cb7702c657051568e3f7354c7f6fc7d8925484495cf77dd18b19fba8d137",
