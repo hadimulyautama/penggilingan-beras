@@ -430,3 +430,172 @@ jobs:
           print("GS_IMAGE_RECEIPTS_BEGIN\n"+payload+"\nGS_IMAGE_RECEIPTS_END")
           raise SystemExit(result.returncode)
           PY
+
+  pg-fixture-only:
+    name: PostgreSQL 18.6 three cold fixtures — no application build or deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hadimulyautama/penggilingan-beras' &&
+      github.ref == 'refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212' &&
+      github.run_attempt == '1' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    concurrency:
+      group: padiflow-giling-sosoh-gate
+      cancel-in-progress: false
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Initialize private fixture path and empty Docker config
+        id: paths
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import os,pathlib
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/('pg-fixture-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT'])
+          p.mkdir(mode=0o700,exist_ok=False);(p/'OWNER').write_text(os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT'])
+          c=p/'docker-config';c.mkdir(mode=0o700)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PG_FIXTURE_ROOT='+str(p)+'\nDOCKER_CONFIG='+str(c)+'\n')
+          PYTHON
+      - name: Checkout immutable dispatch source without stored credentials
+        id: checkout
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact parent main two paths and helper hash
+        timeout-minutes: 1
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib,json,os,pathlib,re,subprocess
+          r=pathlib.Path(os.environ['PG_FIXTURE_ROOT']);assert r.is_dir() and not r.is_symlink()
+          assert (r/'OWNER').read_text()==os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          assert os.environ['GITHUB_EVENT_NAME']=='workflow_dispatch' and os.environ['GITHUB_RUN_ATTEMPT']=='1'
+          assert os.environ['GITHUB_REPOSITORY']=='hadimulyautama/penggilingan-beras'
+          assert os.environ['GITHUB_REF']=='refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212'
+          repo=pathlib.Path('candidate')
+          def git(*a):return subprocess.check_output(['git','-C',str(repo),*a],text=True).strip()
+          assert re.fullmatch('[0-9a-f]{40}',os.environ['GITHUB_SHA']) and git('rev-parse','HEAD')==os.environ['GITHUB_SHA']
+          assert git('rev-list','--parents','-n','1','HEAD').split()==[os.environ['GITHUB_SHA'],'cab15dff28ae4a59b4d9d755cd43bd26315c3d5a']
+          assert git('rev-parse','refs/remotes/origin/main')=='9bb80663a35eee52c4a1d5be97582e08d5edd2b0'
+          expected=['.github/workflows/uji-rust-pelanggan.yml','tools/gs_gate/pg_fixture_probe.py']
+          assert sorted(git('diff','--name-only','cab15dff28ae4a59b4d9d755cd43bd26315c3d5a','HEAD').splitlines())==expected
+          for name in expected:assert git('ls-tree','HEAD',name).split()[0]=='100644'
+          assert not git('status','--porcelain')
+          assert hashlib.sha256((repo/expected[1]).read_bytes()).hexdigest()=='90921e4243bc7bd78c549937f7b31c22f9f29cd9ef13e0835e5537e04fd589af'
+          (r/'source.json').write_text(json.dumps({'sha':git('rev-parse','HEAD'),'tree':git('rev-parse','HEAD^{tree}'),'parent':'cab15dff28ae4a59b4d9d755cd43bd26315c3d5a','main':'9bb80663a35eee52c4a1d5be97582e08d5edd2b0','paths':expected,'scope':'PG_ONLY_NO_APPLICATION_NO_DEPLOY'}))
+          PYTHON
+      - name: Prepare only pinned official PostgreSQL image no login or build
+        timeout-minutes: 2
+        run: |
+          python3 - <<'PYTHON'
+          import json,os,pathlib,shutil,subprocess,time
+          r=pathlib.Path(os.environ['PG_FIXTURE_ROOT']);assert (r/'source.json').is_file()
+          image='docker.io/library/postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42';env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','LC_ALL','DOCKER_CONFIG')}
+          assert not os.environ.get('DOCKER_HOST') and not os.environ.get('DOCKER_CONTEXT')
+          state={'scope':'PINNED_PG_ONLY','image':image,'status':'STOP','code':'PREPARE_NOT_COMPLETE','pull_used':False}
+          def call(args,timeout=5):
+           result=subprocess.run(['docker',*args],capture_output=True,text=True,timeout=timeout,env=env)
+           if result.returncode:raise RuntimeError('PINNED_PG_COMMAND_FAILED')
+           return result.stdout.strip()
+          try:
+           assert shutil.which('docker') and call(['context','show'])=='default'
+           assert call(['info','--format','{{.OSType}}/{{.Architecture}}']) in ('linux/x86_64','linux/amd64')
+           free=shutil.disk_usage(r).free;assert free>=8*1024**3
+           cached=subprocess.run(['docker','image','inspect',image],capture_output=True,text=True,timeout=5,env=env).returncode==0
+           if not cached:
+            state['pull_used']=True;call(['pull','--platform','linux/amd64',image],60)
+           inspect=json.loads(call(['image','inspect',image]))[0]
+           assert any(x.endswith('@'+image.rsplit('@',1)[1]) for x in inspect['RepoDigests'])
+           assert inspect['Os']=='linux' and inspect['Architecture']=='amd64' and 0<inspect['Size']<=1024**3
+           assert shutil.disk_usage(r).free>=4*1024**3 and free-shutil.disk_usage(r).free<=4*1024**3
+           state.update(status='PASS',code='PINNED_PG_CACHED_AND_VERIFIED',config_id=inspect['Id'])
+          except subprocess.TimeoutExpired:state['code']='PINNED_PG_PREPARE_TIMEOUT'
+          except Exception:state['code']='PINNED_PG_PREPARE_FAILED'
+          finally:(r/'prepare.json').write_text(json.dumps(state))
+          raise SystemExit(0 if state['status']=='PASS' else 2)
+          PYTHON
+      - name: Three independent owned PostgreSQL fixtures only
+        timeout-minutes: 6
+        run: >-
+          python3 -B candidate/tools/gs_gate/pg_fixture_probe.py
+          --out "$PG_FIXTURE_ROOT/boots" --execute --cycles 3
+      - name: Recover only owned fixture resources and emit bounded redacted receipt
+        timeout-minutes: 2
+        if: ${{ always() && steps.paths.outcome == 'success' && steps.checkout.outcome == 'success' }}
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib,json,math,os,pathlib,re,shutil,stat,sys
+          sys.path.insert(0,'candidate/tools/gs_gate');import pg_fixture_probe as p
+          r=pathlib.Path(os.environ['PG_FIXTURE_ROOT'])
+          assert r.parent.resolve()==pathlib.Path(os.environ['RUNNER_TEMP']).resolve() and not r.is_symlink()
+          assert r.name=='pg-fixture-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          assert (r/'OWNER').read_text()==os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+          def read(path,limit=65536):
+           st=path.lstat();assert stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size<=limit
+           return json.loads(path.read_text())
+          def safe_event(e):
+           if e is None:return None
+           assert type(e) is dict and e['operation'] in ('tcp_readiness','version_readonly')
+           assert e['docker_rc'] is None or type(e['docker_rc']) is int and -127<=e['docker_rc']<=255
+           assert e['client_rc'] is None or type(e['client_rc']) is int and 0<=e['client_rc']<=3
+           assert type(e['timeout']) is bool and type(e['elapsed_ms']) in (int,float) and math.isfinite(e['elapsed_ms']) and e['elapsed_ms']>=0
+           return {k:e[k] for k in ('operation','docker_rc','client_rc','timeout','elapsed_ms')}
+          def safe_failure(v):
+           if v is None:return None
+           assert type(v) is dict and v['code'] in p.MESSAGES
+           return {'code':v['code'],'message':p.MESSAGES[v['code']],'event':safe_event(v.get('event'))}
+          payload={'scope':'PG_ONLY_NO_APPLICATION_NO_DEPLOY','cycles':[],'cleanup_errors':[],'remaining_owned_resources':0,'private_inputs_removed':False,'status':'STOP','release_authorized':False}
+          for i in (1,2,3):
+           boot=r/'boots'/('boot-'+str(i))
+           if not boot.exists():continue
+           assert boot.is_dir() and not boot.is_symlink()
+           report_path=boot/'pg-fixture.public.json';v=read(report_path) if report_path.exists() else None
+           private=boot/'private';clean={'errors':[],'remaining_owned_resources':0}
+           if private.exists():
+            try:
+             assert not private.is_symlink() and private.parent==boot
+             marker=private/'OWNER';assert stat.S_ISREG(marker.lstat().st_mode) and not marker.is_symlink()
+             owner=marker.read_text();assert re.fullmatch('gs-[0-9a-f]{16}',owner)
+             ledger=read(private/'owned-resources.private.json',131072)
+             assert ledger['owner']==owner and type(ledger['resources']) is list and len(ledger['resources'])<=2
+             for rec in ledger['resources']:assert rec['kind'] in ('container','network') and rec['name'] in (owner+'-pg',owner+'-net')
+             owned=p.legacy.Owned(private,owner,p.Engine(private/'docker-config'));clean=owned.cleanup()
+             if not clean['errors'] and clean['remaining_owned_resources']==0:shutil.rmtree(private)
+            except Exception:clean={'errors':['FIXTURE_RECOVERY_NOT_PROVEN'],'remaining_owned_resources':None}
+           if clean['errors']:payload['cleanup_errors'].append({'boot':i,'code':'FIXTURE_RECOVERY_NOT_PROVEN'});payload['remaining_owned_resources']=None
+           if v is None:
+            payload['cycles'].append({'boot':i,'status':'NO_FINAL_SQL_RECEIPT'});continue
+           assert v['scope']=='PG_FIXTURE_ONLY_NO_APPLICATION' and v['image']==p.PG_IMAGE
+           assert v['status'] in ('RUNNING','STOP','SQL_PROBE_PASS_CLEANUP_PENDING','PASS_SINGLE_PG_FIXTURE_ONLY')
+           assert v['version_number'] is None or re.fullmatch(r'[0-9]{1,2}\.[0-9]{1,2}',v['version_number'])
+           assert v['version_response_sha256'] is None or re.fullmatch('[0-9a-f]{64}',v['version_response_sha256'])
+           assert type(v['readonly']) is bool and type(v['events']) is list and len(v['events'])<=64
+           row={k:v[k] for k in ('status','version_number','version_response_sha256','readonly')};row.update(boot=i,first_transient=safe_failure(v['first_transient']),first_failure=safe_failure(v['first_failure']),events=[safe_event(e) for e in v['events']],private_removed=not private.exists(),cleanup_zero=clean['remaining_owned_resources']==0 and not clean['errors'])
+           state=v['container_state']
+           if state.get('available') is True:
+            assert type(state['running']) is bool and type(state['oom_killed']) is bool and type(state['exit_code']) is int and 0<=state['exit_code']<=255
+            row['container_state']={k:state[k] for k in ('available','running','exit_code','oom_killed')}
+           else:row['container_state']={'available':False}
+           payload['cycles'].append(row)
+          all_pass=len(payload['cycles'])==3 and all(x.get('status')=='PASS_SINGLE_PG_FIXTURE_ONLY' and x.get('version_number')=='18.6' and x.get('readonly') is True and x.get('first_failure') is None and x.get('cleanup_zero') and x.get('private_removed') for x in payload['cycles'])
+          payload['status']='PASS_THREE_PG_FIXTURES_ONLY' if all_pass and not payload['cleanup_errors'] else 'STOP'
+          payload['private_inputs_removed']=payload['remaining_owned_resources']==0 and not payload['cleanup_errors'] and all(x.get('private_removed') for x in payload['cycles'])
+          if (r/'prepare.json').exists():
+           v=read(r/'prepare.json');assert v['status'] in ('PASS','STOP') and v['code'] in ('PREPARE_NOT_COMPLETE','PINNED_PG_CACHED_AND_VERIFIED','PINNED_PG_PREPARE_TIMEOUT','PINNED_PG_PREPARE_FAILED')
+           payload['prepare']={k:v[k] for k in ('status','code','pull_used')}
+          if (r/'source.json').exists():
+           v=read(r/'source.json');assert all(re.fullmatch('[0-9a-f]{40}',v[k]) for k in ('sha','tree','parent','main'));payload['source']={k:v[k] for k in ('sha','tree','parent','main')}
+          s=json.dumps(payload,sort_keys=True);assert len(s.encode())<=262144
+          # Persist bounded receipt before deleting any remaining owned private files.
+          (r/'final.public.json').write_text(s)
+          if payload['private_inputs_removed']:
+           shutil.rmtree(r)
+          print('PG_FIXTURE_RECEIPTS_BEGIN\n'+s+'\nPG_FIXTURE_RECEIPTS_END')
+          raise SystemExit(0 if payload['status']=='PASS_THREE_PG_FIXTURES_ONLY' and payload['private_inputs_removed'] else 2)
+          PYTHON
