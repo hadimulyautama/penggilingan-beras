@@ -165,6 +165,74 @@ def binary_receipt(value,mode):
         check(type(record) is dict and record.get('executable') is True and type(record.get('sha256')) is str and re.fullmatch('[0-9a-f]{64}',record.get('sha256','')) is not None,'RUNTIME_BINARY_INVALID')
     return {name:record['sha256'] for name,record in value.items()}
 
+# Private full-image test budget; no product runtime or acceptance-rule changes.
+class FullImageBudget:
+    GIB=1024**3
+    INITIAL_FREE=64*GIB
+    MIN_FREE=16*GIB
+    MAX_TOTAL_GROWTH=48*GIB
+    MIN_IMAGE_START_FREE=40*GIB
+    MAX_IMAGE_GROWTH=24*GIB
+    ARCHIVE_CAP=4*GIB
+    ACTIVE_SECONDS=1800
+    def __init__(self,path,free_fn=None,clock=None):
+        self.path=Path(path);self.free_fn=free_fn or (lambda:shutil.disk_usage(self.path).free);self.clock=clock or time.monotonic
+        self.started=self.clock();self.initial_free=self.free_fn();check(self.initial_free>=self.INITIAL_FREE,'FULL_DISK_INITIAL_RESERVE')
+        self.events=[];self.current=None;self.image_free=None;self.active_finished=None;self.min_free=self.initial_free;self.max_growth=0
+    def update(self):
+        now=self.clock();free=self.free_fn();self.min_free=min(self.min_free,free);self.max_growth=max(self.max_growth,self.initial_free-free)
+        if self.current:self.current.update(elapsed_ms=(now-self.current['started_at_monotonic'])*1000,free_bytes=free)
+        return now,free
+    def check(self):
+        now,free=self.update();check(now-self.started<=self.ACTIVE_SECONDS,'FULL_ACTIVE_TIME_BUDGET')
+        check(free>=self.MIN_FREE,'FULL_DISK_RESERVE');check(self.initial_free-free<=self.MAX_TOTAL_GROWTH,'FULL_TOTAL_DISK_BUDGET')
+        if self.image_free is not None:check(self.image_free-free<=self.MAX_IMAGE_GROWTH,'FULL_IMAGE_DISK_BUDGET')
+    def phase(self,name):
+        check(bool(re.fullmatch('[a-z0-9_-]{1,80}',name)),'FULL_PHASE_ENUM');self.update();check(len(self.events)<128,'FULL_TIMELINE_LIMIT')
+        row={'phase':name,'started_at_monotonic':self.clock(),'offset_ms':(self.clock()-self.started)*1000,'elapsed_ms':0,'free_bytes':self.free_fn(),'engine_commands':0};self.events.append(row);self.current=row
+    def start_image(self,kind):
+        check(kind in ('baseline','candidate','qa'),'FULL_IMAGE_KIND');self.check();self.image_free=self.free_fn();check(self.image_free>=self.MIN_IMAGE_START_FREE,'FULL_IMAGE_START_RESERVE');self.phase('build_export_'+kind)
+    def verify_archive(self,path):
+        check(path.is_file() and not path.is_symlink() and path.stat().st_size<=self.ARCHIVE_CAP,'FULL_ARCHIVE_CAP');self.check()
+    def finish_image(self):self.update();self.image_free=None
+    def finish_active(self):
+        if self.active_finished is None:self.active_finished=self.clock()
+    def receipt(self):
+        check(not getattr(self,'evidence_unavailable',False),'FULL_BUDGET_EVIDENCE_UNAVAILABLE');self.update()
+        return {'initial_free_bytes':self.initial_free,'minimum_free_bytes':self.min_free,'maximum_observed_growth_bytes':self.max_growth,'active_elapsed_ms':((self.active_finished if self.active_finished is not None else self.clock())-self.started)*1000,'cleanup_elapsed_ms':(self.clock()-self.active_finished)*1000 if self.active_finished is not None else 0,'total_elapsed_ms':(self.clock()-self.started)*1000,'initial_required_bytes':self.INITIAL_FREE,'minimum_required_bytes':self.MIN_FREE,'growth_cap_bytes':self.MAX_TOTAL_GROWTH,'per_image_growth_cap_bytes':self.MAX_IMAGE_GROWTH,'per_archive_cap_bytes':self.ARCHIVE_CAP,'watchdog_poll_seconds':1,'filesystem_hard_quota':False}
+    def timeline(self):return [{k:v for k,v in row.items() if k!='started_at_monotonic'} for row in self.events]
+
+class BudgetCLI:
+    def __init__(self,base,budget):self.base=base;self.budget=budget;self.config=base.config
+    def __call__(self,args,timeout=30):
+        import signal
+        self.budget.check();started=self.budget.clock()
+        env={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LANG','LC_ALL')}
+        if self.config:env['DOCKER_CONFIG']=str(self.config)
+        try:p=subprocess.Popen(['docker',*args],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,env=env,start_new_session=True)
+        except OSError:raise ProbeError('DOCKER_CLI_UNAVAILABLE') from None
+        try:
+            while True:
+                self.budget.check();check(self.budget.clock()-started<=timeout,'DOCKER_COMMAND_TIMEOUT')
+                try:out,_=p.communicate(timeout=1);break
+                except subprocess.TimeoutExpired:continue
+            check(p.returncode==0,'DOCKER_COMMAND_FAILED');self.budget.check();return out.strip()
+        except BaseException:
+            if p.poll() is None:
+                try:os.killpg(p.pid,signal.SIGTERM)
+                except ProcessLookupError:pass
+                try:p.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    try:os.killpg(p.pid,signal.SIGKILL)
+                    except ProcessLookupError:pass
+                    p.communicate(timeout=5)
+            raise
+        finally:
+            if self.budget.current:self.budget.current['engine_commands']+=1
+            try:self.budget.update()
+            except OSError:self.budget.evidence_unavailable=True
+
+
 class Adapter:
     def __init__(self,base,candidate,out,cli=None):
         self.base=Path(base).resolve();self.candidate=Path(candidate).resolve();self.out=Path(out).resolve();self.cli=cli
@@ -181,7 +249,7 @@ class Adapter:
         check(shutil.disk_usage(self.private).free>=12*1024**3,'INSUFFICIENT_OWNED_DISK_BUDGET')
         check(self.profile['shapes']==[{'name':'small','processes_per_kind':2,'jeda_per_process':22},{'name':'medium','processes_per_kind':8,'jeda_per_process':250}],'UNAPPROVED_WORKLOAD_EXPANSION')
     def build(self):
-        self.preconditions();builder=self.owner+'-builder';r=self.owned.reserve('builder',builder)
+        self.budget=FullImageBudget(self.out);self.cli=BudgetCLI(self.cli,self.budget);self.phase('engine_preconditions');self.preconditions();self.phase('prepare_builder');builder=self.owner+'-builder';r=self.owned.reserve('builder',builder)
         try:self.cli(['buildx','inspect',builder]);raise ProbeError('BUILDER_ALREADY_EXISTS')
         except ProbeError as e:
             if str(e)!='DOCKER_COMMAND_FAILED':raise
@@ -194,17 +262,31 @@ class Adapter:
             recipe=self.private/(kind+'.Dockerfile');recipe.write_text(recipes[kind]);self.report['recipe_hashes'][kind]=gate.sha(recipe)
             if kind=='candidate':check(recipe.read_bytes()==(self.candidate/'Dockerfile').read_bytes(),'CANDIDATE_ROOT_NOT_IDENTICAL')
             tag=self.owner+'-'+kind+':local';imgrec=self.owned.reserve('image',self.owner+'-'+kind);imgrec['name']=tag
-            archive=self.private/(kind+'.docker.tar');outputs=['--output','type=docker,dest='+str(archive)]
+            self.budget.start_image(kind);self.report['active_phase']='build_export_'+kind
+            archive=self.private/(kind+'.docker.tar');outputs=['--output','type=docker,compression=uncompressed,force-compression=true,dest='+str(archive)]
             if kind!='qa':outputs+=['--output','type=oci,dest='+str(self.private/(kind+'.oci.tar'))]
             commit=gate.BASE if kind=='baseline' else self.report['source']['candidate']
             context=self.base if kind=='baseline' else self.candidate
             args=['buildx','build','--builder',builder,'--platform','linux/amd64','-f',str(recipe),'--target',target,'--tag',tag,'--label',LABEL+'='+self.owner,'--build-arg','RAILWAY_GIT_COMMIT_SHA='+commit,'--provenance=false']
             if kind=='qa':args+=['--build-context','pf_baseline_source='+str(self.base)]
-            self.cli([*args,*outputs,str(context)],1200)
+            self.cli([*args,*outputs,str(context)],{'baseline':720,'candidate':600,'qa':360}[kind])
+            self.phase('verify_exports_'+kind);self.budget.verify_archive(archive)
+            if kind!='qa':self.budget.verify_archive(self.private/(kind+'.oci.tar'))
             evidence=oci_verify(self.private/(kind+'.oci.tar')) if kind!='qa' else None
             config=docker_archive_verify(archive,evidence['config'] if evidence else None,evidence['diff_ids'] if evidence else None)
+            self.phase('load_config_'+kind)
             imgrec['load_started']=True;self.owned.save();self.cli(['load','--input',str(archive)],120);imgrec.update(id=config,created=True);self.owned.save();loaded=self.owned.inspect(imgrec);check(loaded['Id']==config,'LOADED_IMAGE_CONFIG_MISMATCH');self.images[kind]=tag
             if evidence:evidence.update(loaded_container_config_matches=True);self.report['images'][kind]=evidence
+            files=[archive]+([self.private/(kind+'.oci.tar')] if kind!='qa' else [])
+            self.report.setdefault('build_stages',[]).append({'kind':kind,'config':config,'loaded_config_verified':True,'exports':[{'format':'docker' if p==archive else 'oci','sha256':gate.sha(p),'bytes':p.stat().st_size} for p in files]})
+            self.phase('release_exports_'+kind)
+            for p in files:
+                check(p.parent==self.private and p.is_file() and not p.is_symlink(),'FULL_EXPORT_CLEANUP_SCOPE');p.unlink()
+            self.budget.finish_image()
+        self.phase('release_builder');self.cli(['buildx','rm',builder],90);r['removed']=True;self.owned.save();self.report['builder_released_before_runtime']=True
+    def phase(self,name):
+        self.report['active_phase']=name
+        if hasattr(self,'budget'):self.budget.phase(name)
     def run_container(self,suffix,image,env,command=None,namespace=None):
         name=self.owner+'-'+suffix;ep=self.envfile(suffix,env);args=['run','-d','--name',name,'--label',LABEL+'='+self.owner,'--network',namespace or self.network,'--cpus','2','--memory','1g','--env-file',str(ep)]
         if command:args+=['--user',str(os.getuid())+':'+str(os.getgid()),'--mount','type=bind,src='+str(self.private)+',dst=/proof','--entrypoint','python']
@@ -264,7 +346,7 @@ print(json.dumps({'official':sum(r['name']=='padiflow-pelanggan-reader' for r in
         code='import pathlib,json;r=pathlib.Path("/sys/fs/cgroup");v=dict(x.split() for x in (r/"cpu.stat").read_text().splitlines());print(json.dumps({"cpu_usec":int(v["usage_usec"]),"memory_peak":int((r/"memory.peak").read_text())}))'
         v=json.loads(self.cli(['exec',app['name'],'python','-c',code]));check(v['cpu_usec']>=0 and v['memory_peak']>0,'CGROUP_COUNTERS_UNAVAILABLE');return v
     def execute(self):
-        self.build();net=self.owned.create('network',self.owner+'-net',['network','create','--internal','--label',LABEL+'='+self.owner,self.owner+'-net']);self.network=net['name']
+        self.build();self.phase('postgres_startup');net=self.owned.create('network',self.owner+'-net',['network','create','--internal','--label',LABEL+'='+self.owner,self.owner+'-net']);self.network=net['name']
         pw=secrets.token_hex(24);pgenv=self.envfile('postgres',{'POSTGRES_USER':'fixture','POSTGRES_PASSWORD':pw,'POSTGRES_DB':'postgres'})
         self.pg=self.owned.create('container',self.owner+'-pg',['run','-d','--name',self.owner+'-pg','--label',LABEL+'='+self.owner,'--network',self.network,'--cpus','1','--memory','768m','--env-file',str(pgenv),'--tmpfs','/var/lib/postgresql:rw,nosuid,nodev,size=512m',self.pins['materials']['postgres'],'-c','max_connections=48','-c','shared_buffers=64MB'])
         deadline=time.monotonic()+45
@@ -279,7 +361,7 @@ print(json.dumps({'official':sum(r['name']=='padiflow-pelanggan-reader' for r in
                 self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-v','ON_ERROR_STOP=1','-c','CREATE DATABASE "'+db+'"'])
                 self.cfg=self.private/(str(tenant)+'-'+shape['name']+'.json');secret=secrets.token_hex(40)
                 self.qa_env={'DATABASE_URL':'postgresql+asyncpg://fixture:'+pw+'@127.0.0.1:5432/'+db,'UJI_PG_URL':'postgresql+asyncpg://fixture:'+pw+'@127.0.0.1:5432/'+db,'SECRET_KEY':secret,'HMU_MONITORING_ENABLED':'0','GS_OWNER':self.owner,'GS_COMPANY':str(tenant),'GS_SHAPE':json.dumps(shape,separators=(',',':')),'GS_CFG':'/proof/'+self.cfg.name,'APP_TIMEZONE':'Asia/Jakarta' if tenant==141 else 'America/New_York','PYTHONDONTWRITEBYTECODE':'1'}
-                self.qa('seed');cfg=gate.load(self.cfg);check(cfg['company']==tenant and cfg['owner']==self.owner,'FIXTURE_IDENTITY')
+                self.phase('seed_'+str(tenant)+'_'+shape['name']);self.qa('seed');cfg=gate.load(self.cfg);check(cfg['company']==tenant and cfg['owner']==self.owner,'FIXTURE_IDENTITY')
                 appenv={**cfg['env'],'DATABASE_URL':'postgresql+asyncpg://fixture:'+pw+'@'+self.pg['name']+':5432/'+db,'SECRET_KEY':secret,'WEB_CONCURRENCY':'4','PORT':'8080','HMU_PEKERJA_PORT':'8090','DB_POOL_SIZE':'2','DB_MAX_OVERFLOW':'1','HMU_MONITORING_ENABLED':'0','APP_TIMEZONE':self.qa_env['APP_TIMEZONE']}
                 order=['baseline','off','on','rollback'] if tenant==141 else ['on','baseline','off','rollback']
                 before=self.qa('fingerprint')
@@ -287,21 +369,28 @@ print(json.dumps({'official':sum(r['name']=='padiflow-pelanggan-reader' for r in
                     enabled=mode=='on';kind='baseline' if mode in ('baseline','rollback') else 'candidate';e=dict(appenv)
                     for flag in self.profile['flags']:e[flag]='1' if enabled else '0'
                     e['PADIFLOW_RUST_PELANGGAN']='1';name='app-'+str(tenant)+'-'+shape['name']+'-'+mode
-                    self.qa_mode=kind;start=time.monotonic();app=self.run_container(name,self.images[kind],e);origin='http://'+app['name']+':8080'
+                    self.phase('startup_'+str(tenant)+'_'+shape['name']+'_'+mode);self.qa_mode=kind;start=time.monotonic();app=self.run_container(name,self.images[kind],e);origin='http://'+app['name']+':8080'
                     try:
                         self.qa('health',origin=origin,off=not enabled,timeout=90);boot_ms=(time.monotonic()-start)*1000;runtime_identity=self.identity(app,kind,enabled);readers=self.reader_checks(app,enabled);resources_before=self.resource_counters(app)
-                        result=self.qa('probe',origin=origin,off=not enabled);result.update(company=tenant,shape=shape['name'],mode=mode,boot_to_ready_ms=boot_ms,readers=readers,image_config=self.report['images'][kind]['config'],runtime_identity=runtime_identity)
+                        self.phase('read_profile_'+str(tenant)+'_'+shape['name']+'_'+mode);result=self.qa('probe',origin=origin,off=not enabled);result.update(company=tenant,shape=shape['name'],mode=mode,boot_to_ready_ms=boot_ms,readers=readers,image_config=self.report['images'][kind]['config'],runtime_identity=runtime_identity)
                         resources_after=self.resource_counters(app);result['resource_counters']={'cpu_usec_delta':resources_after['cpu_usec']-resources_before['cpu_usec'],'memory_peak_cgroup_bytes':resources_after['memory_peak'],'scope':'container cgroup, includes cache; not processRSS; CPU cumulative during probe'};check(result['resource_counters']['cpu_usec_delta']>=0,'CPU_COUNTER_REGRESSION');self.report['runs'].append(result);put(self.out/'image-receipts.private.json',self.report)
                         if enabled:
-                            self.reader_checks(app,True,kill=True);check(self.qa('probe',origin=origin,fallback=True).get('fallback_503') is True,'FALLBACK_RECEIPT_MISSING');result['fallback_503']=True
-                    finally:self.stop_app(app)
-                after=self.qa('fingerprint');check(before==after,'BUSINESS_FINGERPRINT_CHANGED')
+                            self.phase('fallback_'+str(tenant)+'_'+shape['name']);self.reader_checks(app,True,kill=True);check(self.qa('probe',origin=origin,fallback=True).get('fallback_503') is True,'FALLBACK_RECEIPT_MISSING');result['fallback_503']=True
+                    except BaseException as e:
+                        code=str(e) if isinstance(e,ProbeError) and re.fullmatch('[A-Z0-9_:]+',str(e)) else type(e).__name__
+                        self.report.setdefault('first_failure',{'phase':self.report.get('active_phase'),'reason':code});raise
+                    finally:
+                        self.phase('shutdown_'+str(tenant)+'_'+shape['name']+'_'+mode);self.stop_app(app)
+                self.phase('fingerprint_drop_'+str(tenant)+'_'+shape['name']);after=self.qa('fingerprint');check(before==after,'BUSINESS_FINGERPRINT_CHANGED')
                 connections=self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-Atc',"SELECT count(*) FROM pg_stat_activity WHERE datname='"+db+"'"])
                 check(connections=='0','FIXTURE_CONNECTIONS_NOT_CLOSED')
                 self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-v','ON_ERROR_STOP=1','-c','DROP DATABASE "'+db+'"'])
         check(len(self.report['runs'])==16,'MISSING_IMAGE_MODES')
         self.report['engineering_status']='PASS_IMAGE_FUNCTIONAL_DELTA';self.report['release_status']='HOLD_DOM_AND_PRODUCTION_REPRESENTATIVENESS_UNPROVEN';return self.report
     def cleanup(self):
+        if hasattr(self,'budget'):
+            try:self.budget.finish_active();self.phase('cleanup_owned')
+            except (ProbeError,OSError):self.report['cleanup_timeline_unavailable']=True
         result=self.owned.cleanup()
         if not result['errors']:
             check((self.private/'OWNER').read_text()==self.owner and self.private.parent==self.out,'PRIVATE_PATH_OWNER')
@@ -419,16 +508,21 @@ def validate_output(out):
 def supervise(adapter):
     error=None
     try:adapter.execute()
-    except BaseException as e:error=str(e) if isinstance(e,ProbeError) and re.fullmatch('[A-Z0-9_:]+',str(e)) else type(e).__name__;adapter.report['engineering_status']='STOP';adapter.report['reason']=error
+    except BaseException as e:
+        error=str(e) if isinstance(e,ProbeError) and re.fullmatch('[A-Z0-9_:]+',str(e)) else type(e).__name__;adapter.report['engineering_status']='STOP';adapter.report['reason']=error;adapter.report.setdefault('first_failure',{'phase':adapter.report.get('active_phase'),'reason':error})
     finally:
         try:clean=adapter.cleanup()
         except BaseException:clean={'errors':['CLEANUP_UNCONFIRMED'],'remaining_owned_resources':None,'private_inputs_removed':False};put(adapter.out/'cleanup.json',clean)
         adapter.report['cleanup']=clean
+        if hasattr(adapter,'budget'):
+            try:adapter.report['budget']=adapter.budget.receipt();adapter.report['timeline']=adapter.budget.timeline()
+            except (ProbeError,OSError):
+                adapter.report['engineering_status']='STOP';adapter.report.setdefault('reason','FULL_BUDGET_EVIDENCE_UNAVAILABLE');error=error or 'FULL_BUDGET_EVIDENCE_UNAVAILABLE'
         if clean['errors'] or clean.get('private_inputs_removed') is not True:
             adapter.report['engineering_status']='STOP';adapter.report.setdefault('reason','CLEANUP_NOT_PROVEN')
         # Numeric metrics and reasons only. No fixture cookies/env/SQL rows or raw stdout.
-        public={'source':adapter.report['source'],'engineering_status':adapter.report.get('engineering_status','STOP'),'release_status':adapter.report['release_status'],'reason':adapter.report.get('reason'),'images':{k:{a:v[a] for a in ('manifest','config')} for k,v in adapter.report['images'].items()},'runs':adapter.report['runs'],'cleanup':clean,'deploy_authorized':False}
-        put(adapter.out/'summary.json',public);put(adapter.out/'public-metrics.json',{'runs':adapter.report['runs'],'release_status':adapter.report['release_status']});put(adapter.out/'public-materials.json',{'source':adapter.report['source'],'images':public['images'],'recipe_sha256':adapter.report.get('recipe_sha256'),'recipe_hashes':adapter.report.get('recipe_hashes',{}),'runtime_binary_sha256':adapter.report.get('runtime_binary_sha256',{}),'controlled_flag_status':adapter.report.get('controlled_flag_status',{})})
+        public={'source':adapter.report['source'],'engineering_status':adapter.report.get('engineering_status','STOP'),'release_status':adapter.report['release_status'],'reason':adapter.report.get('reason'),'first_failure':adapter.report.get('first_failure'),'active_phase':adapter.report.get('active_phase'),'server_version':adapter.report.get('server_version'),'budget':adapter.report.get('budget'),'timeline':adapter.report.get('timeline',[]),'build_stages':adapter.report.get('build_stages',[]),'builder_released_before_runtime':adapter.report.get('builder_released_before_runtime'),'images':{k:{**{a:v[a] for a in ('manifest','config','all_oci_blobs_verified','loaded_container_config_matches') if a in v},**({'layer_count':len(v['diff_ids'])} if 'diff_ids' in v else {})} for k,v in adapter.report['images'].items()},'runs':adapter.report['runs'],'cleanup':clean,'deploy_authorized':False}
+        put(adapter.out/'summary.json',public);put(adapter.out/'public-metrics.json',{'runs':adapter.report['runs'],'release_status':adapter.report['release_status']});put(adapter.out/'public-materials.json',{'source':adapter.report['source'],'images':public['images'],'server_version':adapter.report.get('server_version'),'build_stages':adapter.report.get('build_stages',[]),'recipe_sha256':adapter.report.get('recipe_sha256'),'recipe_hashes':adapter.report.get('recipe_hashes',{}),'runtime_binary_sha256':adapter.report.get('runtime_binary_sha256',{}),'controlled_flag_status':adapter.report.get('controlled_flag_status',{})})
     check(not error and not clean['errors'] and clean['private_inputs_removed'],'IMAGE_GATE_STOP_OR_CLEANUP_FAILED');return adapter.report
 def run(base,candidate,out):
     validate_context(base,candidate,out)
