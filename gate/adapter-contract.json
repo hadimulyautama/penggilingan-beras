@@ -1,0 +1,57 @@
+{
+  "schema": 4,
+  "implementation_status": "IMPLEMENTED_UNIT_REVIEWED_RUNTIME_UNVERIFIED",
+  "driver": "tools/gs_gate/oci_probe.py",
+  "driver_sha256": "9715d79aad1554b89fb111a16701d3487cc0fb7c8cc857e40582e846fc771f75",
+  "code_files": {
+    "tools/gs_gate/gate.py": "6a6d1fe718d84da18ba4ab1cc47840c5aca8332792b775b0562766e883ead328",
+    "tools/gs_gate/oci_probe.py": "9715d79aad1554b89fb111a16701d3487cc0fb7c8cc857e40582e846fc771f75",
+    "tools/gs_gate/qa_probe.py": "67eb3e616a18dbfe2e92427f3886e9f8eeadc76f917903b5dd61aa1649b89b4f",
+    "tools/gs_gate/fixture_seed.py": "333bf9246070d8407dd898e8ecb5c6d50e2596c73352e3efe07cb04c62ba5f01",
+    "gate/read-profile.json": "f973cb7702c657051568e3f7354c7f6fc7d8925484495cf77dd18b19fba8d137",
+    "gate/materials.json": "c232fe2279b980e499a75e720a7747e4204ca381c22a91c41857276aa7d5b4a4",
+    "gate/overlay63.json": "3a06db6bb93f7437cf4d0bc0d47d0fd915b73ee29905e7e9cec09205e445f152",
+    "gate/protected28.json": "eb0c53a9562e34ce5ed72fd5d90b83600c47f762425e598d0d8bf6d8342544c0",
+    "gate/publication-files.json": "0e50984a2362bf61d4844ac9c977c2b93158fe3e3b70fb10afb6d6e968bcfe47",
+    "Dockerfile": "daf9ab44f5d7c298fce92ee401d80371ffdf8e12af78f167d1d05bceb5fe8b89"
+  },
+  "publication_ready": false,
+  "engineering_success": "PASS_IMAGE_FUNCTIONAL_DELTA only after real OCI build/loaded image + isolated PG18.6 checks and owner cleanup; never release permission",
+  "release_status": "HOLD_DOM_AND_PRODUCTION_REPRESENTATIVENESS_UNPROVEN",
+  "checks": [
+    "Exact baseline9bb and fetched origin/main still9bb; immutable eventSHA candidate, clean76-path allowed delta; all63 source/bundle plus root tracked. Main advance =>STOP, coordinate reconciliation.",
+    "Baseline protected28 exact; candidate provider27 unchanged plus exact separately-reviewed root Dockerfile SHA; railway.json/.dockerignore source exact",
+    "Candidate image built from byte-identical root Dockerfile, no named source context/overlay substitute; only owner label is CI metadata",
+    "Baseline comparison uses source9bb root with Python material pinned; QA alone appends canonical baseline test helpers",
+    "Verify OCI blobs/config/layers/Docker export diffIDs/loaded configIDs; actualKOMIT, runtime source/bundle/license and executable binary hashes",
+    "Provider executable SHA must remain equal across baseline/candidate; flag proof exposes boolean matches only on controlled synthetic containers",
+    "Pinned PG18.6, owner internal network/tmpfs; no host ports; reject version before seeding",
+    "Serial141/142 small/medium, fourworkers, off/on/rollback canonical URLs/roles/foreign/fallback; per-run binary/flag trace",
+    "Native-oracle parity/read-only business fingerprints; cgroup CPU/memory and sampled connections; bounded engineering timing profile, no production target claim",
+    "Graceful stop, zero DB sessions, drop exact fixture without FORCE; owner-only cleanup. Any incomplete cleanup emits STOP before receipt publication"
+  ],
+  "receipts": {
+    "summary.json": "engineering + separate release status, source/image identities, numeric runs, cleanup; sanitized allowlisted public artifact",
+    "public-materials.json": "source and recipe hashes, actual built image manifest/config IDs, executable hashes and controlled boolean flag-status only; no environment values",
+    "public-metrics.json": "synthetic timings/resource counters and Native-oracle EXPLAIN plans only; no rows/cookies/env/raw logs",
+    "cleanup.json": "owner-scoped removal summary, remaining_owned_resources, private_inputs_removed",
+    "image-receipts.private.json": "partial numeric/image proof only, NOT uploaded; canonical fingerprints/cfg/env/cookies stay under private/ and are deleted on verified cleanup"
+  },
+  "strict_release_verifier": "Normalized strict release receipts remain separate from engineering output; no fabricated DOM/production representativeness/SQL-statistics proof.",
+  "must_not": [
+    "production services, unrelated projects or unapproved hosts",
+    "new runner/service/cost/credential",
+    "public ports or tunnels",
+    "mirrors/socket or permission bypass",
+    "push/PR/dispatch/deploy without coordinator authorization",
+    "unrelated feature or provider-contract changes",
+    "upload source/images/rawlogs/env/DB/cookies"
+  ],
+  "reason": "Production-root recipe and image probe adapter statically reviewed. Actual runtime image validation remains mandatory; this file does not authorize publication or release.",
+  "production_root_sha256": "daf9ab44f5d7c298fce92ee401d80371ffdf8e12af78f167d1d05bceb5fe8b89",
+  "source_config_files": {
+    "railway.json": "dc9d49e1413cee9f0bdfcc617cce84efc753605b7b0ff61a28ffddcc1754c7c1",
+    ".dockerignore": "c89ed3c52179b2b37da3e1241a90c09f0e6eb80abca37ed627a1c9b234952946"
+  },
+  "publication_scope_paths": 76
+}

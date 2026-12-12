@@ -9,7 +9,28 @@ COPY rust-reader/src ./src
 COPY backend/src /backend/src
 RUN cargo build --locked --release && cargo test --locked --release --lib
 
-FROM python:3.11-slim
+# Giling/Sosoh packaging candidate only; no provider source or runtime configuration changes.
+FROM docker.io/library/rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS riwayat-rust
+WORKDIR /source
+ENV CARGO_BUILD_JOBS=1
+COPY backend/modules/riwayat-navigasi ./backend/modules/riwayat-navigasi
+COPY backend/src ./backend/src
+COPY tests/rust ./tests/rust
+COPY tests/fixtures ./tests/fixtures
+COPY rust-reader/src/pelanggan.rs ./rust-reader/src/pelanggan.rs
+RUN cargo build --locked --release --manifest-path backend/modules/riwayat-navigasi/Cargo.toml --features laravel-http --bin padiflow-riwayat-navigasi
+
+FROM docker.io/library/node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS riwayat-ui
+WORKDIR /ui
+COPY frontend/riwayat-navigasi/package.json frontend/riwayat-navigasi/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/riwayat-navigasi/src ./src
+COPY frontend/riwayat-navigasi/scripts ./scripts
+COPY frontend/riwayat-navigasi/vite.config.ts frontend/riwayat-navigasi/tsconfig.json ./
+RUN npm run build
+RUN node -e 'const f=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(f.readFileSync("dist/riwayat-nav.js")).digest("hex")!=="127da952a2b9d8a553e67ac95ef82faaa721ab3835f42c69117cdd0a5fd8205d")process.exit(2)'
+
+FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS pf_giling_sosoh
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -17,6 +38,9 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bin/padiflow-pelanggan-reader
+COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-riwayat-navigasi /app/bin/padiflow-riwayat-navigasi
+COPY --from=riwayat-ui /ui/dist /app/frontend/riwayat-navigasi/dist
+RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': '127da952a2b9d8a553e67ac95ef82faaa721ab3835f42c69117cdd0a5fd8205d', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi'))"
 
 # Dependensi Python. tzdata dibutuhkan ZoneInfo (APP_TIMEZONE=Asia/Jakarta).
 COPY requirements.txt .
@@ -48,5 +72,6 @@ RUN printf '%s' "${RAILWAY_GIT_COMMIT_SHA}" > /app/KOMIT
 
 # Migrasi sekali sebelum supervisor memulai satu pekerja latar dan web workers.
 # Tetap satu replika/kontainer; scheduler tidak digandakan per web worker.
+ENV PADIFLOW_RIWAYAT_RUST=0 PADIFLOW_RIWAYAT_REACT=0 PADIFLOW_RIWAYAT_JEDA_RUST=0 PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST=0 PADIFLOW_RIWAYAT_JEDA_REST=0 PADIFLOW_RIWAYAT_JEDA_REACT=0 PADIFLOW_RIWAYAT_JEDA_SOSOH_REST=0 PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT=0
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["python", "-m", "app.server"]

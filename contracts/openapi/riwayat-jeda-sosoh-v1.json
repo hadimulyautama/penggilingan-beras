@@ -1,0 +1,269 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow private Riwayat Jeda Sosoh reader",
+    "version": "1.0.0",
+    "description": "Incremental read migration only; existing /riwayat-sosoh/{process_id} HTML/template/CSS/JS unchanged. Native route retains canonical completed-process/role/facility guards; trusted transport signs effective context. This private endpoint is not a public replacement for those guards."
+  },
+  "paths": {
+    "/api/v1/riwayat/jeda-sosoh": {
+      "post": {
+        "operationId": "bacaRiwayatJedaSosohV1",
+        "security": [
+          {
+            "readerProof": [],
+            "readerSignature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "maxLength": 65536,
+                    "description": "Base64url without padding of UTF-8 JSON Input. Not a browser-provided identity."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical pause/event rows.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing/invalid proof, account/version/tenant/room/facility rejection. No Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable, timeout or worker unavailable via native adapter. No Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          }
+        },
+        "description": "Server-only HMAC proof binds actor/company_id/ruang_id/expiry/contract1/ability riwayat-jeda-sosoh:baca and /riwayat-sosoh/{process_id}#jeda-v1:SHA256(encoded payload). Native TTL2s, verifier max5s. Account, session version, room and facility are rechecked in the same repeatable-read read-only transaction as data. Twenty pauses per page, every event for selected pauses; pause mulai DESC/id DESC, event time ASC/id ASC within pause. Old closures, cancellations, empty names, timestamps and unknown actions follow canonical reader. PDF/all-history and other unported paths remain native; Giling detail has its separate existing reader."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "readerProof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof",
+        "description": "Base64url JSON proof canonical server-only; HMAC-SHA256 with domain-separated key, binds company_id/ruang_id/actor/expiry/ability/contract/path+SHA256(encoded payload); default TTL2s max5s. Never forward browser proof headers."
+      },
+      "readerSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actor",
+          "account_id",
+          "session_version",
+          "process_id",
+          "halaman",
+          "zone",
+          "admin",
+          "warehouse",
+          "warehouse_filter"
+        ],
+        "properties": {
+          "actor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "account_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "session_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "process_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "halaman": {
+            "type": "string",
+            "description": "Native transport canonical str(int(query)); Rust clamps to available pages. Invalid native query becomes1."
+          },
+          "zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Trusted server timezone; no browser override."
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "warehouse": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "warehouse_filter": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      },
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aksi",
+          "petugas",
+          "waktu",
+          "dicatat",
+          "sebab",
+          "catatan",
+          "alasan",
+          "dibatalkan"
+        ],
+        "properties": {
+          "aksi": {
+            "type": "string"
+          },
+          "petugas": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string"
+          },
+          "dicatat": {
+            "type": "string"
+          },
+          "sebab": {
+            "type": "string"
+          },
+          "catatan": {
+            "type": "string"
+          },
+          "alasan": {
+            "type": "string"
+          },
+          "dibatalkan": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "jumlah",
+          "halaman",
+          "halaman_total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "jumlah": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of pauses, not expanded event rows."
+          },
+          "halaman": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "halaman_total": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-feature-flags": {
+    "PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST": "default0; requires PADIFLOW_RIWAYAT_RUST=1; enabled without worker =>503, disabled/portal =>canonical native. Giling flag remains independent."
+  },
+  "x-appearance": {
+    "new_UI": false,
+    "templates_CSS_JS_changed": false,
+    "React": "Existing navigation unchanged; Sosoh Jeda retains canonical template/JS/CSS."
+  },
+  "x-release-status": "private candidate delta passed on synthetic two tenants and real WebKit; OCI image unverified; no release authorized"
+}

@@ -1,0 +1,325 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow Riwayat Jeda Giling REST",
+    "version": "1.0.0",
+    "description": "Authenticated read-only adapter to layered Laravel for Rust; React keeps canonical detail appearance/URLs and seeded initial HTML. No standalone full PadiFlow/SPA claim."
+  },
+  "paths": {
+    "/api/padiflow/v1/riwayat/giling/{process_id}/jeda": {
+      "get": {
+        "operationId": "bacaJedaGilingRestV1",
+        "security": [
+          {
+            "produksiSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "process_id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "in": "query",
+            "name": "halaman_jeda",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Canonical legacy integer parser/clamp; default1. Duplicate query value follows canonical last-value parsing."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canonical data; no Location. Contract header riwayat-jeda-v1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Native session missing; JSON, no redirect/Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective role/facility/account/tenant/room denied, missing or not-completed process; default deny, no Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Flag off or Rust/database unavailable; no silent data fallback or Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Framework path-type validation error, no data."
+          }
+        },
+        "description": "Server canonical session/effective operator-type permission; browser actor/company/warehouse/admin/proof fields are never trusted. Native adapter signs server identity and payload for purpose riwayat-jeda-rest:baca and #jeda-rest-v1. Rust validates account/version/tenant/room/facility and completed status in one read-only repeatable-read snapshot, then20 pauses and every relevant event. No new history/stock business logic in Python."
+      }
+    },
+    "/api/padiflow/v1/riwayat/sosoh/{process_id}/jeda": {
+      "get": {
+        "operationId": "jedaSosoh",
+        "security": [
+          {
+            "produksiSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "process_id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "in": "query",
+            "name": "halaman_jeda",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Canonical legacy integer parser/clamp; default1. Duplicate query value follows canonical last-value parsing."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canonical data; no Location. Contract header riwayat-jeda-v1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Output"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Native session missing; JSON, no redirect/Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective role/facility/account/tenant/room denied, missing or not-completed process; default deny, no Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Flag off or Rust/database unavailable; no silent data fallback or Location.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "const": "private, no-store"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Framework path-type validation error, no data."
+          }
+        },
+        "description": "Server canonical session/effective operator-type permission; browser actor/company/warehouse/admin/proof fields are never trusted. Native adapter signs server identity and payload for purpose riwayat-jeda-sosoh-rest:baca and #jeda-rest-v1. Rust validates account/version/tenant/room/facility and completed status in one read-only repeatable-read snapshot, then20 pauses and every relevant event. No new history/stock business logic in Python."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "produksiSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "produksi_sesi"
+      }
+    },
+    "schemas": {
+      "Item": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "aksi",
+          "petugas",
+          "waktu",
+          "dicatat",
+          "sebab",
+          "catatan",
+          "alasan",
+          "dibatalkan"
+        ],
+        "properties": {
+          "aksi": {
+            "type": "string"
+          },
+          "petugas": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string"
+          },
+          "dicatat": {
+            "type": "string"
+          },
+          "sebab": {
+            "type": "string"
+          },
+          "catatan": {
+            "type": "string"
+          },
+          "alasan": {
+            "type": "string"
+          },
+          "dibatalkan": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "jumlah",
+          "halaman",
+          "halaman_total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            }
+          },
+          "jumlah": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of pauses, not expanded event rows."
+          },
+          "halaman": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "halaman_total": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-flags": {
+    "PADIFLOW_RIWAYAT_JEDA_REST": "default0; requires native-authenticated Rust worker",
+    "PADIFLOW_RIWAYAT_JEDA_REACT": "default0; requires existing React nav flag, Giling reader and REST flag; no template/CSS file changes",
+    "PADIFLOW_RIWAYAT_JEDA_SOSOH_REST": "default0; requires canonical session and completed Sosoh in Rust snapshot",
+    "PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT": "default0; existing theme/SSR seed; requires Sosoh reader+REST+React nav"
+  },
+  "x-react-contract": "SSR seed prevents duplicate initial REST read; React renders same visible tags/classes/text. Pagination fetches same-origin API, preserves other detail/form nodes and canonical query/hash. Back uses existing opt-in PINDAH owner, refresh/no-JS use canonical HTML; fetch/contract failure navigates canonical page. No cross-tenant/browser-context cache.",
+  "x-private-dependency": {
+    "path": "POST /api/v1/riwayat/jeda-giling-rest",
+    "proof": "server-only distinct purpose/path hash; old Giling/Sosoh proofs denied",
+    "sosoh": "POST /api/v1/riwayat/jeda-sosoh-rest; distinct ability and Sosoh path hash"
+  },
+  "x-release-status": "candidate; test status in checkpoint; no deployment/release authorized"
+}

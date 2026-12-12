@@ -1,0 +1,363 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow resolver navigasi Riwayat",
+    "version": "1.0.0",
+    "description": "Private migration candidate: native canonical auth→Laravel Rust navigation, layered PostgreSQL identity guard. Real WebKit26.5 phone390/desktop1280 navigation and DOM/access parity passed on two synthetic companies. Incremental React navigation component only, existing CSS/layout retained. Full SPA/history data migration and OCI/release image remain separate."
+  },
+  "paths": {
+    "/riwayat": {
+      "get": {
+        "operationId": "masukRiwayatLegacy",
+        "security": [
+          {
+            "produksiSession": []
+          }
+        ],
+        "description": "Pasangan query di-decode satu kali; lookup tab/jenis memakai nilai terakhir. Semua pasangan tab/jenis dihapus saat passthrough; pasangan lain tetap berurutan, duplikat dan kosong. Staff proses/transfer memakai URL tetap serta membuang parameter lain. Portal gateway tidak ditambahkan pada whitelist.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tidak ada tab berbeda dengan tab kosong; invalid menghasilkan404 sesuai legacy."
+          },
+          {
+            "in": "query",
+            "name": "jenis",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Navigasi legacy sah dengan badan kosong; guest/invalid native session diarahkan ke /masuk sebelum Rust.",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "description": "Relative canonical history/report/audit/transfer destination, or native /masuk?next=... for unauthenticated session."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Penolakan tab/jenis legacy atau bukti aktor tidak sah; default deny.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tab tidak dikenal, termasuk tab kosong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lookup snapshot izin gagal; tidak fallback menjadi izin luas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-integration-status": "applied private candidate only; flags default off; real app.server/entrypoint/proxy delta exercised"
+      }
+    },
+    "/laporan-riwayat": {
+      "get": {
+        "operationId": "masukLaporanRiwayatLegacy",
+        "security": [
+          {
+            "produksiSession": []
+          }
+        ],
+        "description": "Pasangan query di-decode satu kali; lookup tab/jenis memakai nilai terakhir. Semua pasangan tab/jenis dihapus saat passthrough; pasangan lain tetap berurutan, duplikat dan kosong. Staff proses/transfer memakai URL tetap serta membuang parameter lain. Portal gateway tidak ditambahkan pada whitelist.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tidak ada tab berbeda dengan tab kosong; invalid menghasilkan404 sesuai legacy."
+          },
+          {
+            "in": "query",
+            "name": "jenis",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Navigasi legacy sah dengan badan kosong; guest/invalid native session diarahkan ke /masuk sebelum Rust.",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "description": "Relative canonical history/report/audit/transfer destination, or native /masuk?next=... for unauthenticated session."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Penolakan tab/jenis legacy atau bukti aktor tidak sah; default deny.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tab tidak dikenal, termasuk tab kosong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lookup snapshot izin gagal; tidak fallback menjadi izin luas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-integration-status": "applied private candidate only; flags default off; real app.server/entrypoint/proxy delta exercised"
+      }
+    },
+    "/api/padiflow/v1/riwayat/tujuan": {
+      "get": {
+        "operationId": "tujuanRiwayatV1",
+        "security": [
+          {
+            "produksiSession": []
+          }
+        ],
+        "description": "Pasangan query di-decode satu kali; lookup tab/jenis memakai nilai terakhir. Semua pasangan tab/jenis dihapus saat passthrough; pasangan lain tetap berurutan, duplikat dan kosong. Staff proses/transfer memakai URL tetap serta membuang parameter lain. Portal gateway tidak ditambahkan pada whitelist.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tidak ada tab berbeda dengan tab kosong; invalid menghasilkan404 sesuai legacy."
+          },
+          {
+            "in": "query",
+            "name": "jenis",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Keputusan legacy sah; badan kosong.",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^/(?:riwayat-[^\\s]*|laporan(?:\\?[^\\s]*)?|audit(?:\\?[^\\s]*)?|transfer-bertahap\\?tab=riwayat)$"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Tab/jenis tidak tersedia, atau aktor terpercaya belum tersedia. Guest-session redirect native belum dipindah; auth integration tetap gerbang terpisah.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tab tidak dikenal, termasuk tab kosong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lookup snapshot izin gagal; tidak fallback menjadi izin luas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/riwayat/navigasi": {
+      "post": {
+        "operationId": "resolveRiwayatPrivateV1",
+        "x-private-loopback": true,
+        "security": [
+          {
+            "readerProof": [],
+            "readerSignature": []
+          }
+        ],
+        "description": "POST internal snapshot signed by native auth; JSON unknown fields denied, positive actor/account/version <=i32 max, portal false, entry_path native aliases only. Recheck active account/user/relation/version and configured room in PostgreSQL READ ONLY through controller→usecase→repository→DAO. Capability snapshot remains native-owned, not full Rust authorization migration.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "maxLength": 65536,
+                    "description": "Base64url(no padding) UTF8 JSON: entry_path,actor,account_id,session_version,capability{portal,admin,g1,g2},pairs:[[decoded key,decoded value],…]. Entire encoded string SHA256-bound to HMAC proof."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Keputusan legacy sah; badan kosong.",
+            "headers": {
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "pattern": "^/(?:riwayat-[^\\s]*|laporan(?:\\?[^\\s]*)?|audit(?:\\?[^\\s]*)?|transfer-bertahap\\?tab=riwayat)$"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Penolakan tab/jenis legacy atau bukti aktor tidak sah; default deny.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tab tidak dikenal, termasuk tab kosong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Lookup snapshot izin gagal; tidak fallback menjadi izin luas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "produksiSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "produksi_sesi",
+        "description": "Cookie authenticated by native dependency before dispatch; effective roles from canonical pilihan(akun). Raw session cookie is never sent to Rust."
+      },
+      "readerProof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof",
+        "description": "Base64url JSON proof canonical server-only; HMAC-SHA256 with domain-separated key, binds company_id/ruang_id/actor/expiry/ability/contract/path+SHA256(encoded payload); default TTL2s max5s. Never forward browser proof headers."
+      },
+      "readerSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-feature-flags": {
+    "PADIFLOW_RIWAYAT_RUST": "default0; native auth required; worker failure503 no fallback permission broadening",
+    "PADIFLOW_RIWAYAT_REACT": "default0; incremental navigation controls only; static fallback canonical HTML"
+  },
+  "x-react-verification": {
+    "browser": "WebKit26.5 Linux via existing official Playwright1.62 runtime",
+    "viewports": [
+      390,
+      1280
+    ],
+    "synthetic_companies": 2,
+    "scope": "existing navigation labels/links/access, select/link target, QC, back/refresh, progressive data, no-JS fallback; strict DOM child replacement proved separately",
+    "style_changes": false,
+    "physical_Safari": false,
+    "full_SPA_migrated": false
+  }
+}

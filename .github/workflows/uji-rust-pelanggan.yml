@@ -349,3 +349,66 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  giling-sosoh-linux:
+    name: Giling-Sosoh OCI delta — no deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      startsWith(github.ref, 'refs/heads/codex/padiflow-giling-sosoh-gate-') &&
+      inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: padiflow-giling-sosoh-gate
+      cancel-in-progress: false
+    env:
+      GS_RECEIPTS: ${{ runner.temp }}/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout exact baseline; no stored credential
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9bb80663a35eee52c4a1d5be97582e08d5edd2b0
+          path: baseline
+          persist-credentials: false
+      - name: Checkout immutable dispatch commit; no stored credential
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify 63 files, bundle, provider, scope and materials
+        run: >-
+          python3 candidate/tools/gs_gate/gate.py preflight
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Verify exact production root recipe; isolate baseline comparison
+        run: >-
+          python3 candidate/tools/gs_gate/gate.py recipe
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Actual root image lifecycle and bounded engineering read profile
+        # Executes a sealed adapter; functional success never authorizes deployment.
+        # Missing runtime/evidence remains STOP or release HOLD; no force-green.
+        run: >-
+          python3 candidate/tools/gs_gate/gate.py execute
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Owner-only cleanup, even on failure
+        if: always()
+        run: >-
+          python3 candidate/tools/gs_gate/gate.py cleanup
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Save bounded sanitized receipt only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gs-gate-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: false
+          path: |
+            ${{ env.GS_RECEIPTS }}/summary.json
+            ${{ env.GS_RECEIPTS }}/cleanup.json
+            ${{ env.GS_RECEIPTS }}/public-materials.json
+            ${{ env.GS_RECEIPTS }}/public-metrics.json

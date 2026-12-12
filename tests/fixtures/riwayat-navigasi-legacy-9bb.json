@@ -1,0 +1,4423 @@
+{
+  "base": "9bb80663a35eee52c4a1d5be97582e08d5edd2b0",
+  "legacy_sha256": "ad30139710351acfc15cceaf9d2cf36c86a2c3714e3424f980b8038b62e72d5f",
+  "oracle_kind": "Actual extracted pilihan/masuk source with framework response types stubbed and explicit synthetic permission-helper results. No Python backend/app, DB or session boot. This does not prove live auth capability lookup or browser parity.",
+  "cases": [
+    {
+      "name": "none-0",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-1",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "none-2",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "none-3",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-4",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-5",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-6",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-7",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-8",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-9",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-10",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-11",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-12",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-13",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-14",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-15",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-16",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-17",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "none-18",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-19",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "none-20",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-0",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-1",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "milling-2",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "milling-3",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-4",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-5",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-6",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-7",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-8",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-9",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-pengeringan",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-10",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-11",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-12",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-13",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-14",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-15",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-16",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-17",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "milling-18",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-19",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "milling-20",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-0",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-1",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "drying_only-2",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "drying_only-3",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-4",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-5",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-6",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-7",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-8",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-9",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-pengeringan",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-10",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-11",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-12",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-13",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-14",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-15",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-16",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-17",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "drying_only-18",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-19",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "drying_only-20",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": true,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-0",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-1",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "polishing-2",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "polishing-3",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-4",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/pk-luar",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-5",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-6",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-7",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-8",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-9",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-10",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-11",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-12",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-13",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/pk-luar",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-14",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-15",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-16",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-17",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "polishing-18",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-19",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "polishing-20",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh?notifikasi=a&notifikasi=b&dari=2026-01-01&sampai=&halaman=2&per_halaman=100",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-0",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-1",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "both-2",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "both-3",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-4",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-5",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-6",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "both-7",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-8",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-9",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-pengeringan",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-10",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-11",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-12",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-13",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/pk-luar",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-14",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "both-15",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-16",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-17",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "both-18",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-19",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "both-20",
+      "access": {
+        "portal": false,
+        "admin": false,
+        "milling": true,
+        "drying": false,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh?notifikasi=a&notifikasi=b&dari=2026-01-01&sampai=&halaman=2&per_halaman=100",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-0",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-1",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "admin_none-2",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "admin_none-3",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-4",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-5",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-6",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/audit",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-7",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-8",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-9",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-10",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-11",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-12",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-13",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-14",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-15",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-16",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_none-17",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/audit",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-18",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-19",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_none-20",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Bagian ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_both-0",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-1",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "admin_both-2",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "admin_both-3",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-4",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-5",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-6",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/audit",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-7",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-8",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-9",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-pengeringan",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-10",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/transfer-bertahap?tab=riwayat",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-11",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-12",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-13",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/pk-luar",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-14",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "admin_both-15",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-16",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-17",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/audit",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-18",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-19",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "admin_both-20",
+      "access": {
+        "portal": false,
+        "admin": true,
+        "milling": true,
+        "drying": true,
+        "polishing": true
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh?notifikasi=a&notifikasi=b&dari=2026-01-01&sampai=&halaman=2&per_halaman=100",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-0",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-1",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "portal-2",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 404,
+        "location": null,
+        "detail": "Bagian tidak ditemukan."
+      }
+    },
+    {
+      "name": "portal-3",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-4",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-5",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-6",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/audit",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-7",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-8",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "giling"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-giling",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-9",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "pengeringan"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-pengeringan",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-10",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "transfer"
+        ],
+        [
+          "sebelum",
+          "7"
+        ],
+        [
+          "x",
+          "1"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-transfer?sebelum=7&x=1",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-11",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "retur-supplier"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "x",
+          "a"
+        ],
+        [
+          "x",
+          "b"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-retur-supplier?dari=2026-01-01&x=a&x=b",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-12",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "gabah-basah"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/gabah-basah",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-13",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "pk-luar"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-qc/pk-luar",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-14",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "qc"
+        ],
+        [
+          "jenis",
+          "asing"
+        ]
+      ],
+      "expected": {
+        "status": 403,
+        "location": null,
+        "detail": "Jenis riwayat ini tidak tersedia untuk peran Anda."
+      }
+    },
+    {
+      "name": "portal-15",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-16",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "jenis",
+          "sosoh"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-17",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "audit"
+        ],
+        [
+          "jenis",
+          "audit"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/audit",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-18",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "jenis",
+          ""
+        ],
+        [
+          "x",
+          ""
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-19",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "laporan"
+        ],
+        [
+          "x",
+          "a b"
+        ],
+        [
+          "x",
+          ""
+        ],
+        [
+          "simbol",
+          "*~/?&=é🌾"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/laporan?x=a+b&x=&simbol=%2A~%2F%3F%26%3D%C3%A9%F0%9F%8C%BE",
+        "detail": null
+      }
+    },
+    {
+      "name": "portal-20",
+      "access": {
+        "portal": true,
+        "admin": false,
+        "milling": false,
+        "drying": false,
+        "polishing": false
+      },
+      "pairs": [
+        [
+          "tab",
+          "proses"
+        ],
+        [
+          "jenis",
+          "sosoh"
+        ],
+        [
+          "notifikasi",
+          "a"
+        ],
+        [
+          "notifikasi",
+          "b"
+        ],
+        [
+          "dari",
+          "2026-01-01"
+        ],
+        [
+          "sampai",
+          ""
+        ],
+        [
+          "halaman",
+          "2"
+        ],
+        [
+          "per_halaman",
+          "100"
+        ]
+      ],
+      "expected": {
+        "status": 303,
+        "location": "/riwayat-sosoh?notifikasi=a&notifikasi=b&dari=2026-01-01&sampai=&halaman=2&per_halaman=100",
+        "detail": null
+      }
+    }
+  ]
+}

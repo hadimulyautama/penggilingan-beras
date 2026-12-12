@@ -119,14 +119,18 @@ async def detail_riwayat_giling(process_id: int, request: Request,
         penghalang = (await alasan_koreksi_hasil_giling(db, process_id)
                       if akun.is_admin else None)
     from app.services.riwayat_jeda import riwayat_jeda
+    from app.web import riwayat_jeda_rust
     async with SessionLocal() as db:
-        jeda_riwayat = await riwayat_jeda(db, jenis="giling", id_=process_id, params=request.query_params)
+        if not is_customer_read(request) and riwayat_jeda_rust.aktif():
+            jeda_riwayat = await riwayat_jeda_rust.baca(request, akun, process_id)
+        else:
+            jeda_riwayat = await riwayat_jeda(db, jenis="giling", id_=process_id, params=request.query_params)
         from app.services.qc_gabah_asal import dari_giling
         qc_gabah_asal = await dari_giling(db, await db.get(MillingProcess, process_id))
     from app.services.penghalang_koreksi import daftar
     async with SessionLocal() as db:
         catatan_penghalang = await daftar(db, "giling", process_id) if akun.is_admin and penghalang else []
-    return await render_laci(
+    response = await render_laci(
         request, "riwayat_giling_detail.html", jenis="giling", k=kartu[0], qc_gabah_asal=qc_gabah_asal,
         catatan_penghalang=catatan_penghalang,
         kembali="/riwayat-giling" + _query_giling(request) + f"#giling-{process_id}",
@@ -139,6 +143,8 @@ async def detail_riwayat_giling(process_id: int, request: Request,
         isian_koreksi=getattr(request.state, "koreksi_form", {}),
         jeda_riwayat=jeda_riwayat,
     )
+
+    return riwayat_jeda_rust.tandai(response, request)
 
 
 @router.post("/riwayat-giling/{process_id}/koreksi")

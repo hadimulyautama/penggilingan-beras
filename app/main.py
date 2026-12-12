@@ -72,8 +72,10 @@ async def lifespan(app: FastAPI):
     from app.monitoring import pengumpul
     pengumpul.mulai()
     from app.web import pelanggan_rust
+    from app.web import riwayat_navigasi_bridge
     await pelanggan_rust.mulai()
     try:
+        await riwayat_navigasi_bridge.mulai()
         if settings.peran_proses == 'web':
             yield
         else:
@@ -81,11 +83,16 @@ async def lifespan(app: FastAPI):
             async with hidup(app):
                 yield
     finally:
+        await riwayat_navigasi_bridge.tutup()
         await pelanggan_rust.tutup()
         await pengumpul.tutup()
 
 
 app = FastAPI(title="Sistem Penggilingan Beras — Backend", lifespan=lifespan)
+from app.web.riwayat_navigasi_frontend import pasang as pasang_riwayat_react
+pasang_riwayat_react(app)
+from app.web.riwayat_jeda_api import router as riwayat_jeda_api_router
+app.include_router(riwayat_jeda_api_router)
 from app import monitoring as monitoring_web
 from hmu_identitas.monitoring import MonitoringHTTP
 app.add_middleware(MonitoringHTTP,pengumpul=monitoring_web.pengumpul,pelaku=monitoring_web.pelaku_state,skrip='/monitoring/aktivitas.js?v='+monitoring_web.VERSI)

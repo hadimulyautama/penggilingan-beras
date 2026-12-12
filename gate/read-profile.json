@@ -1,0 +1,75 @@
+{
+  "name": "gs-engineering-small-medium-v1",
+  "approved_as_representative": false,
+  "purpose": "Reproducible engineering profile, not production representation; do not block fail-safe/image checks on representativeness",
+  "tenants": [
+    141,
+    142
+  ],
+  "serial_tenants": true,
+  "shapes": [
+    {
+      "name": "small",
+      "processes_per_kind": 2,
+      "jeda_per_process": 22
+    },
+    {
+      "name": "medium",
+      "processes_per_kind": 8,
+      "jeda_per_process": 250
+    }
+  ],
+  "rows_per_tenant": {
+    "jeda_proses_small_inserted": 88,
+    "jeda_catatan_small_inserted": 32,
+    "jeda_proses_medium_inserted": 4000,
+    "jeda_catatan_medium_inserted": 1344,
+    "actual_counts": "recorded from fixture DB, bounded <=5000/2000; canonical writers may add their own history"
+  },
+  "sampling": {
+    "cold_first_HTML_per_kind_mode_profile_tenant": 1,
+    "cold_p95": null,
+    "warm_HTML_n_per_kind": 20,
+    "warm_HTML_warmup": 5,
+    "warm_REST_n_per_kind": 120,
+    "warm_REST_warmup": 10,
+    "concurrency": 1,
+    "p50": "median",
+    "p95": "nearest rank; suppressed below20; target evaluation only atn>=120",
+    "order141": [
+      "baseline",
+      "off",
+      "on",
+      "rollback"
+    ],
+    "order142": [
+      "on",
+      "baseline",
+      "off",
+      "rollback"
+    ],
+    "cache": "fresh app for eachmode, shared PG/OScache notflushed. No pooling cold groups or comparing SSRfullHTML ratio to REST."
+  },
+  "resources": {
+    "app_cpus": 2,
+    "app_memory": "1g",
+    "pg_cpus": 1,
+    "pg_memory": "768m",
+    "web_workers": 4
+  },
+  "flags": [
+    "PADIFLOW_RIWAYAT_RUST",
+    "PADIFLOW_RIWAYAT_REACT",
+    "PADIFLOW_RIWAYAT_JEDA_RUST",
+    "PADIFLOW_RIWAYAT_JEDA_REST",
+    "PADIFLOW_RIWAYAT_JEDA_REACT",
+    "PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST",
+    "PADIFLOW_RIWAYAT_JEDA_SOSOH_REST",
+    "PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT"
+  ],
+  "targets": {
+    "public_routine_API_p95_ms": 200,
+    "DOM_shell_or_interaction_ms": 250
+  },
+  "target_claim_policy": "Only n>=120 group-specific APIp95 can describe target under thissyntheticprofile; no productionclaim. DOM not measured by HTTP. Engineering PASS cannot authorize release; HOLD remains until real image run, DOM and accepted representativeness gates."
+}

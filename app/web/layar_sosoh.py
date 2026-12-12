@@ -146,12 +146,16 @@ async def detail_riwayat_sosoh(process_id: int, request: Request,
     if not kartu:
         raise HTTPException(404, "Riwayat penyosohan tidak ditemukan.")
     from app.services.riwayat_jeda import riwayat_jeda
+    from app.web import riwayat_jeda_rust
     async with SessionLocal() as db:
-        jeda_riwayat = await riwayat_jeda(db, jenis="penyosohan", id_=process_id, params=request.query_params)
+        if not is_customer_read(request) and riwayat_jeda_rust.aktif("penyosohan"):
+            jeda_riwayat = await riwayat_jeda_rust.baca(request, akun, process_id, jenis="penyosohan")
+        else:
+            jeda_riwayat = await riwayat_jeda(db, jenis="penyosohan", id_=process_id, params=request.query_params)
     from app.services.penghalang_koreksi import daftar
     async with SessionLocal() as db:
         catatan_penghalang = await daftar(db, "sosoh", process_id) if akun.is_admin else []
-    return await render_laci(
+    response = await render_laci(
         request, "riwayat_sosoh_detail.html", jenis="sosoh", k=kartu[0],
         qc_sosoh=qc_sosoh, qc_kode=kartu[0].kode,
         catatan_penghalang=catatan_penghalang,
@@ -167,6 +171,7 @@ async def detail_riwayat_sosoh(process_id: int, request: Request,
         isian_koreksi=getattr(request.state, "koreksi_form", {}),
         jeda_riwayat=jeda_riwayat,
     )
+    return riwayat_jeda_rust.tandai(response, request)
 
 
 @router.post("/riwayat-sosoh/{process_id}/koreksi")
