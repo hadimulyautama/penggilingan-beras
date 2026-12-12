@@ -141,6 +141,20 @@ async def main(action):
                 else:raise RuntimeError('UNKNOWN_ACTION')
         dest=Path(os.environ['GS_RESULT']);check(dest.parent==Path('/proof'),'RESULT_SCOPE');dest.write_text(json.dumps(result));dest.chmod(0o600)
     finally:await database.engine.dispose()
+def write_failure(action,error,proof=Path('/proof')):
+    # Only fixed categories reach the receipt. Exception text/SQL/env never do.
+    try:
+        owner=os.environ.get('GS_OWNER','');attempt=os.environ.get('GS_QA_ATTEMPT','')
+        if action not in ('fingerprint','health','probe','smoke-health','smoke','smoke-fallback') or not re.fullmatch('gs-[0-9a-f]{16}',owner) or not re.fullmatch('[0-9a-f]{16}',attempt):return
+        category='IMPORT_ERROR' if isinstance(error,ImportError) else 'TIMEOUT' if isinstance(error,TimeoutError) else 'ASSERTION' if isinstance(error,AssertionError) else 'OTHER'
+        payload={'schema':1,'owner':owner,'action':action,'attempt':attempt,'category':category}
+        path=proof/('qa-error-'+attempt+'.json')
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+        with os.fdopen(fd,'w') as stream:stream.write(json.dumps(payload,separators=(',',':')))
+    except Exception:pass  # Diagnostic failure must never replace the first failure.
+
 if __name__=='__main__':
     try:asyncio.run(main(sys.argv[1]))
-    except Exception:print('QA_STOP');raise SystemExit(2)
+    except Exception as error:
+        write_failure(sys.argv[1] if len(sys.argv)>1 else '',error)
+        print('QA_STOP');raise SystemExit(2)

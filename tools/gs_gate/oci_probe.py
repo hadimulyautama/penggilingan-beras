@@ -1,10 +1,39 @@
 """Owned OCI/image probe adapter. No deploy, remote Docker, or production input."""
 from pathlib import Path, PurePosixPath
 import argparse, hashlib, io, json, math, os, re, secrets, shutil, statistics
-import subprocess, sys, tarfile, time
+import stat, subprocess, sys, tarfile, time
 import gate
 LABEL='hmugate.owner'
 class ProbeError(RuntimeError): pass
+
+QA_ACTIONS=frozenset(('seed','fingerprint','health','probe','smoke-health','smoke','smoke-fallback'))
+QA_CATEGORIES=frozenset(('IMPORT_ERROR','TIMEOUT','ASSERTION','OTHER'))
+def qa_failure_public(value):
+    if type(value) is not dict:return {'diagnostic':'invalid'}
+    action=value.get('action');state=value.get('diagnostic');category=value.get('category')
+    if type(action) is not str or action not in QA_ACTIONS or type(state) is not str or state not in ('missing','invalid','recorded'):return {'diagnostic':'invalid'}
+    expected={'action','diagnostic','category'} if state=='recorded' else {'action','diagnostic'}
+    if set(value)!=expected or (state=='recorded' and (type(category) is not str or category not in QA_CATEGORIES)):return {'diagnostic':'invalid'}
+    return {k:value[k] for k in expected}
+def qa_failure_receipt(private,owner,action,attempt):
+    # Read a bounded regular file only; no child messages, tracebacks, SQL or logs.
+    result={'action':action,'diagnostic':'missing'}
+    fd=None
+    try:
+        fd=os.open(Path(private)/('qa-error-'+attempt+'.json'),os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        st=os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink!=1 or st.st_size>1024:raise ValueError()
+        raw=os.read(fd,1025)
+        if len(raw)>1024:raise ValueError()
+        value=json.loads(raw)
+        if set(value)!=set(('schema','owner','action','attempt','category')):raise ValueError()
+        if type(value['schema']) is not int or value['schema']!=1 or value['owner']!=owner or value['action']!=action or value['attempt']!=attempt or value['category'] not in QA_CATEGORIES:raise ValueError()
+        result.update(diagnostic='recorded',category=value['category'])
+    except FileNotFoundError:pass
+    except (OSError,ValueError,TypeError,KeyError):result['diagnostic']='invalid'
+    finally:
+        if fd is not None:os.close(fd)
+    return result
 def check(ok,code):
     if not ok: raise ProbeError(code)
 def digest(b):return 'sha256:'+hashlib.sha256(b).hexdigest()
@@ -301,13 +330,22 @@ class Adapter:
         if command:args+=['--user',str(os.getuid())+':'+str(os.getgid()),'--mount','type=bind,src='+str(self.private)+',dst=/proof','--entrypoint','python']
         rec=self.owned.create('container',name,[*args,image,*(command or [])]);return rec
     def qa(self,action,cfg=None,origin=None,off=False,fallback=False,timeout=150):
+        check(action in QA_ACTIONS,'QA_ACTION_ENUM')
         cfg=cfg or self.cfg;env=dict(self.qa_env);env['GS_CFG']='/proof/'+cfg.name
+        attempt=secrets.token_hex(8);env['GS_QA_ATTEMPT']=attempt
         if origin:env['GS_ORIGIN']=origin
         env['GS_RUNTIME_KIND']=getattr(self,'qa_mode','candidate');env['GS_EXPECT_OFF']='1' if off else '0';env['GS_EXPECT_FALLBACK']='1' if fallback else '0';env['GS_RESULT']='/proof/result.json'
         if action=='seed':cmd=['-B','-m','pytest','-p','no:cacheprovider','-o','addopts=','-q','-x','tests/pg/test_gs_gate_fixture.py']
-        else:cmd=['-B','/app/tools/gs_gate/qa_probe.py',action]
+        # -c retains the verified /app working directory on sys.path. Avoid the
+        # nested-script search path and namespace-package resolution ambiguity.
+        else:cmd=['-B','-c','import runpy; runpy.run_path("/app/tools/gs_gate/qa_probe.py",run_name="__main__")',action]
         rec=self.run_container('qa-'+secrets.token_hex(3),self.images['qa'],env,cmd,'container:'+self.pg['name'])
-        code=self.cli(['wait',rec['name']],timeout);check(code=='0','QA_FIXTURE_OR_PROBE_FAILED')
+        try:code=self.cli(['wait',rec['name']],timeout)
+        except ProbeError:
+            self.report.setdefault('qa_failure',qa_failure_receipt(self.private,self.owner,action,attempt));raise
+        if code!='0':
+            self.report.setdefault('qa_failure',qa_failure_receipt(self.private,self.owner,action,attempt))
+            raise ProbeError('QA_FIXTURE_OR_PROBE_FAILED')
         if action!='seed':return gate.load(self.private/'result.json')
     def stop_app(self,rec):
         self.owned.inspect(rec);self.cli(['stop','-t','30',rec['name']],40);v=self.owned.inspect(rec);check(not v['State']['Running'] and v['State']['ExitCode']==0,'UNCLEAN_APP_SHUTDOWN')
@@ -644,8 +682,9 @@ class SmokeBudget(FullImageBudget):
 def smoke_public(adapter):
     report=adapter.report
     images={k:{a:v[a] for a in ('manifest','config','all_oci_blobs_verified','loaded_container_config_matches') if a in v} for k,v in report['images'].items()}
-    keys=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed')
+    keys=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','qa_failure')
     value={k:report.get(k) for k in keys};value.update(images=images,deploy_authorized=False,cleanup_pending=True)
+    if report.get('qa_failure') is not None:value['qa_failure']=qa_failure_public(report['qa_failure'])
     if hasattr(adapter,'budget'):value.update(budget=adapter.budget.receipt(),timeline=adapter.budget.timeline())
     return value
 
@@ -783,10 +822,12 @@ class SameJobSmoke(CandidateImageOnly):
         self.prepare_images();self.prepare_pg()
         for tenant in (141,142):
             db,env=self.seed(tenant);self.budget.enter('smoke')
+            self.phase('smoke_fingerprint_before_'+str(tenant))
             with self.budget.window('fingerprint',15):before=self.qa('fingerprint',timeout=15)
             for mode in (('off','on','rollback') if tenant==141 else ('on',)):self.cycle(tenant,mode,env)
             with self.budget.window('fingerprint_drop',15):
-                self.phase('smoke_drop_'+str(tenant));after=self.qa('fingerprint',timeout=15);check(before==after,'BUSINESS_FINGERPRINT_CHANGED')
+                self.phase('smoke_fingerprint_after_'+str(tenant));after=self.qa('fingerprint',timeout=15);check(before==after,'BUSINESS_FINGERPRINT_CHANGED')
+                self.phase('smoke_drop_'+str(tenant))
                 count=self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-Atc',"SELECT count(*) FROM pg_stat_activity WHERE datname='"+db+"'"])
                 check(count=='0','FIXTURE_CONNECTIONS_NOT_CLOSED');self.cli(['exec',self.pg['name'],'psql','-U','fixture','-d','postgres','-v','ON_ERROR_STOP=1','-c','DROP DATABASE "'+db+'"'])
                 self.report['tenants_completed'].append({'tenant':tenant,'business_auth_fingerprint_match':True,'zero_sessions':True,'exact_db_dropped':True,'metadata_scope':'existing canonical oracle excludes native monitoring/usage telemetry'});self.persist()
@@ -879,8 +920,9 @@ def finalize_smoke(out):
         try:
             cp=out/'cleanup.json';check(cp.is_file() and not cp.is_symlink() and cp.stat().st_size<=65536,'SMOKE_CLEANUP_RECEIPT_PATH');clean=gate.load(cp);check(type(clean) is dict,'SMOKE_CLEANUP_RECEIPT_TYPE')
         except (ProbeError,OSError,ValueError,TypeError):clean={'errors':['CLEANUP_RECEIPT_MISSING_OR_INVALID'],'remaining_owned_resources':None,'private_inputs_removed':False}
-    allowed=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','images','budget','timeline','deploy_authorized','cleanup_pending')
+    allowed=('source','scope','engineering_status','release_status','reason','first_failure','active_phase','server_version','build_progress','build_stages','recipe_hashes','candidate_content','qa_content_verified','qa_rootfs_prefix_verified','candidate_id','cycles','tenants_completed','images','budget','timeline','deploy_authorized','cleanup_pending','qa_failure')
     value={k:v for k,v in value.items() if k in allowed}
+    if 'qa_failure' in value:value['qa_failure']=qa_failure_public(value['qa_failure'])
     value.update(cleanup=clean,cleanup_pending=False,deploy_authorized=False,release_status='HOLD_OLD_IMAGE_ROLLBACK_FULL_PROFILE_BROWSER_UNPROVEN')
     put(out/'summary.json',value);put(out/'public-materials.json',{k:value.get(k) for k in ('source','images','candidate_id','build_stages','qa_content_verified','qa_rootfs_prefix_verified')});put(out/'public-metrics.json',{'cycles':value.get('cycles',[]),'scope':'first smoke only; no p95 or DOM proof'})
     check(value['engineering_status']=='PASS_CANDIDATE_FIRST_SMOKE','SMOKE_NOT_PROVEN');return value
