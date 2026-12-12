@@ -364,9 +364,11 @@ jobs:
       group: padiflow-giling-sosoh-gate
       cancel-in-progress: false
     env:
-      GS_RECEIPTS: ${{ runner.temp }}/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
+      - name: Initialize owned receipt path
+        run: |
+          printf 'GS_RECEIPTS=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
       - name: Checkout exact baseline; no stored credential
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
