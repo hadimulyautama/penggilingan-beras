@@ -309,6 +309,105 @@ print(json.dumps({'official':sum(r['name']=='padiflow-pelanggan-reader' for r in
         else:result['private_inputs_removed']=False
         put(self.out/'cleanup.json',result);return result
 
+# Private proposal: embedded in the existing sealed test driver; no new public path.
+PROBE_ARCHIVE_LIMIT=16*1024**2
+PROBE_DECODE_LIMIT=8*1024**2
+
+def probe_layer_evidence(path,expected_config,expected_diffs):
+    import gzip
+    with tarfile.open(path,'r:*') as t:
+        ms=archive_members(t)
+        # Original traversal/link/duplicate/size rules remain, plus the tiny probe cap.
+        check(sum(m.size for m in ms.values())<=PROBE_ARCHIVE_LIMIT,'PROBE_ARCHIVE_LIMIT')
+        records=json.loads(read_member(t,ms['manifest.json']));check(len(records)==1,'DOCKER_ONE_IMAGE_REQUIRED');r=records[0]
+        cfgbytes=read_member(t,ms[r['Config']]);check(digest(cfgbytes)==expected_config,'EXPORT_CONFIG_MISMATCH')
+        cfg=json.loads(cfgbytes);check(cfg['rootfs']['diff_ids']==expected_diffs and len(r['Layers'])==len(expected_diffs),'EXPORT_DIFF_IDS_MISMATCH')
+        rows=[]
+        for index,(name,wanted) in enumerate(zip(r['Layers'],expected_diffs)):
+            check(bool(re.fullmatch(r'blobs/sha256/[0-9a-f]{64}',name)) and name in ms,'PROBE_LAYER_REFERENCE')
+            stored=hash_member(t,ms[name]);check(stored=='sha256:'+name.rsplit('/',1)[1],'PROBE_STORED_BLOB_HASH')
+            with t.extractfile(ms[name]) as f:magic=f.read(4)
+            encoding='gzip' if magic.startswith(b'\x1f\x8b\x08') else 'raw'
+            check(not magic.startswith(b'\x28\xb5\x2f\xfd'),'PROBE_UNSUPPORTED_ENCODING')
+            h=hashlib.sha256();size=0
+            with t.extractfile(ms[name]) as f:
+                stream=gzip.GzipFile(fileobj=f) if encoding=='gzip' else f
+                try:
+                    while True:
+                        b=stream.read(min(65536,PROBE_DECODE_LIMIT-size+1))
+                        if not b:break
+                        size+=len(b);check(size<=PROBE_DECODE_LIMIT,'PROBE_DECODE_LIMIT');h.update(b)
+                except (OSError,EOFError):raise ProbeError('PROBE_INVALID_COMPRESSED_LAYER') from None
+                finally:
+                    if encoding=='gzip':stream.close()
+            decoded='sha256:'+h.hexdigest();check(decoded==wanted,'PROBE_DECODED_DIFF_ID')
+            rows.append({'index':index,'stored_bytes':ms[name].size,'decoded_bytes':size,'stored_sha256':stored,'diff_id':decoded,'encoding':encoding})
+        return rows
+
+class FormatProbe(Adapter):
+    def execute(self):
+        # No application image, PostgreSQL, QA fixture, app process or product runtime.
+        self.preconditions();start=time.monotonic();initial_free=shutil.disk_usage(self.private).free
+        self.report['release_status']='HOLD_PROBE_ONLY_APPLICATION_GATES_NOT_RUN'
+        context=self.private/'tiny-context';context.mkdir()
+        (context/'Dockerfile').write_text('FROM scratch\nCOPY fixture.txt /fixture.txt\n')
+        (context/'fixture.txt').write_text('synthetic PadiFlow export probe only\n')
+        for p in context.iterdir():os.utime(p,(0,0))
+        check(sum(p.stat().st_size for p in context.iterdir())<=8192,'PROBE_CONTEXT_LIMIT')
+        builder=self.owner+'-builder';owned=self.owned.reserve('builder',builder)
+        try:self.cli(['buildx','inspect',builder]);raise ProbeError('BUILDER_ALREADY_EXISTS')
+        except ProbeError as e:
+            if str(e)!='DOCKER_COMMAND_FAILED':raise
+        self.cli(['buildx','create','--name',builder,'--driver','docker-container','--driver-opt','image='+self.pins['materials']['buildkit']],90);owned['created']=True;self.owned.save()
+        config=None;diffs=None;versions=None
+        for variant in ('default','raw'):
+            check(time.monotonic()-start<300,'PROBE_TIME_BUDGET')
+            row={'purpose':'SYNTHETIC_EXPORT_LOAD_PROBE_ONLY','variant':variant,'phase':'build_export'};self.report['runs'].append(row)
+            archive=self.private/(variant+'.docker.tar');oci=self.private/(variant+'.oci.tar');tag=self.owner+'-format-'+variant+':local'
+            output='type=docker,dest='+str(archive)
+            if variant=='raw':output='type=docker,compression=uncompressed,force-compression=true,dest='+str(archive)
+            self.cli(['buildx','build','--builder',builder,'--platform','linux/amd64','--tag',tag,'--label',LABEL+'='+self.owner,'--provenance=false','--build-arg','SOURCE_DATE_EPOCH=0','--output',output,'--output','type=oci,dest='+str(oci),str(context)],150)
+            row['phase']='verify_archives'
+            if versions is None:
+                bx=self.cli(['buildx','version']);bi=self.cli(['buildx','inspect',builder]);dv=self.cli(['version','--format','{{.Server.Version}}'])
+                vx=re.search(r'v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]*',bx);vi=re.search(r'BuildKit(?: version)?:\s*(v?[0-9][A-Za-z0-9.+-]{0,63})',bi,re.I)
+                check(vx and vi and re.fullmatch(r'[0-9A-Za-z.+-]{1,64}',dv),'PROBE_ENGINE_VERSION_NOT_PROVEN')
+                versions={'docker_server':dv,'buildx':vx.group(0),'buildkit':vi.group(1),'pinned_buildkit_image':self.pins['materials']['buildkit']}
+            row['versions']=versions
+            free=shutil.disk_usage(self.private).free;check(free>=8*1024**3 and initial_free-free<=4*1024**3,'PROBE_DISK_BUDGET')
+            check(archive.stat().st_size<=PROBE_ARCHIVE_LIMIT and oci.stat().st_size<=PROBE_ARCHIVE_LIMIT,'PROBE_ARCHIVE_LIMIT')
+            ev=oci_verify(oci);check(ev['labels'].get(LABEL)==self.owner,'PROBE_IMAGE_OWNER');check(len(ev['diff_ids'])==1,'PROBE_EXPECTED_ONE_LAYER')
+            if config is None:config=ev['config'];diffs=ev['diff_ids']
+            check(ev['config']==config and ev['diff_ids']==diffs,'PROBE_VARIANT_CONFIG_CHANGED')
+            self.report['images']['probe_'+variant]={'manifest':ev['manifest'],'config':ev['config']};row['phase']='verify_layer_domains'
+            layers=probe_layer_evidence(archive,config,diffs)
+            strict='PASS'
+            try:actual=docker_archive_verify(archive,config,diffs)
+            except ProbeError as e:
+                # Diagnostic result only: a failing default export is NEVER loaded.
+                if variant!='default' or str(e)!='DOCKER_LAYER_HASH':raise
+                strict='DOCKER_LAYER_HASH';actual=None
+            loaded=False
+            if variant=='raw':
+                check(actual==config and all(x['encoding']=='raw' for x in layers),'PROBE_RAW_EXPORT_NOT_PROVEN')
+                rec=self.owned.reserve('image',self.owner+'-format-raw');rec['name']=tag
+                try:self.cli(['inspect','--type','image',tag]);raise ProbeError('RESOURCE_ALREADY_EXISTS')
+                except ProbeError as e:
+                    if str(e)!='DOCKER_COMMAND_FAILED':raise
+                rec['load_started']=True;self.owned.save()
+                row['phase']='load_verified_raw'
+                self.cli(['load','--input',str(archive)],60);rec.update(id=config,created=True);self.owned.save();loaded=self.owned.inspect(rec)['Id']==config;check(loaded,'PROBE_LOAD_CONFIG_MISMATCH')
+            self.report['images']['probe_'+variant]={'manifest':ev['manifest'],'config':ev['config']}
+            row.update({'phase':'complete','source_bytes':sum(p.stat().st_size for p in context.iterdir()),'docker_archive_sha256':gate.sha(archive),'oci_archive_sha256':gate.sha(oci),'docker_archive_bytes':archive.stat().st_size,'oci_archive_bytes':oci.stat().st_size,'strict_original_verifier':strict,'layers':layers,'load_config_verified':loaded,'disk_delta_bytes':max(0,initial_free-free),'free_bytes':free,'elapsed_seconds':time.monotonic()-start})
+        check(len(self.report['runs'])==2 and self.report['runs'][-1]['load_config_verified'],'PROBE_INCOMPLETE')
+        self.report['engineering_status']='PASS_EXPORT_LOAD_PROBE_ONLY'
+        return self.report
+
+def run_format_probe(base,candidate,out):
+    validate_context(base,candidate,out)
+    return supervise(FormatProbe(base,candidate,out))
+
+
 def validate_context(base,candidate,out):
     validate_output(out)
     meta={'event':os.environ.get('GITHUB_EVENT_NAME',''),'repository':os.environ.get('GITHUB_REPOSITORY',''),'ref':os.environ.get('GITHUB_REF',''),'sha':os.environ.get('GITHUB_SHA','')}
@@ -335,7 +434,9 @@ def run(base,candidate,out):
     validate_context(base,candidate,out)
     return supervise(Adapter(base,candidate,out))
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--base',required=True);p.add_argument('--candidate',required=True);p.add_argument('--out',required=True);a=p.parse_args()
-    try:run(a.base,a.candidate,a.out)
+    p=argparse.ArgumentParser();p.add_argument('--base',required=True);p.add_argument('--candidate',required=True);p.add_argument('--out',required=True);p.add_argument('--format-probe-only',action='store_true');a=p.parse_args()
+    try:
+        if a.format_probe_only:run_format_probe(a.base,a.candidate,a.out)
+        else:run(a.base,a.candidate,a.out)
     except (ProbeError,gate.Stop,OSError,ValueError,KeyError) as e:
         code=str(e) if isinstance(e,(ProbeError,gate.Stop)) and re.fullmatch('[A-Z0-9_:]+',str(e)) else type(e).__name__;print('STOP:'+code);raise SystemExit(2)

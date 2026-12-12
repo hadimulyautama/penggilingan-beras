@@ -351,13 +351,13 @@ jobs:
           if-no-files-found: error
 
   giling-sosoh-linux:
-    name: Giling-Sosoh OCI delta — no deploy
+    name: Giling-Sosoh export-load probe only — no app
     if: >-
       github.event_name == 'workflow_dispatch' &&
       startsWith(github.ref, 'refs/heads/codex/padiflow-giling-sosoh-gate-') &&
       inputs.cakupan == 'rilis'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 12
     permissions:
       contents: read
     concurrency:
@@ -390,27 +390,23 @@ jobs:
         run: >-
           python3 candidate/tools/gs_gate/gate.py recipe
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Actual root image lifecycle and bounded engineering read profile
-        # Executes a sealed adapter; functional success never authorizes deployment.
-        # Missing runtime/evidence remains STOP or release HOLD; no force-green.
+      - name: Bounded synthetic export-load compatibility probe only
+        timeout-minutes: 7
         run: >-
-          python3 candidate/tools/gs_gate/gate.py execute
+          python3 candidate/tools/gs_gate/oci_probe.py --format-probe-only
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
       - name: Owner-only cleanup, even on failure
+        timeout-minutes: 2
         if: always()
         run: >-
           python3 candidate/tools/gs_gate/gate.py cleanup
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Save bounded sanitized receipt only
+      - name: Enforce bounded public receipts
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: gs-gate-${{ github.sha }}-${{ github.run_attempt }}
-          retention-days: 1
-          if-no-files-found: error
-          include-hidden-files: false
-          path: |
-            ${{ env.GS_RECEIPTS }}/summary.json
-            ${{ env.GS_RECEIPTS }}/cleanup.json
-            ${{ env.GS_RECEIPTS }}/public-materials.json
-            ${{ env.GS_RECEIPTS }}/public-metrics.json
+        id: probe_receipts
+        run: >-
+          python3 -c 'import os,pathlib; r=pathlib.Path(os.environ["GS_RECEIPTS"]); ns=["summary.json","cleanup.json","public-materials.json","public-metrics.json"]; ps=[r/n for n in ns if (r/n).exists()]; assert ps and all(p.is_file() and not p.is_symlink() for p in ps); assert sum(p.stat().st_size for p in ps)<=65536'
+      - name: Save bounded sanitized receipts to job summary and log only
+        if: ${{ always() && steps.probe_receipts.outcome == 'success' }}
+        run: >-
+          python3 -c 'import os,pathlib,json; r=pathlib.Path(os.environ["GS_RECEIPTS"]); ns=["summary.json","cleanup.json","public-materials.json","public-metrics.json"]; ps=[r/n for n in ns if (r/n).exists()]; assert ps and all(p.is_file() and not p.is_symlink() for p in ps); assert sum(p.stat().st_size for p in ps)<=65536; ds={p.name:json.loads(p.read_text()) for p in ps}; payload=json.dumps(ds,sort_keys=True,indent=2); assert len(payload.encode())<=65536; md="### Synthetic export/load probe only; no application gates\n\n```json\n"+payload+"\n```\n"; pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a").write(md); print("GS_PROBE_RECEIPTS_BEGIN\n"+payload+"\nGS_PROBE_RECEIPTS_END")'
