@@ -5,15 +5,15 @@ on:
       cakupan:
         description: Gerbang rilis lengkap atau diagnosis browser non-promotable
         required: true
-        default: rilis
+        default: provider
         type: choice
-        options: [rilis, diagnosis]
+        options: [rilis, diagnosis, provider]
 permissions:
   contents: read
 jobs:
   lini:
     name: ${{ inputs.cakupan == 'diagnosis' && 'diagnosis-lini' || 'lini' }}
-    if: startsWith(github.ref, 'refs/heads/codex/padiflow-rust-lini-')
+    if: inputs.cakupan != 'provider' && startsWith(github.ref, 'refs/heads/codex/padiflow-rust-lini-')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -147,7 +147,7 @@ jobs:
           if-no-files-found: error
   qc:
     name: ${{ inputs.cakupan == 'diagnosis' && 'diagnosis-qc' || 'qc' }}
-    if: startsWith(github.ref, 'refs/heads/codex/padiflow-rust-qc-')
+    if: inputs.cakupan != 'provider' && startsWith(github.ref, 'refs/heads/codex/padiflow-rust-qc-')
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     services:
@@ -285,7 +285,7 @@ jobs:
 
   pengiriman-status:
     name: pengiriman-status-linux
-    if: startsWith(github.ref, 'refs/heads/codex/padiflow-status-pengiriman-') && inputs.cakupan == 'rilis'
+    if: inputs.cakupan != 'provider' && startsWith(github.ref, 'refs/heads/codex/padiflow-status-pengiriman-') && inputs.cakupan == 'rilis'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     env:
@@ -600,4 +600,82 @@ jobs:
            shutil.rmtree(r)
           print('PG_FIXTURE_RECEIPTS_BEGIN\n'+s+'\nPG_FIXTURE_RECEIPTS_END')
           raise SystemExit(0 if payload['status']=='PASS_THREE_PG_FIXTURES_ONLY' and payload['private_inputs_removed'] else 2)
+          PYTHON
+
+  giling-sosoh-provider-evidence:
+    name: Provider original versus epoch control — diagnosis only, no deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hadimulyautama/penggilingan-beras' &&
+      github.ref == 'refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212' &&
+      github.run_attempt == '1' && inputs.cakupan == 'provider'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    concurrency:
+      group: padiflow-giling-sosoh-gate
+      cancel-in-progress: false
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Initialize owned receipt path and setup clock
+        timeout-minutes: 1
+        run: |
+          printf 'GS_RECEIPTS=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+          python3 - <<'PYTHON'
+          import os,pathlib,time
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/('gs-gate-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT'])
+          p.mkdir(mode=0o700,exist_ok=False)
+          (p/'setup-start.monotonic').write_text(str(time.monotonic()))
+          PYTHON
+      - name: Checkout exact source9bb baseline without credential persistence
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9bb80663a35eee52c4a1d5be97582e08d5edd2b0
+          path: baseline
+          persist-credentials: false
+      - name: Checkout immutable dispatch SHA without credential persistence
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact parent source scope tooling and no-deploy guards
+        timeout-minutes: 1
+        run: >-
+          python3 candidate/tools/gs_gate/provider_probe.py --preflight
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Four serial provider builds original and epoch0 control only
+        timeout-minutes: 56
+        run: >-
+          python3 candidate/tools/gs_gate/provider_probe.py --work
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Remove owned builder containers images and private inputs
+        timeout-minutes: 5
+        if: always()
+        run: >-
+          python3 candidate/tools/gs_gate/provider_probe.py --cleanup
+          --base baseline --candidate candidate --out "$GS_RECEIPTS"
+      - name: Finalize bounded sanitized provider receipts after cleanup
+        timeout-minutes: 1
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          import json,os,pathlib,stat,subprocess,sys
+          p=pathlib.Path(os.environ['GS_RECEIPTS'])
+          r=subprocess.run([sys.executable,'candidate/tools/gs_gate/provider_probe.py','--finalize','--base','baseline','--candidate','candidate','--out',str(p)])
+          def read(name,limit):
+              q=p/name;s=q.lstat();assert stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_size<=limit
+              return json.loads(q.read_text())
+          v={name:read(name,1048576 if name.startswith('provider-') else 65536) for name in ('provider-summary.public.json','cleanup.json')}
+          payload=json.dumps(v,sort_keys=True,indent=2);assert len(payload.encode())<=1048576
+          s=v['provider-summary.public.json'];compact={k:s.get(k) for k in ('status','first_failure','comparison','cleanup','release_authorized','release_status')}
+          text=json.dumps(compact,sort_keys=True,indent=2);assert len(text.encode())<=32768
+          pathlib.Path(os.environ['GITHUB_STEP_SUMMARY']).open('a').write('### Provider-only diagnostic; no application or release proof\n\n'+text+'\n')
+          print('GS_PROVIDER_RECEIPTS_BEGIN\n'+payload+'\nGS_PROVIDER_RECEIPTS_END')
+          raise SystemExit(r.returncode)
           PYTHON

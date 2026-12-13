@@ -10,6 +10,82 @@ validate_output=core.validate_output
 qa_failure_public=core.qa_failure_public
 reader_failure_public=core.reader_failure_public
 BudgetCLI=core.BudgetCLI
+def provider_file_evidence(path):
+ """Read only bytes; export hashes/ELF structure, never executable bytes or strings."""
+ import hashlib,os,re,stat,struct
+ def require(ok):
+  if not ok:raise ValueError('PROVIDER_ELF_UNSUPPORTED_OR_INVALID')
+ fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+ with os.fdopen(fd,'rb') as f:
+  before=os.fstat(f.fileno());size=before.st_size;require(stat.S_ISREG(before.st_mode) and 0<size<=256*1024**2)
+  def read_at(offset,length):
+   require(type(offset) is int and type(length) is int and 0<=offset<=size and 0<=length<=size-offset)
+   f.seek(offset);data=f.read(length);require(len(data)==length);return data
+  def digest_at(offset,length):
+   require(0<=offset<=size and 0<=length<=size-offset);f.seek(offset);h=hashlib.sha256()
+   while length:
+    b=f.read(min(length,65536));require(bool(b));h.update(b);length-=len(b)
+   return h.hexdigest()
+  result={'sha256':digest_at(0,size),'bytes':size,'executable':bool(before.st_mode&0o111),'elf':{'unavailable':'UNSUPPORTED_OR_INVALID'}}
+  try:
+   header=read_at(0,64);require(header[:7]==b'\x7fELF\x02\x01\x01');v=struct.unpack('<16sHHIQQQIHHHHHH',header)
+   _,kind,machine,_,_,phoff,shoff,_,ehsize,phsize,phnum,shsize,shnum,shstr=v
+   require(machine==62 and kind in (2,3) and ehsize==64 and phsize==56 and 0<phnum<=512 and (shnum==0 or shsize==64) and shnum<=4096)
+   interp=None;dynamic=False
+   for i in range(phnum):
+    p=struct.unpack('<IIQQQQQQ',read_at(phoff+i*phsize,56));ptype,_,offset,_,_,length,_,_=p
+    if ptype==3:
+     require(interp is None and length<=4096);interp={'bytes':length,'sha256':digest_at(offset,length)}
+    if ptype==2:dynamic=True
+   sections={};time_literals={'status':'NO_RODATA','date_sha256':[],'time_sha256':[],'truncated':False};wanted={b'.text',b'.rodata',b'.data',b'.note.gnu.build-id',b'.comment',b'.dynamic',b'.dynstr'}
+   if shnum:
+    require(shstr<shnum);headers=[struct.unpack('<IIQQQQIIQQ',read_at(shoff+i*shsize,64)) for i in range(shnum)];st=headers[shstr];require(st[5]<=1024**2);names=read_at(st[4],st[5])
+    for section in headers:
+     n=section[0];require(n<len(names));end=names.find(b'\x00',n);require(end>=n);name=names[n:end]
+     if name in wanted:
+      key=name.decode('ascii');require(key not in sections and section[1]!=8);sections[key]={'bytes':section[5],'sha256':digest_at(section[4],section[5])}
+      if key=='.rodata':
+       if section[5]>8*1024**2:time_literals['status']='NOT_SCANNED_LIMIT'
+       else:
+        raw=read_at(section[4],section[5]);patterns={'date_sha256':rb'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ 0-3][0-9] [12][0-9]{3}\x00','time_sha256':rb'[0-2][0-9]:[0-5][0-9]:[0-5][0-9]\x00'};time_literals['status']='HEURISTIC_HASHES_ONLY'
+        for field,pattern in patterns.items():
+         hashes=sorted({hashlib.sha256(m.group()[:-1]).hexdigest() for m in re.finditer(pattern,raw)});time_literals[field]=hashes[:8];time_literals['truncated']=time_literals['truncated'] or len(hashes)>8
+   result['elf']={'class':64,'byteorder':'little','machine':machine,'type':kind,'dynamic_segment':dynamic,'interpreter':interp,'sections':sections,'c_time_literals':time_literals}
+  except (ValueError,struct.error):pass
+  after=os.fstat(f.fileno());require((before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)==(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns));return result
+
+def validate_provider_evidence(v):
+ check(type(v) is dict and set(v)=={'sha256','bytes','executable','elf'},'PROVIDER_WITNESS_FIELDS')
+ check(type(v['sha256']) is str and re.fullmatch('[0-9a-f]{64}',v['sha256']) is not None and type(v['bytes']) is int and 0<v['bytes']<=256*1024**2 and v['executable'] is True,'PROVIDER_WITNESS_FILE')
+ e=v['elf']
+ if e=={'unavailable':'UNSUPPORTED_OR_INVALID'}:return True
+ check(type(e) is dict and set(e)=={'class','byteorder','machine','type','dynamic_segment','interpreter','sections','c_time_literals'} and e['class']==64 and e['byteorder']=='little' and e['machine']==62 and e['type'] in (2,3) and type(e['dynamic_segment']) is bool,'PROVIDER_WITNESS_ELF')
+ def digest(v,limit):return type(v) is dict and set(v)=={'bytes','sha256'} and type(v['bytes']) is int and 0<=v['bytes']<=limit and type(v['sha256']) is str and re.fullmatch('[0-9a-f]{64}',v['sha256']) is not None
+ check(e['interpreter'] is None or digest(e['interpreter'],4096),'PROVIDER_WITNESS_INTERPRETER')
+ check(type(e['sections']) is dict and set(e['sections'])<={'.text','.rodata','.data','.note.gnu.build-id','.comment','.dynamic','.dynstr'} and all(digest(x,v['bytes']) for x in e['sections'].values()),'PROVIDER_WITNESS_SECTIONS')
+ t=e['c_time_literals'];check(type(t) is dict and set(t)=={'status','date_sha256','time_sha256','truncated'} and t['status'] in ('NO_RODATA','NOT_SCANNED_LIMIT','HEURISTIC_HASHES_ONLY') and type(t['truncated']) is bool,'PROVIDER_WITNESS_LITERAL_FIELDS')
+ for field in ('date_sha256','time_sha256'):check(type(t[field]) is list and len(t[field])<=8 and all(type(h) is str and re.fullmatch('[0-9a-f]{64}',h) is not None for h in t[field]) and t[field]==sorted(set(t[field])),'PROVIDER_WITNESS_LITERAL_DIGESTS')
+ return True
+
+def provider_witness_program():
+ import inspect
+ return inspect.getsource(provider_file_evidence)+"\nimport json,os\ntry:\n result={'file':provider_file_evidence('/app/bin/padiflow-pelanggan-reader'),'loader_override_present':{n:n in os.environ for n in ('LD_PRELOAD','LD_LIBRARY_PATH')}}\nexcept Exception:result={'probe_error':'PROVIDER_FILE_UNAVAILABLE'}\nprint(json.dumps(result))\n"
+
+def provider_declared_inputs(base,candidate,pins):
+ """Declared build inputs only. No live environment or tool-version assertions."""
+ import tomllib
+ rows={}
+ for mode,root in (('baseline',Path(base)),('candidate',Path(candidate))):
+  root=root.resolve();manifest=root/'rust-reader/Cargo.toml';lock=root/'rust-reader/Cargo.lock';docker=(root/'Dockerfile').read_text();lines=docker.splitlines();start=next(i for i,x in enumerate(lines) if x.startswith('FROM '));end=next(i for i in range(start+1,len(lines)) if lines[i].startswith('FROM '));stage='\n'.join(x for x in lines[start:end] if x.strip() and not x.lstrip().startswith('#'))
+  tree={}
+  for prefix in ('rust-reader/src','backend/src'):
+   for p in sorted((root/prefix).rglob('*')):
+    check(not p.is_symlink(),'PROVIDER_INPUT_SYMLINK')
+    if p.is_file():tree[str(p.relative_to(root))]=gate.sha(p)
+  spec=tomllib.loads(manifest.read_text());profile=spec.get('profile',{}).get('release',{});dependencies=spec.get('dependencies',{});dep_features={k:{'default_features':x.get('default-features',True),'features':x.get('features',[])} for k,x in dependencies.items() if type(x) is dict}
+  rows[mode]={'manifest_sha256':gate.sha(manifest),'lock_sha256':gate.sha(lock),'copy_tree':tree,'copy_tree_sha256':hashlib.sha256(json.dumps(tree,sort_keys=True,separators=(',',':')).encode()).hexdigest(),'rust_stage_sha256':hashlib.sha256(stage.encode()).hexdigest(),'workdir':'/reader' if 'WORKDIR /reader' in stage else None,'build_command_sha256':hashlib.sha256('cargo build --locked --release && cargo test --locked --release --lib'.encode()).hexdigest(),'expected_build_command_present':'RUN cargo build --locked --release && cargo test --locked --release --lib' in stage,'release_profile_sha256':hashlib.sha256(json.dumps(profile,sort_keys=True).encode()).hexdigest(),'dependency_features_sha256':hashlib.sha256(json.dumps(dep_features,sort_keys=True).encode()).hexdigest(),'git_commit_arg_declared_in_provider_stage':bool(re.search(r'^ARG RAILWAY_GIT_COMMIT_SHA(?:\s|=|$)',stage,re.M)),'rustflags_explicitly_declared_in_stage':bool(re.search(r'^(ARG|ENV) .*RUSTFLAGS',stage,re.M)),'installed_provider_path':'/app/bin/padiflow-pelanggan-reader','copy_provider_binary_present':'COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bin/padiflow-pelanggan-reader' in docker}
+ return {'status':'DECLARED_INPUTS_ONLY','rust_material':pins['materials']['rust'],'platform':'linux/amd64','build_environment_observed':False,'compiler_linker_versions_observed':False,'resolved_feature_closure_observed':False,'rows':rows}
+
 class SmokeBudget(core.SmokeBudget):
  ACTIVE_SECONDS=3300
  LIMITS={'candidate':1020,'qa':360,'baseline':900,'pg_seed':180,'smoke':780}
@@ -28,7 +104,7 @@ class AttachedPGBarrier(pg.Fixture):
  def persist(self):self.adapter.report['pg_barrier']=json.loads(json.dumps(self.report));self.adapter.persist()
 class AppGate(core.SameJobSmoke):
  def persist(self):
-  value=core.smoke_public(self);value['pg_barrier']=self.report.get('pg_barrier');value['browser_failure']=self.report.get('browser_failure');value.update({k:self.report.get(k) for k in ('browser_preflight','old_image','old_image_cycles','old_image_failure')});core.put(self.out/'smoke-work.public.json',value)
+  value=core.smoke_public(self);value['pg_barrier']=self.report.get('pg_barrier');value['browser_failure']=self.report.get('browser_failure');value.update({k:self.report.get(k) for k in ('browser_preflight','old_image','old_image_cycles','old_image_failure','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors')});core.put(self.out/'smoke-work.public.json',value)
  def prepare_pg(self):
   self.budget.enter('pg_seed');self.phase('smoke_pg_image_prepare');core.check(self.pins['materials']['postgres']==pg.PG_IMAGE,'PG_PIN_BRIDGE_MISMATCH')
   try:self.cli(['image','inspect',pg.PG_IMAGE],5)
@@ -80,7 +156,24 @@ class AppGate(core.SameJobSmoke):
    check(command is None and namespace is None and re.fullmatch('app-(141|142)-small-baseline',suffix) is not None,'OLD_IMAGE_RUN_SCOPE');check(self.owned.inspect(self.baseline_record)['Id']==image,'OLD_IMAGE_ID_CHANGED')
    rec=core.Adapter.run_container(self,suffix,image,env,command,namespace);self.bind(rec,image);return rec
   return super().run_container(suffix,image,env,command,namespace)
+ def observe_provider_before_guard(self,app,mode,enabled):
+  check(mode in ('candidate','baseline') and type(enabled) is bool,'PROVIDER_WITNESS_MODE');expected=self.candidate_id if mode=='candidate' else self.images['baseline'];self.bind(app,expected)
+  rows=self.report.setdefault('provider_binary_witnesses',[]);errors=self.report.get('provider_witness_errors',[]);check(type(rows) is list and type(errors) is list and len(rows)+len(errors)<16,'PROVIDER_WITNESS_LIMIT')
+  if 'provider_declared_inputs' not in self.report:
+   try:self.report['provider_declared_inputs']=provider_declared_inputs(self.base,self.candidate,self.pins)
+   except Exception:self.report['provider_declared_inputs']={'status':'DECLARED_INPUTS_UNAVAILABLE','build_environment_observed':False,'compiler_linker_versions_observed':False,'resolved_feature_closure_observed':False}
+  program=provider_witness_program()
+  try:raw=self.cli(['exec',app['name'],'python','-B','-c',program],5)
+  except core.ProbeError:
+   self.report.setdefault('provider_witness_errors',[]).append({'mode':mode,'image_id':expected,'code':'PROVIDER_WITNESS_ENGINE_OR_BUDGET_FAILURE'});self.persist();raise
+  try:
+   check(type(raw) is str and len(raw.encode())<=16384,'PROVIDER_WITNESS_SIZE');value=json.loads(raw);check(type(value) is dict and set(value)=={'file','loader_override_present'},'PROVIDER_WITNESS_PAYLOAD');validate_provider_evidence(value['file']);flags=value['loader_override_present'];check(type(flags) is dict and set(flags)=={'LD_PRELOAD','LD_LIBRARY_PATH'} and all(type(x) is bool for x in flags.values()),'PROVIDER_WITNESS_ENV_FLAGS')
+   rows.append({'mode':mode,'enabled':enabled,'image_id':expected,'status':'OBSERVED_BEFORE_UNCHANGED_GUARD','evidence':value['file'],'loader_override_present':flags})
+  except (core.ProbeError,ValueError,TypeError,KeyError):
+   self.report.setdefault('provider_witness_errors',[]).append({'mode':mode,'image_id':expected,'code':'PROVIDER_WITNESS_UNAVAILABLE'})
+  self.persist()
  def identity(self,app,mode,enabled):
+  self.observe_provider_before_guard(app,mode,enabled)
   result=super().identity(app,mode,enabled);self.same_fixture(app);result['same_fixture_db']=True;return result
  def same_fixture(self,rec):
   from urllib.parse import urlsplit
@@ -281,7 +374,7 @@ def finalize(out):
   value=finalize_smoke(out);raw=gate.load(out/'smoke-work.public.json');validate_barrier(raw.get('pg_barrier'));value['pg_barrier']=raw['pg_barrier']
   rows=[r for r in value['cycles'] if r['mode']=='on'];core.check([r['tenant'] for r in rows]==[141,142],'APP_BROWSER_TENANTS')
   for row in rows:browser.validate_result(row.get('browser'),row['tenant'])
-  for k in ('browser_preflight','old_image','old_image_cycles'):value[k]=raw.get(k)
+  for k in ('browser_preflight','old_image','old_image_cycles','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors'):value[k]=raw.get(k)
   validate_old_image(value)
   value['engineering_status']='PASS_FUNCTIONAL_ACTIVE_BROWSER_OLD_IMAGE_ROLLBACK'
  except (core.ProbeError,AssertionError,OSError,KeyError,ValueError,TypeError) as e:
@@ -289,7 +382,7 @@ def finalize(out):
   if (out/'summary.json').is_file():value=gate.load(out/'summary.json')
   if (out/'smoke-work.public.json').is_file():
    raw=gate.load(out/'smoke-work.public.json')
-   for key in ('pg_barrier','browser_failure','browser_preflight','old_image','old_image_cycles','old_image_failure'):
+   for key in ('pg_barrier','browser_failure','browser_preflight','old_image','old_image_cycles','old_image_failure','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors'):
     if raw.get(key) is not None:value[key]=raw[key]
   value['engineering_status']='STOP';value.setdefault('reason',str(e) if isinstance(e,(core.ProbeError,AssertionError)) and re.fullmatch('[A-Z0-9_:]+',str(e)) else 'APP_GATE_NOT_PROVEN')
  value['deploy_authorized']=False;value['release_status']='HOLD_ACCEPTED_PROFILE_AND_DOM_TARGET_UNPROVEN';value['old_image_rollback_verified']=error is None

@@ -79,6 +79,7 @@
     "tools/gs_gate/gate.py",
     "tools/gs_gate/oci_probe.py",
     "tools/gs_gate/pg_fixture_probe.py",
+    "tools/gs_gate/provider_probe.py",
     "tools/gs_gate/qa_probe.py"
   ],
   "no_prefix_wildcards": true,

@@ -2,7 +2,7 @@
   "schema": 4,
   "implementation_status": "IMPLEMENTED_UNIT_REVIEWED_RUNTIME_UNVERIFIED",
   "driver": "tools/gs_gate/app_gate.py",
-  "driver_sha256": "f7bc1b4e52a29de5a338b3f4ccf48c01d1d6d62c0d56053f7b3219c149ceb237",
+  "driver_sha256": "60e36c687d1b8199491cc93d50e7bbbe1bdab3fe6c54c8a3a8c989ece7452a92",
   "code_files": {
     "tools/gs_gate/gate.py": "6a6d1fe718d84da18ba4ab1cc47840c5aca8332792b775b0562766e883ead328",
     "tools/gs_gate/oci_probe.py": "cf71d847c4e1d166c1c69535b4d2cbcc7441a45818c645b951dc2626e9ef60a4",
@@ -12,9 +12,9 @@
     "gate/materials.json": "c232fe2279b980e499a75e720a7747e4204ca381c22a91c41857276aa7d5b4a4",
     "gate/overlay63.json": "3a06db6bb93f7437cf4d0bc0d47d0fd915b73ee29905e7e9cec09205e445f152",
     "gate/protected28.json": "eb0c53a9562e34ce5ed72fd5d90b83600c47f762425e598d0d8bf6d8342544c0",
-    "gate/publication-files.json": "9cc04cdfa1164234a4421eb4e51e99efa8d03c595efcdad34aff0baf63b4c883",
+    "gate/publication-files.json": "ce3a176a48febc75f4f0e84d1ddde7cdca74af75171039552871354bda2e9268",
     "Dockerfile": "daf9ab44f5d7c298fce92ee401d80371ffdf8e12af78f167d1d05bceb5fe8b89",
-    "tools/gs_gate/app_gate.py": "f7bc1b4e52a29de5a338b3f4ccf48c01d1d6d62c0d56053f7b3219c149ceb237",
+    "tools/gs_gate/app_gate.py": "60e36c687d1b8199491cc93d50e7bbbe1bdab3fe6c54c8a3a8c989ece7452a92",
     "tools/gs_gate/browser_probe.py": "d252c155f97611a12cfda4f684b471880bec2bf491d5dc92cb6e28557b00d640",
     "tools/gs_gate/pg_fixture_probe.py": "90921e4243bc7bd78c549937f7b31c22f9f29cd9ef13e0835e5537e04fd589af"
   },
@@ -56,7 +56,7 @@
     "railway.json": "dc9d49e1413cee9f0bdfcc617cce84efc753605b7b0ff61a28ffddcc1754c7c1",
     ".dockerignore": "c89ed3c52179b2b37da3e1241a90c09f0e6eb80abca37ed627a1c9b234952946"
   },
-  "publication_scope_paths": 79,
+  "publication_scope_paths": 80,
   "invocation": [
     "--same-job-smoke",
     "--smoke-cleanup",
@@ -69,5 +69,25 @@
     "recipe_sha256": "a70a1e3607f0f2e071efd7fdbb61763c26577bede028facf99395dbd00ccff8e",
     "python_material": "docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34",
     "kind": "approved source9bb native rebuild; no historical image digest equivalence claim"
+  },
+  "diagnostic_only_delta": "Persist bounded binary SHA and ELF digests before existing provider equality guard; record declared source inputs separately from unknown observed compiler/linker/environment. No guard, recipe, provider, feature or workflow change.",
+  "provider_only_job": {
+    "basis_parent": "914ade803f4b21204847fe3ad0f8d006897c233e",
+    "input": "provider",
+    "variants": [
+      "original-baseline",
+      "original-candidate",
+      "epoch-baseline",
+      "epoch-candidate"
+    ],
+    "active_seconds": 3300,
+    "build_seconds_each": 720,
+    "job_minutes": 70,
+    "production_recipe_changed": false,
+    "release_authorized": false,
+    "file_sha256": {
+      "tools/gs_gate/provider_probe.py": "29c7d8828a1b603dc3e02c936c33f09e028c08c7e42f58d3e54dc318804d383e",
+      ".github/workflows/uji-rust-pelanggan.yml": "cee7e048c3867b9dee5b7c573ef8080f826c3dfdada5cea8bb209b770ab3e8ef"
+    }
   }
 }
