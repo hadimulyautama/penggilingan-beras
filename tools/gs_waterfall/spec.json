@@ -1,0 +1,85 @@
+{
+  "product_commit": "f06b3c1bc658eb4d019257761a8f8a9aa807a1ad",
+  "product_tree": "190ca14fca0daabb41ac3a533858ecb8b3c5f1a8",
+  "helper_commit": "d351017ba6e078ce9b41d7e0a20ec794982a9ddf",
+  "helper_tree": "da04ec63ba28dbd4a66dfc5212c7a40526d1229a",
+  "representative": false,
+  "purpose": "two-navigation synthetic attribution only; no acceptance or deploy",
+  "product_root_sha256": "7a8bae07ed54cfefa6d15375032e35c11070abdf01bb2c94ace04b7d7856fcd7",
+  "helper_hashes": {
+    "Dockerfile": "7a8bae07ed54cfefa6d15375032e35c11070abdf01bb2c94ace04b7d7856fcd7",
+    "gate/adapter-contract.json": "46077dbd86dafb27848634c90c6f629c02943e4cb66fe9007510b03e49d4d7b8",
+    "gate/materials.json": "c232fe2279b980e499a75e720a7747e4204ca381c22a91c41857276aa7d5b4a4",
+    "gate/overlay63.json": "3a06db6bb93f7437cf4d0bc0d47d0fd915b73ee29905e7e9cec09205e445f152",
+    "gate/protected28.json": "eb0c53a9562e34ce5ed72fd5d90b83600c47f762425e598d0d8bf6d8342544c0",
+    "gate/publication-files.json": "ce3a176a48febc75f4f0e84d1ddde7cdca74af75171039552871354bda2e9268",
+    "gate/read-profile.json": "f973cb7702c657051568e3f7354c7f6fc7d8925484495cf77dd18b19fba8d137",
+    "tools/gs_gate/app_gate.py": "fbd1150a8342604c5d24d25aeb3c783e212a631d5c81828405395320e98acd5c",
+    "tools/gs_gate/browser_probe.py": "d252c155f97611a12cfda4f684b471880bec2bf491d5dc92cb6e28557b00d640",
+    "tools/gs_gate/fixture_seed.py": "333bf9246070d8407dd898e8ecb5c6d50e2596c73352e3efe07cb04c62ba5f01",
+    "tools/gs_gate/gate.py": "6a6d1fe718d84da18ba4ab1cc47840c5aca8332792b775b0562766e883ead328",
+    "tools/gs_gate/oci_probe.py": "cf71d847c4e1d166c1c69535b4d2cbcc7441a45818c645b951dc2626e9ef60a4",
+    "tools/gs_gate/pg_fixture_probe.py": "90921e4243bc7bd78c549937f7b31c22f9f29cd9ef13e0835e5537e04fd589af",
+    "tools/gs_gate/provider_probe.py": "29c7d8828a1b603dc3e02c936c33f09e028c08c7e42f58d3e54dc318804d383e",
+    "tools/gs_gate/qa_probe.py": "1b572b9eb5cac41e678cb0aa663ef2b0de8d70128dfdd85b6303b7a6757bb57e"
+  },
+  "instrumented_sources": {
+    "app/main.py": "ac0668eced8530440d9270933e4212e057cd46aadee5da87c9afa188c11746a0",
+    "app/web/kerangka_langsung.py": "fb0a814798aafbfb42b217b3c56a4d7ff2492486b21727cad7885b935adbfdf2",
+    "app/web/tampilan.py": "4ddbd2345a10b52ad9b9c77558753aea7bcbb8eaa4b7897a202791975e1463b7",
+    "app/web/nav.py": "2230debc4a4418d3742aa78ed18c31cd242e29290b44515c0293e510cc21f441",
+    "app/web/layar_riwayat.py": "f990e34bf2104f949374cb52a5fa45252f8ac69cad1a016ba18dd03437de2160",
+    "app/web/layar_sosoh.py": "a0f9aec40453c063dfb39758eb3939c8969ef8fafc9612cb9977c9a3b3c0d9c9"
+  },
+  "publication_paths": [
+    ".github/workflows/uji-rust-pelanggan.yml",
+    "tools/gs_waterfall/browser.py",
+    "tools/gs_waterfall/oracle.py",
+    "tools/gs_waterfall/phase_probe.py",
+    "tools/gs_waterfall/run.py",
+    "tools/gs_waterfall/sitecustomize.py",
+    "tools/gs_waterfall/spec.json"
+  ],
+  "tool_hashes": {
+    ".github/workflows/uji-rust-pelanggan.yml": "a3c5975299d15f439c04813f684e51f3d98ac9c16a204768019a70c82338088e",
+    "tools/gs_waterfall/browser.py": "09b96d1e2dd13d59040287d71e58e770e8416443f03b728082bd79864ee0d362",
+    "tools/gs_waterfall/oracle.py": "96153b78904d0811fec1052ec6107347d3ecc55b378424f40e9328d64776b099",
+    "tools/gs_waterfall/phase_probe.py": "fa02b039c2ca429403e42ead31aeac7aa66d8e98c840bfef2ffafa2ce77c885b",
+    "tools/gs_waterfall/run.py": "8718238f95cec255c4c2253accf19de4d64ed9c5e1a87a2108e49162184ab15d",
+    "tools/gs_waterfall/sitecustomize.py": "5230012db62b86dbacd0f01583a577690ff1d31426aa7435d5ef22ba5673b13d"
+  },
+  "diagnosis": {
+    "company": 141,
+    "role": "admin",
+    "width": 390,
+    "kinds": [
+      "giling",
+      "sosoh"
+    ],
+    "n_each": 1,
+    "shape": {
+      "name": "small",
+      "processes_per_kind": 2,
+      "jeda_per_process": 22
+    },
+    "p95": null,
+    "strict_status": "HOLD",
+    "old_suites_repeated": false
+  },
+  "budget": {
+    "job_max_minutes": 40,
+    "active_seconds": 1740,
+    "phase_seconds": {
+      "candidate": 1020,
+      "qa": 300,
+      "pg_seed": 180,
+      "smoke": 180
+    },
+    "cleanup_seconds": 270,
+    "disk_initial_GiB": 64,
+    "disk_free_GiB": 16,
+    "disk_growth_GiB": 48,
+    "archive_each_GiB": 4
+  },
+  "publication": "tooling-only separate ref; no product/PR159/main/verifier change; no push or dispatch from private preparation"
+}

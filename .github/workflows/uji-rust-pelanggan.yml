@@ -349,3 +349,76 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  giling-sosoh-waterfall:
+    name: Giling-Sosoh two-navigation waterfall diagnosis — no deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hadimulyautama/penggilingan-beras' &&
+      github.ref == 'refs/heads/codex/padiflow-gs-waterfall-f06-20261213' &&
+      github.run_attempt == '1' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    concurrency:
+      group: padiflow-gs-waterfall-f06
+      cancel-in-progress: false
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      DIAG_CAKUPAN: ${{ inputs.cakupan }}
+    steps:
+      - name: Initialize owned receipt path
+        timeout-minutes: 1
+        run: |
+          printf 'GS_RECEIPTS=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-1" >> "$GITHUB_ENV"
+          python3 -B - <<'PYCODE'
+          import os,pathlib,time
+          p=pathlib.Path(os.environ['RUNNER_TEMP'])/('gs-gate-'+os.environ['GITHUB_RUN_ID']+'-1')
+          p.mkdir(mode=0o700,exist_ok=False)
+          (p/'setup-start.monotonic').write_text(str(time.monotonic()))
+          PYCODE
+      - name: Checkout exact product source
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f06b3c1bc658eb4d019257761a8f8a9aa807a1ad
+          path: product
+          persist-credentials: false
+      - name: Checkout existing immutable probe helpers
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: d351017ba6e078ce9b41d7e0a20ec794982a9ddf
+          path: helpers
+          persist-credentials: false
+      - name: Checkout immutable diagnosis tooling commit
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: tooling
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source, scope and run guards
+        timeout-minutes: 1
+        run: >-
+          python3 -B tooling/tools/gs_waterfall/run.py preflight
+          --product product --helpers helpers --tooling tooling --out "$GS_RECEIPTS"
+      - name: One candidate build and two synthetic navigation timelines
+        timeout-minutes: 29
+        run: >-
+          python3 -B tooling/tools/gs_waterfall/run.py work
+          --product product --helpers helpers --tooling tooling --out "$GS_RECEIPTS"
+      - name: Cleanup only owned resources and private inputs
+        if: always()
+        timeout-minutes: 5
+        run: >-
+          python3 -B tooling/tools/gs_waterfall/run.py cleanup
+          --product product --helpers helpers --tooling tooling --out "$GS_RECEIPTS"
+      - name: Emit bounded sanitized receipt, including incomplete result
+        if: always()
+        timeout-minutes: 1
+        run: >-
+          python3 -B tooling/tools/gs_waterfall/run.py finalize
+          --product product --helpers helpers --tooling tooling --out "$GS_RECEIPTS"
