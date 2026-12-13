@@ -7,7 +7,7 @@ COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
 COPY rust-reader/src ./src
 # Modul migrasi baru berada pada tiga lapis backend, dipakai launcher lama.
 COPY backend/src /backend/src
-RUN cargo build --locked --release && cargo test --locked --release --lib
+RUN SOURCE_DATE_EPOCH=0 cargo build --locked --release && SOURCE_DATE_EPOCH=0 cargo test --locked --release --lib
 
 # Giling/Sosoh packaging candidate only; no provider source or runtime configuration changes.
 FROM docker.io/library/rust:1.99.0-slim-bookworm@sha256:ba81bc3eaa4422af576c0262515d96b0111a628a6ccc2c86557cf55c9a4bbee0 AS riwayat-rust

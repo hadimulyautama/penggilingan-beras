@@ -1,4 +1,4 @@
-"""Isolated application test driver. Product/provider/image recipe remain unchanged."""
+"""Isolated application gate; provider clock correction is command-scoped and hash guarded."""
 from pathlib import Path
 import argparse,hashlib,json,math,os,re,secrets,sys,time
 import gate,oci_probe as core,pg_fixture_probe as pg,browser_probe as browser
@@ -82,13 +82,180 @@ def provider_declared_inputs(base,candidate,pins):
    for p in sorted((root/prefix).rglob('*')):
     check(not p.is_symlink(),'PROVIDER_INPUT_SYMLINK')
     if p.is_file():tree[str(p.relative_to(root))]=gate.sha(p)
+  build_line=PROVIDER_ORIGINAL_RUN if mode=='baseline' else PROVIDER_EPOCH_RUN
   spec=tomllib.loads(manifest.read_text());profile=spec.get('profile',{}).get('release',{});dependencies=spec.get('dependencies',{});dep_features={k:{'default_features':x.get('default-features',True),'features':x.get('features',[])} for k,x in dependencies.items() if type(x) is dict}
-  rows[mode]={'manifest_sha256':gate.sha(manifest),'lock_sha256':gate.sha(lock),'copy_tree':tree,'copy_tree_sha256':hashlib.sha256(json.dumps(tree,sort_keys=True,separators=(',',':')).encode()).hexdigest(),'rust_stage_sha256':hashlib.sha256(stage.encode()).hexdigest(),'workdir':'/reader' if 'WORKDIR /reader' in stage else None,'build_command_sha256':hashlib.sha256('cargo build --locked --release && cargo test --locked --release --lib'.encode()).hexdigest(),'expected_build_command_present':'RUN cargo build --locked --release && cargo test --locked --release --lib' in stage,'release_profile_sha256':hashlib.sha256(json.dumps(profile,sort_keys=True).encode()).hexdigest(),'dependency_features_sha256':hashlib.sha256(json.dumps(dep_features,sort_keys=True).encode()).hexdigest(),'git_commit_arg_declared_in_provider_stage':bool(re.search(r'^ARG RAILWAY_GIT_COMMIT_SHA(?:\s|=|$)',stage,re.M)),'rustflags_explicitly_declared_in_stage':bool(re.search(r'^(ARG|ENV) .*RUSTFLAGS',stage,re.M)),'installed_provider_path':'/app/bin/padiflow-pelanggan-reader','copy_provider_binary_present':'COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bin/padiflow-pelanggan-reader' in docker}
+  rows[mode]={'manifest_sha256':gate.sha(manifest),'lock_sha256':gate.sha(lock),'copy_tree':tree,'copy_tree_sha256':hashlib.sha256(json.dumps(tree,sort_keys=True,separators=(',',':')).encode()).hexdigest(),'rust_stage_sha256':hashlib.sha256(stage.encode()).hexdigest(),'workdir':'/reader' if 'WORKDIR /reader' in stage else None,'build_command_sha256':hashlib.sha256(build_line.encode()).hexdigest(),'expected_build_command_present':build_line in stage,'release_profile_sha256':hashlib.sha256(json.dumps(profile,sort_keys=True).encode()).hexdigest(),'dependency_features_sha256':hashlib.sha256(json.dumps(dep_features,sort_keys=True).encode()).hexdigest(),'git_commit_arg_declared_in_provider_stage':bool(re.search(r'^ARG RAILWAY_GIT_COMMIT_SHA(?:\s|=|$)',stage,re.M)),'rustflags_explicitly_declared_in_stage':bool(re.search(r'^(ARG|ENV) .*RUSTFLAGS',stage,re.M)),'installed_provider_path':'/app/bin/padiflow-pelanggan-reader','copy_provider_binary_present':'COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bin/padiflow-pelanggan-reader' in docker}
  return {'status':'DECLARED_INPUTS_ONLY','rust_material':pins['materials']['rust'],'platform':'linux/amd64','build_environment_observed':False,'compiler_linker_versions_observed':False,'resolved_feature_closure_observed':False,'rows':rows}
 
+PROVIDER_ORIGINAL_RUN = 'RUN cargo build --locked --release && cargo test --locked --release --lib'
+PROVIDER_EPOCH_RUN = 'RUN SOURCE_DATE_EPOCH=0 cargo build --locked --release && SOURCE_DATE_EPOCH=0 cargo test --locked --release --lib'
+PROVIDER_EPOCH_SHA256 = '82bcd20c26f998ef8ee28289858407b4ca25da29ff61df10014fdae1f16c7018'
+def provider_epoch_recipe(text):
+    # Exact source is checked separately. Set clock only on these Cargo process trees.
+    check(text.count(PROVIDER_ORIGINAL_RUN)==1 and 'SOURCE_DATE_EPOCH' not in text,'PROVIDER_EPOCH_SOURCE_SCOPE')
+    stages=[i for i,line in enumerate(text.splitlines()) if line.startswith('FROM ')]
+    check(len(stages)>=2,'PROVIDER_EPOCH_STAGES')
+    first='\n'.join(text.splitlines()[stages[0]:stages[1]])
+    check(first.splitlines()[0].endswith(' AS rust-reader') and 'WORKDIR /reader' in first and PROVIDER_ORIGINAL_RUN in first,'PROVIDER_EPOCH_STAGE')
+    return text.replace(PROVIDER_ORIGINAL_RUN,PROVIDER_EPOCH_RUN,1)
+def validate_provider_epoch_recipe(text):
+    check(text.count(PROVIDER_EPOCH_RUN)==1 and text.count('SOURCE_DATE_EPOCH')==2,'PROVIDER_EPOCH_COMMAND_SCOPE')
+    check(provider_epoch_recipe(text.replace(PROVIDER_EPOCH_RUN,PROVIDER_ORIGINAL_RUN,1))==text,'PROVIDER_EPOCH_RECIPE')
+    return True
+
+def deterministic_baseline_recipe(source,pins):
+ return provider_epoch_recipe(gate.baseline_recipe(source,pins))
+
+def deterministic_provider_policy(candidate,base,content):
+ spec=gate.load(Path(candidate)/'gate/adapter-contract.json')['deterministic_provider_build']
+ check(spec['epoch']==0 and spec['scope']=='rust-reader Cargo build/test process trees only' and spec['diagnosis_run']==49061437759 and spec['expected_binary_sha256']==PROVIDER_EPOCH_SHA256 and spec['source_provider_changed'] is False and spec['runtime_environment_changed'] is False and spec['historical_production_image_equivalent'] is False,'PROVIDER_BUILD_POLICY')
+ validate_provider_epoch_recipe((Path(candidate)/'Dockerfile').read_text());recipe=deterministic_baseline_recipe((Path(base)/'Dockerfile').read_text(),gate.load(gate.ROOT/'gate/materials.json'))
+ check(hashlib.sha256(recipe.encode()).hexdigest()==gate.load(Path(candidate)/'gate/adapter-contract.json')['comparison']['recipe_sha256'],'PROVIDER_COMPARISON_RECIPE')
+ actual=content['binary_sha256']['padiflow-pelanggan-reader'];check(actual==PROVIDER_EPOCH_SHA256,'PROVIDER_DETERMINISTIC_BINARY_CHANGED')
+ return {**spec,'candidate_binary_sha256':actual,'candidate_matches_proven_epoch_binary':True,'comparison_recipe_sha256':hashlib.sha256(recipe.encode()).hexdigest(),'production_deployment_builder':'existing root Dockerfile path; not executed by this private gate','synthetic_gate_builder':'owned pinned BuildKit in the same official GitHub job','compiler_provenance_reference':'run49061437759; new binary must match its exact full executable hash, not an assumed compiler invocation'}
+def validate_deterministic_provider_receipt(value,base,candidate):
+ expected=deterministic_provider_policy(candidate,base,value['candidate_content']);check(value.get('deterministic_provider_build')==expected,'PROVIDER_FINAL_POLICY_PROOF')
+ old=value.get('old_image',{}).get('provider_binary_preflight',{});check(old.get('sha256')==PROVIDER_EPOCH_SHA256 and old.get('executable') is True and old.get('runtime_epoch_present') is False and old.get('matches_expected_before_pg') is True,'PROVIDER_COMPARISON_PREFLIGHT_PROOF');return True
+def validate_final_context(base,candidate,out):
+ core.validate_context(base,candidate,out);validate_seal(candidate);spec=gate.load(Path(candidate)/'gate/adapter-contract.json')['final_gate'];sha=os.environ.get('GITHUB_SHA','')
+ check(os.environ.get('GITHUB_JOB')=='giling-sosoh-linux' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1' and os.environ.get('GITHUB_REF')=='refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212','FINAL_GATE_CONTEXT')
+ check(spec['parent']=='cc8f509f75d15c8892e427968296a93f4736fe87' and gate.git(candidate,'rev-parse',sha+'^')==spec['parent'],'FINAL_GATE_PARENT')
+ wanted=sorted(['.github/workflows/uji-rust-pelanggan.yml','Dockerfile','gate/adapter-contract.json','tools/gs_gate/app_gate.py']);check(spec['paths']==wanted and gate.git(candidate,'diff','--name-only',spec['parent'],sha).splitlines()==wanted,'FINAL_GATE_EXACT_SCOPE')
+ for name in wanted:check(gate.git(candidate,'ls-tree',sha,'--',name).startswith('100644 blob '),'FINAL_GATE_MODE')
+ validate_provider_epoch_recipe((Path(candidate)/'Dockerfile').read_text());check(hashlib.sha256(deterministic_baseline_recipe((Path(base)/'Dockerfile').read_text(),gate.load(gate.ROOT/'gate/materials.json')).encode()).hexdigest()==gate.load(Path(candidate)/'gate/adapter-contract.json')['comparison']['recipe_sha256'],'FINAL_GATE_COMPARISON_RECIPE')
+ check(spec['input']=='rilis' and spec['job_minutes']==70 and spec['workflow_sha256']==gate.sha(Path(candidate)/'.github/workflows/uji-rust-pelanggan.yml'),'FINAL_GATE_WORKFLOW_SEAL')
+ return True
+
+# Bounded engineering measurement. This is not the strict release-receipt adapter.
+READ_PROTOCOL='gs-owned-small-read-v1'
+READ_PROFILE_SHA='f973cb7702c657051568e3f7354c7f6fc7d8925484495cf77dd18b19fba8d137'
+READ_REASONS=('COMPLETE','DEADLINE','REQUEST_TIMEOUT','SIDECAR_TIMEOUT')
+def routine_plan(mode):
+ check(mode in ('candidate','baseline'),'READ_MODE')
+ return [(kind,surface,120 if surface=='rest' else 20,10 if surface=='rest' else 5) for kind in ('giling','sosoh') for surface in (('rest','html') if mode=='candidate' else ('html',))]
+def routine_group(kind,surface,n,warm):
+ return {'kind':kind,'surface':surface,'requested_n':n,'warmup_requested':warm,'warmup_completed':0,'n':0,'samples_ms':[],'p50_ms':None,'p95_ms':None,'complete':False,'reason':'DEADLINE','api200_target_evaluable':False,'api200_target_met':None}
+def routine_stats(row):
+ import statistics
+ values=row['samples_ms'];row['n']=len(values);row['complete']=row['warmup_completed']==row['warmup_requested'] and len(values)==row['requested_n'];row['reason']='COMPLETE' if row['complete'] else row['reason'];row['p50_ms']=statistics.median(values) if values else None;row['p95_ms']=sorted(values)[math.ceil(.95*len(values))-1] if row['complete'] else None;row['api200_target_evaluable']=row['surface']=='rest' and row['complete'] and len(values)>=120;row['api200_target_met']=row['p95_ms']<=200 if row['api200_target_evaluable'] else None
+ return row
+def routine_receipt(tenant,mode,owner,source,config):
+ return {'protocol':READ_PROTOCOL,'tenant':tenant,'mode':mode,'owner':owner,'source':source,'app_config':config,'profile_sha256':READ_PROFILE_SHA,'representative':False,'production':False,'concurrency':1,'page':1,'status':'INCOMPLETE','python':list(sys.version_info[:3]),'groups':[routine_group(*v) for v in routine_plan(mode)]}
+def validate_routine(value,tenant,mode,owner,source,config,qa_python=True):
+ expected=routine_receipt(tenant,mode,owner,source,config)
+ check(type(value) is dict and set(value)==set(expected),'READ_RECEIPT_FIELDS')
+ for name in set(expected)-{'python','groups','status'}:check(type(value[name]) is type(expected[name]) and value[name]==expected[name],'READ_RECEIPT_BINDING')
+ version=value['python'];check(type(version) is list and len(version)==3 and all(type(x) is int and 0<=x<=999 for x in version) and (not qa_python or version[:2]==[3,11]),'READ_PYTHON_PROVENANCE')
+ check(type(value['groups']) is list and len(value['groups'])==len(expected['groups']),'READ_MATRIX')
+ for row,prototype in zip(value['groups'],expected['groups']):
+  check(type(row) is dict and set(row)==set(prototype),'READ_GROUP_FIELDS')
+  for name in ('kind','surface','requested_n','warmup_requested'):check(type(row[name]) is type(prototype[name]) and row[name]==prototype[name],'READ_GROUP_BINDING')
+  vals=row['samples_ms'];check(type(vals) is list and len(vals)<=row['requested_n'] and all(type(v) in (int,float) and math.isfinite(v) and 0<=v<=2100 for v in vals),'READ_SAMPLE_VALUES')
+  check(type(row['warmup_completed']) is int and 0<=row['warmup_completed']<=row['warmup_requested'] and (not vals or row['warmup_completed']==row['warmup_requested']),'READ_WARMUP')
+  check(all(row[k] is None or (type(row[k]) in (int,float) and math.isfinite(row[k]) and 0<=row[k]<=2100) for k in ('p50_ms','p95_ms')),'READ_QUANTILE_TYPES')
+  check(row['reason'] in READ_REASONS and type(row['n']) is int and type(row['complete']) is bool and type(row['api200_target_evaluable']) is bool and (row['api200_target_met'] is None or type(row['api200_target_met']) is bool),'READ_DERIVED_TYPES')
+  recomputed=routine_stats(json.loads(json.dumps(row)));check(row==recomputed and (row['complete'] or row['reason']!='COMPLETE'),'READ_DERIVED_PROOF')
+ check(value['status']==('COMPLETE' if all(r['complete'] for r in value['groups']) else 'INCOMPLETE'),'READ_COMPLETION_PROOF')
+ return True
+async def routine_sample(value,fetch,canonical,deadline,clock=time.monotonic):
+ """Round-robin groups prevent a slow first route hiding all later routes. GET only."""
+ import asyncio,html
+ import httpx
+ expected={}
+ for kind in ('giling','sosoh'):
+  expected[kind]=await canonical(kind)
+  check(type(expected[kind]) is dict and type(expected[kind].get('items')) is list and expected[kind]['items'] and all(type(x.get('sebab')) is str and x['sebab'] for x in expected[kind]['items']),'READ_CANONICAL_EMPTY')
+ blocked=set()
+ while True:
+  pending=False
+  for row in value['groups']:
+   key=(row['kind'],row['surface'])
+   if row['complete'] or key in blocked:continue
+   pending=True;remaining=deadline-clock()
+   if remaining<=0:return
+   started=clock()
+   try:response=await asyncio.wait_for(fetch(row['kind'],row['surface'],min(2,remaining)),min(2,remaining))
+   except (TimeoutError,httpx.TimeoutException):row['reason']='REQUEST_TIMEOUT';blocked.add(key);continue
+   elapsed=(clock()-started)*1000
+   check(type(elapsed) in (int,float) and math.isfinite(elapsed) and 0<=elapsed<=2100,'READ_CLOCK')
+   check(response.status_code==200,'READ_HTTP_STATUS')
+   if row['surface']=='rest':check(response.headers.get('cache-control')=='private, no-store' and response.json()==expected[row['kind']],'READ_REST_PARITY')
+   else:
+    check(response.headers.get('content-type','').split(';')[0].lower()=='text/html','READ_HTML_TYPE')
+    body=html.unescape(response.text);check(all(x['sebab'] in body for x in expected[row['kind']]['items']),'READ_HTML_MARKERS')
+   if row['warmup_completed']<row['warmup_requested']:row['warmup_completed']+=1
+   else:row['samples_ms'].append(round(elapsed,3))
+   routine_stats(row)
+  if not pending:return
+
+def routine_config(cfg,env):
+ from urllib.parse import urlsplit
+ owner=cfg.get('owner');tenant=cfg.get('company');mode=env.get('GS_READ_MODE')
+ check(type(owner) is str and re.fullmatch('gs-[0-9a-f]{16}',owner) and type(tenant) is int and tenant in (141,142) and env.get('GS_OWNER')==owner and env.get('GS_COMPANY')==str(tenant),'READ_OWNER')
+ check(cfg.get('shape')=={'name':'small','processes_per_kind':2,'jeda_per_process':22} and env.get('GS_SHAPE')==json.dumps(cfg['shape']),'READ_FIXTURE_SHAPE')
+ check(type(cfg.get('ids')) is dict and all(type(cfg['ids'].get(k)) is int and cfg['ids'][k]>0 for k in ('giling','sosoh')),'READ_PROCESS_IDS')
+ check(mode in ('candidate','baseline'),'READ_MODE');suffix='on' if mode=='candidate' else 'baseline';check(env.get('GS_ORIGIN')=='http://'+owner+'-app-'+str(tenant)+'-small-'+suffix+':8080','READ_ORIGIN')
+ check(type(cfg.get('env')) is dict and set(cfg['env'])=={'HMU_COMPANY_ID','HMU_RUANG_DATA','HMU_SESI_LAMA_SAMPAI'} and cfg['env']['HMU_COMPANY_ID']==str(tenant) and all(type(v) is str and 0<len(v)<=256 and '\n' not in v and '\r' not in v for v in cfg['env'].values()),'READ_CONFIG_ENV')
+ effective={**env,**cfg['env']};url=urlsplit(effective.get('DATABASE_URL',''));check(url.scheme=='postgresql+asyncpg' and url.hostname=='127.0.0.1' and url.port==5432 and url.username=='fixture' and url.path=='/uji_gs_'+owner[3:]+'_'+str(tenant)+'_small' and not url.query and not url.fragment,'READ_DATABASE_SCOPE')
+ check(type(cfg.get('cookie_name')) is str and re.fullmatch('[A-Za-z0-9_-]{1,100}',cfg['cookie_name']),'READ_COOKIE_NAME');cookie=cfg.get('cookies',{}).get('admin');check(type(cookie) is str and 0<len(cookie)<=8192 and all(33<=ord(c)<127 and c not in ';,' for c in cookie),'READ_COOKIE_VALUE')
+ source=env.get('GS_READ_SOURCE','');config=env.get('GS_READ_CONFIG','');check(re.fullmatch('[0-9a-f]{40}',source) and re.fullmatch('sha256:[0-9a-f]{64}',config),'READ_IMAGE_PROVENANCE')
+ return routine_receipt(tenant,mode,owner,source,config)
+async def routine_http(cfg,env,value):
+ import asyncio,httpx
+ from app import database
+ from app.services.riwayat_jeda import riwayat_jeda
+ deadline=time.monotonic()+(65 if value['mode']=='candidate' else 35)
+ async def canonical(kind):
+  async with database.SessionLocal() as db:return await riwayat_jeda(db,jenis='giling' if kind=='giling' else 'penyosohan',id_=cfg['ids'][kind],params={'halaman_jeda':'1'})
+ try:
+  async with httpx.AsyncClient(base_url=env['GS_ORIGIN'],trust_env=False,timeout=2,follow_redirects=False) as client:
+   async def fetch(kind,surface,timeout):
+    path=('/api/padiflow/v1/riwayat/'+kind+'/' if surface=='rest' else '/riwayat-'+kind+'/')+str(cfg['ids'][kind])+('/jeda' if surface=='rest' else '')
+    params={'halaman_jeda':'1'}
+    if surface=='html':params['tab_detail']='riwayat'
+    return await client.get(path,params=params,headers={'Cookie':cfg['cookie_name']+'='+cfg['cookies']['admin']},timeout=timeout)
+   try:await asyncio.wait_for(routine_sample(value,fetch,canonical,deadline),max(.001,deadline-time.monotonic()))
+   except TimeoutError:pass  # Internal measurement deadline only; functional/identity errors propagate.
+ finally:
+  await asyncio.wait_for(database.engine.dispose(),2)
+ for row in value['groups']:routine_stats(row)
+ value['status']='COMPLETE' if all(row['complete'] for row in value['groups']) else 'INCOMPLETE'
+ return value
+
+def routine_write(path,value):
+ """Owned fresh output only; no stale file, symlink, overwrite or raw exception text."""
+ check(path.parent==Path('/proof') and re.fullmatch(r'routine-(141|142)-(candidate|baseline)\.json',path.name),'READ_OUTPUT_SCOPE')
+ raw=json.dumps(value,separators=(',',':'),allow_nan=False).encode();check(len(raw)<=65536,'READ_OUTPUT_SIZE')
+ temp=path.with_name(path.name+'.'+secrets.token_hex(8)+'.tmp');fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+ try:
+  with os.fdopen(fd,'wb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())
+  os.link(temp,path,follow_symlinks=False)
+ finally:temp.unlink(missing_ok=True)
+def routine_cli():
+ import asyncio
+ result=None
+ try:
+  env=dict(os.environ);path=Path(env['GS_READ_RESULT']);config=Path(env['GS_CFG']);check(config.parent==Path('/proof') and config.is_file() and not config.is_symlink() and config.stat().st_nlink==1 and config.stat().st_size<=65536,'READ_CONFIG_PATH');cfg=gate.load(config);result=routine_config(cfg,env)
+  check(path==Path('/proof')/('routine-'+str(cfg['company'])+'-'+env['GS_READ_MODE']+'.json'),'READ_OUTPUT_BINDING');os.environ.update(cfg['env']);result=asyncio.run(routine_http(cfg,env,result));validate_routine(result,cfg['company'],env['GS_READ_MODE'],cfg['owner'],env['GS_READ_SOURCE'],env['GS_READ_CONFIG']);routine_write(path,result)
+ except Exception as error:
+  # Fixed codes only. Auth, parity, malformed inputs and engine failures are STOP, not partial samples.
+  code=str(error) if isinstance(error,ProbeError) and re.fullmatch('READ_[A-Z0-9_]{1,64}',str(error)) else 'READ_EXECUTION_FAILED'
+  try:
+   if result is not None:routine_write(path,{'status':'STOP','code':code})
+  except Exception:pass
+  print('READ_STOP');raise SystemExit(2)
+ print('READ_'+result['status']);raise SystemExit(0)
+
+def routine_resource_program():
+ return "from pathlib import Path;import json,re\nr={'status':'NOT_AVAILABLE','cpu_usage_usec':None,'memory_peak_bytes':None}\ntry:\n d=dict(x.split() for x in Path('/sys/fs/cgroup/cpu.stat').read_text().splitlines());c=d['usage_usec'];m=Path('/sys/fs/cgroup/memory.peak').read_text().strip();assert re.fullmatch('[0-9]{1,20}',c) and re.fullmatch('[0-9]{1,20}',m);r={'status':'AVAILABLE','cpu_usage_usec':int(c),'memory_peak_bytes':int(m)}\nexcept (OSError,KeyError,ValueError,AssertionError):pass\nprint(json.dumps(r))"
+def validate_routine_resources(value):
+ check(type(value) is dict and set(value)=={'status','cpu_usage_usec','memory_peak_bytes'},'READ_RESOURCE_FIELDS')
+ check((value['status']=='NOT_AVAILABLE' and value['cpu_usage_usec'] is None and value['memory_peak_bytes'] is None) or (value['status']=='AVAILABLE' and all(type(value[k]) is int and 0<=value[k]<2**63 for k in ('cpu_usage_usec','memory_peak_bytes'))),'READ_RESOURCE_VALUES');return True
+
+
 class SmokeBudget(core.SmokeBudget):
- ACTIVE_SECONDS=3300
- LIMITS={'candidate':1020,'qa':360,'baseline':900,'pg_seed':180,'smoke':780}
+ ACTIVE_SECONDS=3420
+ LIMITS={'candidate':1020,'qa':300,'baseline':840,'pg_seed':180,'smoke':1050}
 class BudgetedPGEngine:
  def __init__(self,cli):self.cli=cli
  def status(self,args,timeout=3):
@@ -104,7 +271,7 @@ class AttachedPGBarrier(pg.Fixture):
  def persist(self):self.adapter.report['pg_barrier']=json.loads(json.dumps(self.report));self.adapter.persist()
 class AppGate(core.SameJobSmoke):
  def persist(self):
-  value=core.smoke_public(self);value['pg_barrier']=self.report.get('pg_barrier');value['browser_failure']=self.report.get('browser_failure');value.update({k:self.report.get(k) for k in ('browser_preflight','old_image','old_image_cycles','old_image_failure','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors')});core.put(self.out/'smoke-work.public.json',value)
+  value=core.smoke_public(self);value['pg_barrier']=self.report.get('pg_barrier');value['browser_failure']=self.report.get('browser_failure');value.update({k:self.report.get(k) for k in ('browser_preflight','old_image','old_image_cycles','old_image_failure','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors','deterministic_provider_build','read_measurements')});core.put(self.out/'smoke-work.public.json',value)
  def prepare_pg(self):
   self.budget.enter('pg_seed');self.phase('smoke_pg_image_prepare');core.check(self.pins['materials']['postgres']==pg.PG_IMAGE,'PG_PIN_BRIDGE_MISMATCH')
   try:self.cli(['image','inspect',pg.PG_IMAGE],5)
@@ -119,6 +286,9 @@ class AppGate(core.SameJobSmoke):
   try:barrier.probe()
   except pg.Stop as e:raise core.ProbeError(str(e)) from None
   self.report['server_version']=barrier.report['version_number'];core.require_pg_target(self.report['server_version']);self.persist()
+ def verify_candidate_content(self):
+  super().verify_candidate_content()
+  self.report['deterministic_provider_build']=deterministic_provider_policy(self.candidate,self.base,self.report['candidate_content'])
  def prepare_images(self):
   self.budget.enter('candidate');self.phase('smoke_candidate_setup');self.smoke_builder,self.builder_rec=self.builder()
   root=gate.recipe((self.base/'Dockerfile').read_text(),(self.candidate/'Dockerfile').read_text(),self.pins,self.manifest)
@@ -137,9 +307,17 @@ class AppGate(core.SameJobSmoke):
   reason=v.get('reason');check(reason in ('QA_PREFLIGHT_COMPLETE','QA_IMPORT_UNAVAILABLE','QA_BROWSER_LAUNCH_FAILED','QA_PREFLIGHT_NOT_COMPLETE'),'QA_WEBKIT_REASON');self.report['browser_preflight']={'ready':v.get('ready') is True,'reason':reason,'version':v.get('version') if type(v.get('version')) is str and re.fullmatch('[0-9.]{1,40}',v['version']) else None,'qa_image_id':self.images['qa'],'network':'none'};self.persist()
   check(status=='0' and self.report['browser_preflight']['ready'] and self.report['browser_preflight']['version'] is not None,'QA_WEBKIT_UNAVAILABLE')
 
+ def verify_comparison_provider(self):
+  self.phase('verify_baseline_provider_before_pg')
+  code='from pathlib import Path;import hashlib,json,os;p=Path("/app/bin/padiflow-pelanggan-reader");print(json.dumps({"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"executable":os.access(p,os.X_OK),"runtime_epoch_present":"SOURCE_DATE_EPOCH" in os.environ}))'
+  value=self.image_probe('baseline',code)
+  check(type(value) is dict and set(value)=={'sha256','executable','runtime_epoch_present'} and type(value['sha256']) is str and re.fullmatch('[0-9a-f]{64}',value['sha256']) is not None and type(value['executable']) is bool and type(value['runtime_epoch_present']) is bool,'PROVIDER_COMPARISON_BINARY_RECEIPT')
+  self.report['old_image']['provider_binary_preflight']=value;self.persist()
+  check(value['sha256']==self.report['candidate_content']['binary_sha256']['padiflow-pelanggan-reader']==PROVIDER_EPOCH_SHA256 and value['executable'] and not value['runtime_epoch_present'],'PROVIDER_COMPARISON_BINARY_CHANGED')
+  value['matches_expected_before_pg']=True;self.persist()
  def build_old_image(self):
   self.budget.enter('baseline');self.phase('old_image_prepare')
-  text=gate.baseline_recipe((self.base/'Dockerfile').read_text(),self.pins);recipe=self.private/'baseline.Dockerfile';recipe.write_text(text);tag=self.owner+'-baseline:local';rec=self.owned.reserve('image',self.owner+'-baseline');rec['name']=tag
+  text=deterministic_baseline_recipe((self.base/'Dockerfile').read_text(),self.pins);recipe=self.private/'baseline.Dockerfile';recipe.write_text(text);tag=self.owner+'-baseline:local';rec=self.owned.reserve('image',self.owner+'-baseline');rec['name']=tag
   archive=self.private/'baseline.docker.tar';oci=self.private/'baseline.oci.tar';self.budget.start_image('baseline');self.phase('build_export_baseline')
   args=['buildx','build','--progress=plain','--builder',self.smoke_builder,'--platform','linux/amd64','-f',str(recipe),'--target','pf_native_runtime','--tag',tag,'--label',core.LABEL+'='+self.owner,'--build-arg','RAILWAY_GIT_COMMIT_SHA='+gate.BASE,'--provenance=false','--output','type=docker,compression=uncompressed,force-compression=true,dest='+str(archive),'--output','type=oci,dest='+str(oci),str(self.base)]
   progress=core.BuildProgress(self.budget.clock);self.cli.progress=progress
@@ -148,7 +326,8 @@ class AppGate(core.SameJobSmoke):
   self.phase('verify_exports_baseline');self.budget.verify_archive(archive);self.budget.verify_archive(oci);ev=core.oci_verify(oci);check(ev['labels'].get(core.LABEL)==self.owner,'OLD_IMAGE_OWNER');config=core.docker_archive_verify(archive,ev['config'],ev['diff_ids'])
   self.phase('load_config_baseline');rec['load_started']=True;self.owned.save();self.cli(['load','--input',str(archive)],120);rec.update(id=config,created=True);self.owned.save();loaded=self.owned.inspect(rec);check(loaded['Id']==config,'OLD_IMAGE_CONFIG_MISMATCH');ev['loaded_container_config_matches']=True
   self.images['baseline']=config;self.baseline_record=rec;self.report['images']['baseline']=ev
-  self.report['old_image']={'source':gate.BASE,'source_root_sha256':gate.sha(self.base/'Dockerfile'),'recipe_sha256':gate.sha(recipe),'config':config,'manifest':ev['manifest'],'all_oci_blobs_verified':True,'loaded_config_verified':True,'exports':[{'format':'docker' if p==archive else 'oci','sha256':gate.sha(p),'bytes':p.stat().st_size} for p in (archive,oci)],'comparison':'source9bb rebuilt with approved pinned Python base; not claimed identical to historical production digest'}
+  self.report['old_image']={'source':gate.BASE,'source_root_sha256':gate.sha(self.base/'Dockerfile'),'recipe_sha256':gate.sha(recipe),'config':config,'manifest':ev['manifest'],'all_oci_blobs_verified':True,'loaded_config_verified':True,'exports':[{'format':'docker' if p==archive else 'oci','sha256':gate.sha(p),'bytes':p.stat().st_size} for p in (archive,oci)],'comparison':'source9bb native rebuild with pinned Python and command-scoped provider epoch0; not historical production image rollback'}
+  self.verify_comparison_provider()
   for p in (archive,oci):check(p.parent==self.private and p.is_file() and not p.is_symlink(),'OLD_IMAGE_EXPORT_SCOPE');p.unlink()
   self.budget.finish_image();check(progress.receipt()['steps'] and not progress.receipt()['unavailable'],'OLD_IMAGE_BUILD_PROGRESS');self.persist()
  def run_container(self,suffix,image,env,command=None,namespace=None):
@@ -195,9 +374,9 @@ class AppGate(core.SameJobSmoke):
    reason=v.get('code','');reason=reason if type(reason) is str and re.fullmatch('OLD_[A-Z0-9_]{1,80}',reason) else 'OLD_NATIVE_EXECUTION_FAILED';self.report['old_image_failure']={'tenant':tenant,'code':reason};self.persist();raise core.ProbeError('OLD_NATIVE_QA_FAILED')
   validate_old_native(v,tenant);return v
  def old_cycle(self,tenant,env):
-  self.budget.admit(120);app=None;row=None;prior=getattr(self,'qa_mode','candidate');self.qa_mode='baseline';image=self.images['baseline']
+  self.budget.admit(172);app=None;row=None;prior=getattr(self,'qa_mode','candidate');self.qa_mode='baseline';image=self.images['baseline']
   try:
-   with self.budget.window('old_cycle',120):
+   with self.budget.window('old_cycle',172):
     with self.budget.window('old_health',30):
      self.phase('old_image_start_'+str(tenant));settings=dict(env)
      for flag in self.profile['flags']:settings[flag]='0'
@@ -206,6 +385,7 @@ class AppGate(core.SameJobSmoke):
      with self.budget.window('old_reads',50):
       self.phase('old_image_reads_'+str(tenant));identity=self.identity(app,'baseline',False);readers=self.reader_checks(app,False);probe=self.old_native_probe(origin,tenant)
       row={'tenant':tenant,'candidate_image_id':self.candidate_id,'start_image_id':image,'identity_start_verified':True,'binary_flags':identity,'readers':readers,'probe':probe,'source':gate.BASE}
+     with self.budget.window('old_measure',52):self.routine_measure(app,origin,tenant,'baseline')
     except BaseException as e:self.record_failure(e);raise
     finally:
      with self.budget.window('old_shutdown',40):
@@ -242,8 +422,34 @@ class AppGate(core.SameJobSmoke):
    reason=str(e) if re.fullmatch('BROWSER_[A-Z0-9_]{1,80}',str(e)) else 'BROWSER_RESULT';self.report['browser_failure']={'tenant':tenant,'code':reason,'stage':'RECEIPT'};self.persist();raise core.ProbeError('BROWSER_RECEIPT_INVALID') from None
   return value
 
+ def routine_resources(self,app,image):
+  self.bind(app,image);value=json.loads(self.cli(['exec',app['name'],'python','-B','-c',routine_resource_program()],2));validate_routine_resources(value);return value
+ def routine_measure(self,app,origin,tenant,mode):
+  image=self.candidate_id if mode=='candidate' else self.images['baseline'];source=self.report['source']['candidate'] if mode=='candidate' else gate.BASE
+  row={'tenant':tenant,'mode':mode,'app_config':image,'source':source,'status':'RUNNING','receipt':None,'resources_before':None,'resources_after':None,'identity_start_verified':False,'identity_end_verified':False,'failure':None}
+  self.report.setdefault('read_measurements',[]).append(row);self.persist()
+  try:
+   self.phase('routine_reads_'+str(tenant)+'_'+mode);state=self.bind(app,image);check(state.get('State',{}).get('Running') is True,'READ_APP_NOT_RUNNING');row['identity_start_verified']=True
+   row['resources_before']=self.routine_resources(app,image)
+   path=self.private/('routine-'+str(tenant)+'-'+mode+'.json');check(not path.exists() and not path.is_symlink(),'READ_STALE_RECEIPT')
+   env={**self.qa_env,'GS_CFG':'/proof/'+self.cfg.name,'GS_ORIGIN':origin,'GS_READ_RESULT':'/proof/'+path.name,'GS_READ_MODE':mode,'GS_READ_SOURCE':source,'GS_READ_CONFIG':image}
+   command=['-B','-c','import sys,runpy;sys.path.insert(0,"/app/tools/gs_gate");g=runpy.run_path("/app/tools/gs_gate/app_gate.py");g["routine_cli"]()']
+   rec=self.run_container('routine-'+str(tenant)+'-'+mode,self.images['qa'],env,command,'container:'+self.pg['name'])
+   code=self.cli(['wait',rec['name']],70 if mode=='candidate' else 40);self.bind(rec,self.images['qa'])
+   check(path.is_file() and not path.is_symlink() and path.stat().st_nlink==1 and path.stat().st_size<=65536,'READ_RECEIPT_PATH');value=gate.load(path)
+   if code!='0':
+    reason=value.get('code','');raise ProbeError(reason if type(reason) is str and re.fullmatch('READ_[A-Z0-9_]{1,64}',reason) else 'READ_SIDECAR_FAILED')
+   validate_routine(value,tenant,mode,self.owner,source,image);row['receipt']=value
+   row['resources_after']=self.routine_resources(app,image)
+   if row['resources_before']['status']==row['resources_after']['status']=='AVAILABLE':check(row['resources_after']['cpu_usage_usec']>=row['resources_before']['cpu_usage_usec'] and row['resources_after']['memory_peak_bytes']>=row['resources_before']['memory_peak_bytes'],'READ_RESOURCE_COUNTER_RESET')
+   check(self.bind(app,image).get('State',{}).get('Running') is True,'READ_APP_NOT_RUNNING');row['identity_end_verified']=True;row['status']=value['status']
+  except BaseException as error:
+   row['status']='STOP';row['failure']=str(error) if isinstance(error,ProbeError) and re.fullmatch('[A-Z0-9_]{1,100}',str(error)) else 'READ_HOST_FAILED';raise
+  finally:self.persist()
+  return row
+
  def cycle(self,tenant,mode,env):
-     on=mode=='on';fallback=tenant==141 and on;duration=(120 if fallback else 90)+(45 if on else 0)
+     on=mode=='on';fallback=tenant==141 and on;duration=(120 if fallback else 90)+(128 if on else 0)
      self.budget.admit(duration);result=None;app=None
      with self.budget.window('cycle',duration):
          with self.budget.window('health',30):
@@ -261,6 +467,7 @@ class AppGate(core.SameJobSmoke):
              if on:
                  with self.budget.window('browser',45):
                      self.phase('smoke_browser_'+str(tenant));result['browser']=self.browser(origin,tenant)
+                 with self.budget.window('candidate_measure',83):self.routine_measure(app,origin,tenant,'candidate')
              if fallback:
                  with self.budget.window('fallback',30):
                      self.phase('smoke_fallback');self.reader_checks(app,True,kill=True)
@@ -303,7 +510,7 @@ def validate_seal(candidate):
  for name in added:
   path=root/name;core.check(path.is_file() and not path.is_symlink() and root in path.resolve().parents,'APP_GATE_SEAL_PATH');core.check(gate.sha(path)==spec['code_files'][name],'APP_GATE_EXTRA_HASH')
 def work(base,candidate,out):
- core.validate_context(base,candidate,out);validate_seal(candidate)
+ validate_final_context(base,candidate,out)
  clock=Path(out)/'setup-start.monotonic';core.check(clock.is_file() and not clock.is_symlink() and clock.stat().st_size<=64,'SMOKE_SETUP_CLOCK_REQUIRED');elapsed=time.monotonic()-float(clock.read_text());core.check(math.isfinite(elapsed) and 0<=elapsed<=180,'SMOKE_SETUP_TIME_BUDGET')
  adapter=AppGate(base,candidate,out);core.put(Path(out)/'smoke-owner.private.json',{'owner':adapter.owner,'source':adapter.report['source']})
  try:return adapter.execute()
@@ -320,7 +527,7 @@ def smoke_complete(value,clean):
     check(value.get('engineering_status')=='WORK_COMPLETE_CLEANUP_PENDING','SMOKE_WORK_INCOMPLETE')
     check(not clean.get('errors') and clean.get('remaining_owned_resources')==0 and clean.get('private_inputs_removed') is True,'SMOKE_CLEANUP_NOT_PROVEN')
     require_pg_target(value.get('server_version'))
-    b=value.get('budget',{});check(b.get('active_limit_seconds')==3300 and type(b.get('active_elapsed_ms')) in (int,float) and math.isfinite(b['active_elapsed_ms']) and 0<=b['active_elapsed_ms']<=3300000,'SMOKE_BUDGET_PROOF')
+    b=value.get('budget',{});check(b.get('active_limit_seconds')==3420 and type(b.get('active_elapsed_ms')) in (int,float) and math.isfinite(b['active_elapsed_ms']) and 0<=b['active_elapsed_ms']<=3420000,'SMOKE_BUDGET_PROOF')
     used=b.get('group_used_seconds',{});check(set(used)==set(SmokeBudget.LIMITS) and all(type(used[k]) in (int,float) and math.isfinite(used[k]) and 0<=used[k]<=limit for k,limit in SmokeBudget.LIMITS.items()),'SMOKE_PHASE_BUDGET_PROOF')
     check(b.get('initial_free_bytes',0)>=64*1024**3 and b.get('minimum_free_bytes',0)>=16*1024**3 and 0<=b.get('maximum_observed_growth_bytes',-1)<=48*1024**3,'SMOKE_DISK_PROOF')
     source=value['source'];check(source.get('base')==gate.BASE and all(source.get(k) is True for k in ('code63_verified','provider27_unchanged','baseline_root_verified')),'SMOKE_SOURCE_PROOF')
@@ -368,25 +575,27 @@ def finalize_smoke(out):
     check(value['engineering_status']=='PASS_CANDIDATE_FIRST_SMOKE','SMOKE_NOT_PROVEN');return value
 
 
-def finalize(out):
+def finalize(out,base,candidate):
  out=Path(out);value={};error=None
  try:
   value=finalize_smoke(out);raw=gate.load(out/'smoke-work.public.json');validate_barrier(raw.get('pg_barrier'));value['pg_barrier']=raw['pg_barrier']
   rows=[r for r in value['cycles'] if r['mode']=='on'];core.check([r['tenant'] for r in rows]==[141,142],'APP_BROWSER_TENANTS')
   for row in rows:browser.validate_result(row.get('browser'),row['tenant'])
-  for k in ('browser_preflight','old_image','old_image_cycles','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors'):value[k]=raw.get(k)
+  for k in ('browser_preflight','old_image','old_image_cycles','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors','deterministic_provider_build','read_measurements'):value[k]=raw.get(k)
   validate_old_image(value)
+  validate_deterministic_provider_receipt(value,base,candidate)
+  validate_read_measurements(value)
   value['engineering_status']='PASS_FUNCTIONAL_ACTIVE_BROWSER_OLD_IMAGE_ROLLBACK'
  except (core.ProbeError,AssertionError,OSError,KeyError,ValueError,TypeError) as e:
   error=e
   if (out/'summary.json').is_file():value=gate.load(out/'summary.json')
   if (out/'smoke-work.public.json').is_file():
    raw=gate.load(out/'smoke-work.public.json')
-   for key in ('pg_barrier','browser_failure','browser_preflight','old_image','old_image_cycles','old_image_failure','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors'):
+   for key in ('pg_barrier','browser_failure','browser_preflight','old_image','old_image_cycles','old_image_failure','provider_binary_witnesses','provider_declared_inputs','provider_witness_errors','deterministic_provider_build','read_measurements'):
     if raw.get(key) is not None:value[key]=raw[key]
   value['engineering_status']='STOP';value.setdefault('reason',str(e) if isinstance(e,(core.ProbeError,AssertionError)) and re.fullmatch('[A-Z0-9_:]+',str(e)) else 'APP_GATE_NOT_PROVEN')
  value['deploy_authorized']=False;value['release_status']='HOLD_ACCEPTED_PROFILE_AND_DOM_TARGET_UNPROVEN';value['old_image_rollback_verified']=error is None
- core.put(out/'summary.json',value);core.put(out/'public-metrics.json',{'cycles':value.get('cycles',[]),'scope':'small active WebKit plus source9bb image rollback; no p95/production or historical39acc image equivalence claim'})
+ core.put(out/'summary.json',value);core.put(out/'public-metrics.json',read_metrics_public(value))
  if error:raise core.ProbeError('APP_GATE_NOT_PROVEN') from None
  return value
 def validate_old_native(v,tenant):
@@ -441,11 +650,31 @@ def validate_old_image(value):
  pre=value.get('browser_preflight',{});check(pre.get('ready') is True and pre.get('qa_image_id')==value['images']['qa']['config'] and type(pre.get('version')) is str and re.fullmatch('[0-9.]{1,40}',pre['version']) is not None,'QA_WEBKIT_PREFLIGHT_PROOF')
  return True
 
+def validate_read_measurements(value):
+ rows=value.get('read_measurements');check(type(rows) is list and all(type(r) is dict for r in rows) and [(r.get('tenant'),r.get('mode')) for r in rows]==[(141,'candidate'),(141,'baseline'),(142,'candidate'),(142,'baseline')],'READ_FINAL_MATRIX')
+ for row in rows:
+  check(set(row)=={'tenant','mode','app_config','source','status','receipt','resources_before','resources_after','identity_start_verified','identity_end_verified','failure'},'READ_FINAL_FIELDS')
+  mode=row['mode'];source=value['source']['candidate'] if mode=='candidate' else gate.BASE;image=value['candidate_id'] if mode=='candidate' else value['images']['baseline']['config']
+  check(row['source']==source and row['app_config']==image and row['status'] in ('COMPLETE','INCOMPLETE') and row['identity_start_verified'] is True and row['identity_end_verified'] is True and row['failure'] is None,'READ_FINAL_CUSTODY')
+  # Owner must be common to both tenants/modes. The main work receipt intentionally omits private owner inputs.
+  check(type(row['receipt']) is dict and type(rows[0]['receipt']) is dict,'READ_FINAL_RECEIPT_TYPE')
+  owner=rows[0]['receipt'].get('owner','');check(re.fullmatch('gs-[0-9a-f]{16}',owner),'READ_FINAL_OWNER');validate_routine(row['receipt'],row['tenant'],mode,owner,source,image)
+  check(row['status']==row['receipt']['status'],'READ_FINAL_STATUS')
+  for field in ('resources_before','resources_after'):validate_routine_resources(row[field])
+  before=row['resources_before'];after=row['resources_after']
+  if before['status']==after['status']=='AVAILABLE':check(after['cpu_usage_usec']>=before['cpu_usage_usec'] and after['memory_peak_bytes']>=before['memory_peak_bytes'],'READ_RESOURCE_COUNTER_RESET')
+ return True
+def read_metrics_public(value):
+ rows=value.get('read_measurements',[])
+ if type(rows) is not list:rows=[]
+ return {'protocol':READ_PROTOCOL,'cycles':value.get('cycles',[]),'read_measurements':rows,'measurement_status':'COMPLETE' if len(rows)==4 and all(r.get('status')=='COMPLETE' for r in rows) else 'INCOMPLETE','scope':'owned small fixtures141/142; serial GET page1; candidate REST120+warm10 and HTML20+warm5 per kind/tenant; normalized native HTML20+warm5. Timing ends at full HTTP response, before validation; not DOM/cold-worker/production. HTML p95 descriptive only. Partial planned groups suppress p95. No exact SQL-count/plan proof.','resource_scope':'application cgroup CPU usage delta; cgroup memory.peak is lifetime peak before/after, not allocation delta or request attribution; NOT_AVAILABLE is explicit','quantile':'p50 median of available successful samples; p95 nearest rank only for fully completed planned groups; REST API200 target assessment only for complete n120 groups, synthetic profile not representative','profile_sha256':READ_PROFILE_SHA,'representative':False,'production':False,'strict_release_status':'HOLD_ACCEPTED_PROFILE_AND_DOM_TARGET_UNPROVEN','historical_production_rollback_equivalent':False}
+
 def main():
  parser=argparse.ArgumentParser();g=parser.add_mutually_exclusive_group(required=True);g.add_argument('--same-job-smoke',action='store_true');g.add_argument('--smoke-cleanup',action='store_true');g.add_argument('--smoke-finalize',action='store_true');parser.add_argument('--base',required=True);parser.add_argument('--candidate',required=True);parser.add_argument('--out',required=True);a=parser.parse_args()
  if a.same_job_smoke:work(a.base,a.candidate,a.out)
  elif a.smoke_cleanup:core.smoke_cleanup(a.out)
- else:finalize(a.out)
+ else:
+  validate_final_context(a.base,a.candidate,a.out);finalize(a.out,a.base,a.candidate)
 if __name__=='__main__':
  try:main()
  except core.ProbeError as e:print(str(e));raise SystemExit(2)

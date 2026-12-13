@@ -5,9 +5,9 @@ on:
       cakupan:
         description: Gerbang rilis lengkap atau diagnosis browser non-promotable
         required: true
-        default: provider
+        default: rilis
         type: choice
-        options: [rilis, diagnosis, provider]
+        options: [rilis, diagnosis]
 permissions:
   contents: read
 jobs:
@@ -354,7 +354,9 @@ jobs:
     name: Giling-Sosoh active WebKit and old-image recovery — no deploy
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      startsWith(github.ref, 'refs/heads/codex/padiflow-giling-sosoh-gate-') &&
+      github.repository == 'hadimulyautama/penggilingan-beras' &&
+      github.ref == 'refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212' &&
+      github.run_attempt == '1' &&
       inputs.cakupan == 'rilis'
     runs-on: ubuntu-24.04
     timeout-minutes: 70
@@ -394,10 +396,10 @@ jobs:
       - name: Verify exact source, scope and production recipe
         timeout-minutes: 1
         run: |
-          python3 candidate/tools/gs_gate/gate.py preflight --base baseline --candidate candidate --out "$GS_RECEIPTS"
+          python3 -c 'import sys; sys.path.insert(0,"candidate/tools/gs_gate"); import app_gate; app_gate.validate_final_context("baseline","candidate",__import__("os").environ["GS_RECEIPTS"])'
           python3 candidate/tools/gs_gate/gate.py recipe --base baseline --candidate candidate --out "$GS_RECEIPTS"
-      - name: Build verified image and run bounded first smoke in this job
-        timeout-minutes: 56
+      - name: Build deterministic image, measure reads and close two-company recovery gates
+        timeout-minutes: 58
         run: >-
           python3 candidate/tools/gs_gate/app_gate.py --same-job-smoke
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
@@ -426,7 +428,7 @@ jobs:
           compact={k:sm.get(k) for k in keys};compact["smoke_cycles_completed"]=len(sm.get("cycles",[]))
           short=json.dumps(compact,sort_keys=True,indent=2);assert len(short.encode())<=65536
           fence=chr(96)*3
-          md="### Same-image first smoke; functional image rollback; accepted profile/DOM targets and release remain separate\n\n"+fence+"json\n"+short+"\n"+fence+"\n"
+          md="### Final functional recovery gate; source9bb normalized rebuild is not historical production; accepted profile/DOM and release remain separate\n\n"+fence+"json\n"+short+"\n"+fence+"\n"
           pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a").write(md)
           print("GS_IMAGE_RECEIPTS_BEGIN\n"+payload+"\nGS_IMAGE_RECEIPTS_END")
           raise SystemExit(result.returncode)
@@ -604,11 +606,8 @@ jobs:
 
   giling-sosoh-provider-evidence:
     name: Provider original versus epoch control — diagnosis only, no deploy
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.repository == 'hadimulyautama/penggilingan-beras' &&
-      github.ref == 'refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212' &&
-      github.run_attempt == '1' && inputs.cakupan == 'provider'
+    # Provider diagnosis49061437759 is complete; no repeat under the final gate.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     permissions:
