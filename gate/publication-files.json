@@ -73,9 +73,12 @@
     "tests/support/riwayat_jeda_webkit.py",
     "tests/support/riwayat_webkit_commit.py",
     "tests/support/riwayat_webkit_delta.py",
+    "tools/gs_gate/app_gate.py",
+    "tools/gs_gate/browser_probe.py",
     "tools/gs_gate/fixture_seed.py",
     "tools/gs_gate/gate.py",
     "tools/gs_gate/oci_probe.py",
+    "tools/gs_gate/pg_fixture_probe.py",
     "tools/gs_gate/qa_probe.py"
   ],
   "no_prefix_wildcards": true,

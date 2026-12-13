@@ -351,13 +351,13 @@ jobs:
           if-no-files-found: error
 
   giling-sosoh-linux:
-    name: Giling-Sosoh same-image first smoke — no deploy
+    name: Giling-Sosoh active WebKit and old-image recovery — no deploy
     if: >-
       github.event_name == 'workflow_dispatch' &&
       startsWith(github.ref, 'refs/heads/codex/padiflow-giling-sosoh-gate-') &&
       inputs.cakupan == 'rilis'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 70
     permissions:
       contents: read
     concurrency:
@@ -367,6 +367,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - name: Initialize owned receipt path and setup clock
+        timeout-minutes: 1
         run: |
           printf 'GS_RECEIPTS=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
           python3 - <<'PY'
@@ -396,15 +397,15 @@ jobs:
           python3 candidate/tools/gs_gate/gate.py preflight --base baseline --candidate candidate --out "$GS_RECEIPTS"
           python3 candidate/tools/gs_gate/gate.py recipe --base baseline --candidate candidate --out "$GS_RECEIPTS"
       - name: Build verified image and run bounded first smoke in this job
-        timeout-minutes: 36
+        timeout-minutes: 56
         run: >-
-          python3 candidate/tools/gs_gate/oci_probe.py --same-job-smoke
+          python3 candidate/tools/gs_gate/app_gate.py --same-job-smoke
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
       - name: Single owner cleanup, even after work failure or timeout
         timeout-minutes: 5
         if: always()
         run: >-
-          python3 candidate/tools/gs_gate/oci_probe.py --smoke-cleanup
+          python3 candidate/tools/gs_gate/app_gate.py --smoke-cleanup
           --base baseline --candidate candidate --out "$GS_RECEIPTS"
       - name: Finalize after cleanup and save bounded receipts only
         timeout-minutes: 1
@@ -413,7 +414,7 @@ jobs:
           python3 - <<'PY'
           import json,os,pathlib,subprocess,sys
           r=pathlib.Path(os.environ["GS_RECEIPTS"])
-          result=subprocess.run([sys.executable,"candidate/tools/gs_gate/oci_probe.py","--smoke-finalize","--base","baseline","--candidate","candidate","--out",str(r)])
+          result=subprocess.run([sys.executable,"candidate/tools/gs_gate/app_gate.py","--smoke-finalize","--base","baseline","--candidate","candidate","--out",str(r)])
           names=["summary.json","cleanup.json","public-materials.json","public-metrics.json"]
           ps=[r/n for n in names if (r/n).exists()]
           assert ps and all(p.is_file() and not p.is_symlink() for p in ps)
@@ -425,7 +426,7 @@ jobs:
           compact={k:sm.get(k) for k in keys};compact["smoke_cycles_completed"]=len(sm.get("cycles",[]))
           short=json.dumps(compact,sort_keys=True,indent=2);assert len(short.encode())<=65536
           fence=chr(96)*3
-          md="### Same-image first smoke; no old-image rollback, benchmark or deploy authorization\n\n"+fence+"json\n"+short+"\n"+fence+"\n"
+          md="### Same-image first smoke; functional image rollback; accepted profile/DOM targets and release remain separate\n\n"+fence+"json\n"+short+"\n"+fence+"\n"
           pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a").write(md)
           print("GS_IMAGE_RECEIPTS_BEGIN\n"+payload+"\nGS_IMAGE_RECEIPTS_END")
           raise SystemExit(result.returncode)
@@ -437,7 +438,8 @@ jobs:
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'hadimulyautama/penggilingan-beras' &&
       github.ref == 'refs/heads/codex/padiflow-giling-sosoh-gate-v4-20261212' &&
-      github.run_attempt == '1' && inputs.cakupan == 'diagnosis'
+      github.run_attempt == '1' && inputs.cakupan == 'diagnosis' &&
+      github.sha == '24f87654bf1ebb77a2c1025ae997027fe69a855f'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
