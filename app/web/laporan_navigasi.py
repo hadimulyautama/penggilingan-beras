@@ -85,6 +85,9 @@ async def siapkan(request: Request, konteks: dict):
 async def masuk(request: Request, tab: str | None = None, jenis: str = "",
                 akun=Depends(butuh_akun)):
     """Pintu baru; URL lama tetap menjadi halaman sumber dan penjaga izin."""
+    from app.web import riwayat_navigasi_bridge
+    if riwayat_navigasi_bridge.aktif():
+        return await riwayat_navigasi_bridge.dispatch(request, akun)
     opsi = await pilihan(akun)
     if tab == 'proses' and jenis == 'transfer':
         from app.web.portal.security import CustomerReader

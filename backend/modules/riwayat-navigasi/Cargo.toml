@@ -1,0 +1,36 @@
+[package]
+name = "padiflow-riwayat-navigasi"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+path = "../../src/bootstrap/riwayat_navigasi.rs"
+
+[features]
+default = []
+laravel-http = ["dep:laravel-rust", "dep:serde_json", "dep:serde", "dep:tokio", "dep:base64", "dep:hmac", "dep:sha2", "dep:url"]
+
+[dependencies]
+laravel-rust = { version = "=0.2.0", default-features = false, features = ["database-postgres"], optional = true }
+serde_json = { version = "1", optional = true }
+
+serde = { version = "1", features = ["derive"], optional = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"], optional = true }
+base64 = { version = "0.22.1", optional = true }
+hmac = { version = "0.12.1", optional = true }
+sha2 = { version = "0.10.9", optional = true }
+url = { version = "2", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+
+[[test]]
+name = "riwayat_navigasi"
+path = "../../../tests/rust/riwayat_navigasi.rs"
+
+[[bin]]
+name = "padiflow-riwayat-navigasi"
+path = "src/main.rs"
+required-features = ["laravel-http"]
