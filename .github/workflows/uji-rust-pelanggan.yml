@@ -678,3 +678,71 @@ jobs:
           print('GS_PROVIDER_RECEIPTS_BEGIN\n'+payload+'\nGS_PROVIDER_RECEIPTS_END')
           raise SystemExit(r.returncode)
           PYTHON
+
+
+  giling-sosoh-routine-resources:
+    name: Accepted routine active image resource observations — no deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hadimulyautama/penggilingan-beras' &&
+      github.ref == 'refs/heads/codex/padiflow-gs-resource-f06-20261214' &&
+      github.run_attempt == '1' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    concurrency:
+      group: padiflow-giling-sosoh-gate
+      cancel-in-progress: false
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      GS_INPUT_SCOPE: ${{ inputs.cakupan }}
+    steps:
+      - name: Initialize only owned receipt path
+        id: resource_paths
+        timeout-minutes: 1
+        run: |
+          printf 'GS_RESOURCE_ROOT=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+          python3 - <<'PYTHON'
+          import os,pathlib
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])/('gs-gate-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT'])
+          r.mkdir(mode=0o700,exist_ok=False)
+          PYTHON
+      - name: Checkout exact baseline without stored credentials
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9bb80663a35eee52c4a1d5be97582e08d5edd2b0
+          path: baseline
+          persist-credentials: false
+      - name: Checkout immutable dispatch SHA without stored credentials
+        id: resource_checkout
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify product blobs modes materials and four tooling paths
+        timeout-minutes: 1
+        run: >-
+          python3 -B candidate/tools/gs_gate/resource_gate.py preflight
+          --base baseline --candidate candidate --out "$GS_RESOURCE_ROOT"
+      - name: One image and two isolated accepted routine resource cohorts
+        timeout-minutes: 35
+        run: >-
+          python3 -B candidate/tools/gs_gate/resource_gate.py run
+          --base baseline --candidate candidate --out "$GS_RESOURCE_ROOT"
+      - name: Always clean only resources owned by this invocation
+        timeout-minutes: 5
+        if: ${{ always() && steps.resource_paths.outcome == 'success' && steps.resource_checkout.outcome == 'success' }}
+        run: >-
+          python3 -B candidate/tools/gs_gate/resource_gate.py cleanup
+          --base baseline --candidate candidate --out "$GS_RESOURCE_ROOT"
+      - name: Emit bounded aggregate receipts after cleanup
+        timeout-minutes: 1
+        if: ${{ always() && steps.resource_paths.outcome == 'success' && steps.resource_checkout.outcome == 'success' }}
+        run: >-
+          python3 -B candidate/tools/gs_gate/resource_gate.py finalize
+          --base baseline --candidate candidate --out "$GS_RESOURCE_ROOT"

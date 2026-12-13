@@ -1,0 +1,22 @@
+{
+  "product": "f06b3c1bc658eb4d019257761a8f8a9aa807a1ad",
+  "parent": "d351017ba6e078ce9b41d7e0a20ec794982a9ddf",
+  "profile": "gs-routine-4000-owner-accepted-20261213",
+  "paths": [
+    ".github/workflows/uji-rust-pelanggan.yml",
+    "tools/gs_gate/resource_gate.py",
+    "tools/gs_gate/resource_seed.py",
+    "gate/resource-contract.json"
+  ],
+  "hashes": {
+    ".github/workflows/uji-rust-pelanggan.yml": "f5c39ac1cd28de962e301f0d71ec202db08ae492107ee28b8bb3f62ae3e29b8f",
+    "tools/gs_gate/resource_gate.py": "bad535d1cc25ac0fdb29683c46eb2395893a1ba91cce6d5b8ae14f5c22c300c7",
+    "tools/gs_gate/resource_seed.py": "0087dda2ed803ab0b285b87feeee716f315d15c13825cc266982a3433136545c"
+  },
+  "job": "giling-sosoh-routine-resources",
+  "job_minutes": 45,
+  "active_seconds": 2100,
+  "repeat_old_suite": false,
+  "release_authorized": false,
+  "historical_strict_verifier": "UNCHANGED_HOLD"
+}
