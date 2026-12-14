@@ -5,7 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'gs_gate'))
 import gate,oci_probe as core,pg_fixture_probe as pg
 check=core.check
 BASE='13d53c81240be55e8c106813fea738e37257d8f8'
-PARENT='10f408f6e124aa9e1fc53168b47d7ac44f15e5bd'
+PARENT='ba0f918966a411091a3c6348bc6145ffd4334b57'
 REF='refs/heads/codex/padiflow-pengeringan-gate-20261214'
 NEW=tuple('PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_'+x for x in ('RUST','REST','REACT'))
 OLD=('PADIFLOW_RIWAYAT_RUST','PADIFLOW_RIWAYAT_REACT','PADIFLOW_RIWAYAT_JEDA_RUST','PADIFLOW_RIWAYAT_JEDA_REST','PADIFLOW_RIWAYAT_JEDA_REACT','PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST','PADIFLOW_RIWAYAT_JEDA_SOSOH_REST','PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT')
@@ -17,19 +17,32 @@ def binding(record,expected):
 def same_rows(rows):
  check(len(rows)==4 and [r['mode'] for r in rows]==['on','off','rollback','restore'],'DRYING_CYCLE_ORDER')
  check(all(x['canonical']==rows[0]['canonical'] for x in rows),'DRYING_CANONICAL_CHANGED')
+def fixture_contract_prebuild(candidate):
+ import ast
+ try:
+  producer=ast.parse((candidate/'tools/drying_gate/fixture.py').read_text());consumer=ast.parse((candidate/'tools/drying_gate/worker.py').read_text())
+  shapes=[n for n in ast.walk(producer) if isinstance(n,ast.Dict) and len(n.keys)==2 and all(isinstance(x,ast.Constant) and isinstance(x.value,str) for x in n.keys) and all(isinstance(x,ast.Name) for x in n.values) and {x.id for x in n.values}=={'count','notes'}]
+  bounds=[n.test for n in ast.walk(producer) if isinstance(n,ast.Assert) and isinstance(n.test,ast.Compare) and isinstance(n.test.left,ast.Tuple) and [x.id if isinstance(x,ast.Name) else None for x in n.test.left.elts]==['count','notes']]
+  expected=[n for n in ast.walk(consumer) if isinstance(n,ast.Compare) and isinstance(n.left,ast.Subscript) and isinstance(n.left.slice,ast.Constant) and n.left.slice.value=='row_counts' and len(n.ops)==1 and isinstance(n.ops[0],ast.Eq) and len(n.comparators)==1 and isinstance(n.comparators[0],ast.Dict)]
+  check(len(shapes)==len(bounds)==len(expected)==1,'DRYING_FIXTURE_CONTRACT_PREBUILD')
+  values=dict(zip(['count','notes'],ast.literal_eval(bounds[0].comparators[0])));actual={k.value:values[v.id] for k,v in zip(shapes[0].keys,shapes[0].values)}
+  check(actual==ast.literal_eval(expected[0].comparators[0])=={'jeda_proses':2000,'jeda_catatan':672},'DRYING_FIXTURE_CONTRACT_PREBUILD');return actual
+ except (OSError,ValueError,KeyError,TypeError,AttributeError,SyntaxError):raise core.ProbeError('DRYING_FIXTURE_CONTRACT_PREBUILD') from None
 def preflight(base,candidate,out):
  core.validate_output(out);spec=load(candidate/'gate/drying-contract.json');meta={k:os.environ.get(k,'') for k in ('GITHUB_EVENT_NAME','GITHUB_REPOSITORY','GITHUB_REF','GITHUB_RUN_ATTEMPT','GITHUB_SHA','GITHUB_JOB','DRYING_SCOPE')}
  check(meta['GITHUB_EVENT_NAME']=='workflow_dispatch' and meta['GITHUB_REPOSITORY']=='hadimulyautama/penggilingan-beras' and meta['GITHUB_REF']==REF and meta['GITHUB_RUN_ATTEMPT']=='1' and meta['GITHUB_JOB']=='pengeringan-linux' and meta['DRYING_SCOPE']=='diagnosis','DRYING_WORKFLOW_CONTEXT')
  sha=meta['GITHUB_SHA'];check(re.fullmatch('[0-9a-f]{40}',sha),'DRYING_EVENT_SHA');check(gate.git(base,'rev-parse','HEAD')==BASE and gate.git(candidate,'rev-parse','HEAD')==sha and gate.git(candidate,'rev-parse',sha+'^')==PARENT,'DRYING_SOURCE_PARENT')
  check(gate.git(candidate,'rev-parse','refs/remotes/origin/main')==BASE,'DRYING_MAIN_ADVANCED');check(not gate.git(base,'status','--porcelain') and not gate.git(candidate,'status','--porcelain'),'DRYING_DIRTY_SOURCE')
  check(spec['base']==BASE and spec['parent']==PARENT and spec['ref']==REF and spec['job_minutes']==70 and spec['active_seconds']==3600,'DRYING_CONTRACT')
- check(gate.git(candidate,'diff','--name-only',PARENT,sha).splitlines()==sorted(spec['paths']),'DRYING_PUBLIC_SCOPE')
+ correction=['gate/drying-contract.json','tools/drying_gate/image_gate.py','tools/drying_gate/worker.py']
+ check(spec['correction_paths']==correction and gate.git(candidate,'diff','--name-only',PARENT,sha).splitlines()==correction,'DRYING_PUBLIC_SCOPE')
  for rel,want in spec['hashes'].items():
   check(rel in spec['paths'] and gate.sha(candidate/rel)==want and gate.git(candidate,'ls-tree',sha,'--',rel).startswith('100644 blob '),'DRYING_HASH_MODE')
  check(set(spec['hashes'])==set(spec['paths'])-{'gate/drying-contract.json'},'DRYING_SEAL_FIELDS')
  for rel,info in spec['product'].items():check(gate.sha(candidate/rel)==info['sha256'],'DRYING_PRODUCT_HASH')
  protected=('app/services/berjalan.py','app/services/riwayat_jeda.py','backend/src/business/services/riwayat_jeda.rs','backend/src/persistence/dao/riwayat_jeda.rs','backend/src/presentation/endpoints/riwayat_jeda.rs','rust-reader/src/pelanggan.rs','rust-reader/Cargo.toml','rust-reader/Cargo.lock','requirements.txt','docker/entrypoint.sh')
  for p in protected:check((base/p).read_bytes()==(candidate/p).read_bytes(),'DRYING_SHARED_SOURCE_CHANGED')
+ fixture_contract_prebuild(candidate)
  # Templates, CSS, schema and writer code must have no product delta.
  check(not any(p.startswith(('migrations/','app/web/templates/','hmu_tampilan/')) for p in spec['product']),'DRYING_PROTECTED_UI_OR_SCHEMA')
  return spec

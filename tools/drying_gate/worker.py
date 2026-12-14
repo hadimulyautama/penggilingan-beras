@@ -83,7 +83,7 @@ def check(ok,code):
  if not ok:raise RuntimeError(code)
 def inputs():
  p=Path(os.environ['DRYING_FIXTURE_CONFIG']);check(p.parent==Path('/proof') and not p.is_symlink(),'DRYING_CONFIG_PATH');cfg=json.loads(p.read_text());c=os.environ['GS_COMPANY'];check(re.fullmatch('gs-[0-9a-f]{16}',cfg['owner']) and c in ('141','142'),'DRYING_OWNER')
- f=json.loads((p.parent/('fixture-'+c+'.json')).read_text());check(f['owner']==cfg['owner'] and f['synthetic_pause_completion']=='all_closed_fixed_1s','DRYING_FIXTURE_IDENTITY');check(f['row_counts']=={'jeda_proces':2000,'jeda_catatan':672},'DRYING_PROFILE_VOLUME')
+ f=json.loads((p.parent/('fixture-'+c+'.json')).read_text());check(f['owner']==cfg['owner'] and f['synthetic_pause_completion']=='all_closed_fixed_1s','DRYING_FIXTURE_IDENTITY');check(f['row_counts']=={'jeda_proses':2000,'jeda_catatan':672},'DRYING_PROFILE_VOLUME')
  url=cfg['databases'][c]['url'];check(url==os.environ['DATABASE_URL'] and url.startswith('postgresql+asyncpg://fixture:') and '@127.0.0.1:5432/uji_'+cfg['owner'].replace('-','_')+'_'+c in url,'DRYING_OWNED_DB')
  os.environ.update(f['env']);return cfg,f
 async def fingerprints(cfg,f):

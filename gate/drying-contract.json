@@ -1,6 +1,6 @@
 {
   "base": "13d53c81240be55e8c106813fea738e37257d8f8",
-  "parent": "10f408f6e124aa9e1fc53168b47d7ac44f15e5bd",
+  "parent": "ba0f918966a411091a3c6348bc6145ffd4334b57",
   "ref": "refs/heads/codex/padiflow-pengeringan-gate-20261214",
   "product_commit": "236ee95705dda4af084d3e147dade7aa9f662619",
   "product_tree": "31ec24d593e7fd929dc177f114b5425c036ec397",
@@ -114,8 +114,8 @@
     "frontend/riwayat-navigasi/src/jeda.tsx": "ab71ab70b37945202374eed62d27cd2cf2079b0a4455ee4e060210ba6ce3a95f",
     "tools/drying_gate/complete_fixture.py": "ee35132b188872eeae62fd078ea31eed41d246b530bf804fc547dde9eb3f5d6c",
     "tools/drying_gate/fixture.py": "53981374f3ff40b64367000af7c63642ecf94e0977c5a5801700b7fab30005ce",
-    "tools/drying_gate/image_gate.py": "2502b6bd39416005713691cf1d108bc57de6c856e0d6e90aa1a9b9a88614f2cc",
-    "tools/drying_gate/worker.py": "7ffcf5df9bca0c0b0edd372fdeae4e0a7f892152b0d73862bb39e26dc2753dba"
+    "tools/drying_gate/image_gate.py": "d9c82d361288c91b1882e760b07e401677a1ed2b50ddec9c60541ea12465a7d4",
+    "tools/drying_gate/worker.py": "307978b134b8b4f4fb10224c495d06dcc571e7b6cd38a538e2d422ce9d1f6882"
   },
   "job_minutes": 70,
   "active_seconds": 3600,
@@ -140,5 +140,11 @@
   "no_artifact_or_cache_upload": true,
   "source_version_rollback": "rebuild of released13d from same pinned recipe, not historical deployment image bytes",
   "scope": "one manual OCI/hash/load, active drying reader, two synthetic companies, WebKit, default-off/native and restored active flag, old-source image recovery, fingerprint and owned cleanup; prior G/S proofs unchanged",
-  "historical_strict_verifier": "UNCHANGED_HOLD; owner250ms acceptance waiver retained"
+  "historical_strict_verifier": "UNCHANGED_HOLD; owner250ms acceptance waiver retained",
+  "correction_paths": [
+    "gate/drying-contract.json",
+    "tools/drying_gate/image_gate.py",
+    "tools/drying_gate/worker.py"
+  ],
+  "correction_reason": "metadata keytypo; direct parent+exact3filecorrection scope; entire22pathsource/material hashseal retained"
 }
