@@ -3,13 +3,17 @@ import os,json,base64,hashlib,hmac,time
 from fastapi import HTTPException
 from app.web import riwayat_navigasi_bridge as nav
 def aktif(jenis="giling"):
-    flag={"giling":"PADIFLOW_RIWAYAT_JEDA_RUST","penyosohan":"PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST"}.get(jenis)
+    flag={"giling":"PADIFLOW_RIWAYAT_JEDA_RUST","penyosohan":"PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST","pengeringan":"PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_RUST"}.get(jenis)
     return bool(flag and os.environ.get(flag,"0")=="1")
 async def baca(request,akun,process_id,*,jenis="giling",rest=False):
-    if jenis not in ("giling","penyosohan"):raise HTTPException(403,"Riwayat jeda tidak tersedia untuk konteks ini.")
+    if jenis not in ("giling","penyosohan","pengeringan"):raise HTTPException(403,"Riwayat jeda tidak tersedia untuk konteks ini.")
     prefix,endpoint,ability=("/riwayat-sosoh/","/api/v1/riwayat/jeda-sosoh","riwayat-jeda-sosoh:baca") if jenis=="penyosohan" else ("/riwayat-giling/","/api/v1/riwayat/jeda","riwayat-jeda:baca")
     if rest:
         endpoint,ability=("/api/v1/riwayat/jeda-sosoh-rest","riwayat-jeda-sosoh-rest:baca") if jenis=="penyosohan" else ("/api/v1/riwayat/jeda-giling-rest","riwayat-jeda-rest:baca")
+    if jenis=="pengeringan":
+        prefix="/riwayat-pengeringan/"
+        endpoint="/api/v1/riwayat/jeda-pengeringan-rest" if rest else "/api/v1/riwayat/jeda-pengeringan"
+        ability="riwayat-jeda-pengeringan-rest:baca" if rest else "riwayat-jeda-pengeringan:baca"
     purpose="jeda-rest-v1" if rest else "jeda-v1"
     from hmu_identitas.ruang_data import klaim_sesi
     from hmu_identitas import peran
@@ -39,6 +43,8 @@ async def baca(request,akun,process_id,*,jenis="giling",rest=False):
             raise ValueError("Reader contract differs")
         request.state.jeda_rust=True
         rest_flag,react_flag,public_kind=("PADIFLOW_RIWAYAT_JEDA_SOSOH_REST","PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT","sosoh") if jenis=="penyosohan" else ("PADIFLOW_RIWAYAT_JEDA_REST","PADIFLOW_RIWAYAT_JEDA_REACT","giling")
+        if jenis=="pengeringan":
+            rest_flag,react_flag,public_kind="PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_REST","PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_REACT","pengeringan"
         if not rest and os.environ.get(rest_flag)=="1" and os.environ.get(react_flag)=="1":
             request.state.jeda_rest_url=f"/api/padiflow/v1/riwayat/{public_kind}/{process_id}/jeda"
         return value

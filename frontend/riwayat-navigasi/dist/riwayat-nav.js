@@ -9131,7 +9131,7 @@ function _() {
 	for (let [e, t] of g) e.isConnected || (t.unmount(), g.delete(e));
 	document.querySelectorAll("section[data-jeda-rest]").forEach((e) => {
 		if (!g.has(e)) try {
-			let t = e.dataset.jedaRest || "", n = t.match(/^\/api\/padiflow\/v1\/riwayat\/(giling|sosoh)\/([1-9]\d*)\/jeda$/);
+			let t = e.dataset.jedaRest || "", n = t.match(/^\/api\/padiflow\/v1\/riwayat\/(giling|sosoh|pengeringan)\/([1-9]\d*)\/jeda$/);
 			if (!n) throw Error("Invalid endpoint");
 			let r = m(JSON.parse(e.dataset.jedaSeed || "null")), i = (0, f.createRoot)(e);
 			g.set(e, i), i.render(/* @__PURE__ */ (0, p.jsx)(h, {

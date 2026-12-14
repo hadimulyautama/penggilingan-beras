@@ -1,0 +1,144 @@
+{
+  "base": "13d53c81240be55e8c106813fea738e37257d8f8",
+  "parent": "10f408f6e124aa9e1fc53168b47d7ac44f15e5bd",
+  "ref": "refs/heads/codex/padiflow-pengeringan-gate-20261214",
+  "product_commit": "236ee95705dda4af084d3e147dade7aa9f662619",
+  "product_tree": "31ec24d593e7fd929dc177f114b5425c036ec397",
+  "product": {
+    "Dockerfile": {
+      "sha256": "4076c47637b62bfd831f57d4ced712d4fa14f7f3979f3c4b0c87f55749d9e27c",
+      "git_mode": "100644"
+    },
+    "app/services/proses_aktif.py": {
+      "sha256": "0473942ea29c6a1d10e7477bd853a610abf390f6cc07c3d3838527db48033627",
+      "git_mode": "100644"
+    },
+    "app/web/layar_riwayat.py": {
+      "sha256": "ec58475b53740c24fa357f536b43160241477149ed92feb24035d0616bf29a71",
+      "git_mode": "100644"
+    },
+    "app/web/riwayat_jeda_api.py": {
+      "sha256": "411e7d0ac54d679159721090e674bf6e4ac2441ba582a0651bd64731c4f75e7a",
+      "git_mode": "100644"
+    },
+    "app/web/riwayat_jeda_rust.py": {
+      "sha256": "32a29ad81adac1013bfc68deff2c34b30cf257d93703223c78cc031f96b50ae3",
+      "git_mode": "100644"
+    },
+    "app/web/riwayat_navigasi_frontend.py": {
+      "sha256": "7b27835b920eaec83742ceec489971f6055aaefba5aac5097ce0591f49b76dd4",
+      "git_mode": "100644"
+    },
+    "backend/src/bootstrap/riwayat_navigasi.rs": {
+      "sha256": "ccf7101ba7bdd3483104f7871111dc9c0dd19000e4bb7400106bcabd52e67c65",
+      "git_mode": "100644"
+    },
+    "backend/src/persistence/dao/riwayat_jeda_pengeringan.rs": {
+      "sha256": "bdb5ec356444bfdd6af2bac4ce1de482c0ac422f347cb204c706e44f105ee547",
+      "git_mode": "100644"
+    },
+    "backend/src/persistence/repositories/riwayat_jeda_pengeringan.rs": {
+      "sha256": "20d53361d74d2427ca33f4594939886a57f8bc68284ffe429ddba1262195eded",
+      "git_mode": "100644"
+    },
+    "backend/src/persistence/riwayat_navigasi/mod.rs": {
+      "sha256": "38798c3ee3f2516bd5a231bf8d600988a32c3ee610ae6fff16d859d9135b9669",
+      "git_mode": "100644"
+    },
+    "backend/src/presentation/endpoints/riwayat_jeda_pengeringan.rs": {
+      "sha256": "66625247230651a6a0cfe8d737740181e0436a10a1ad7fb0be1764723038c6b4",
+      "git_mode": "100644"
+    },
+    "backend/src/presentation/riwayat_navigasi/mod.rs": {
+      "sha256": "bbbb9dea6b87e228ebda5b11dfc7ca951c8ee754bc6a4163591b033362a6706f",
+      "git_mode": "100644"
+    },
+    "contracts/openapi/riwayat-jeda-pengeringan-rest-v1.json": {
+      "sha256": "d46dc5ba6b4412b797b47ac1ca47b0622b216514f0abfa6902952deaa2ffb109",
+      "git_mode": "100644"
+    },
+    "contracts/openapi/riwayat-jeda-pengeringan-v1.json": {
+      "sha256": "1f2ede14923a0fb04fde96974c5d88150c1ce53783afed097c1105672e8a3ba9",
+      "git_mode": "100644"
+    },
+    "frontend/riwayat-navigasi/dist/riwayat-nav.js": {
+      "sha256": "c4c662ca877d57339c431dfa6bf1c3c7b8fb5662966cd834de82e942ad848005",
+      "git_mode": "100644"
+    },
+    "frontend/riwayat-navigasi/src/jeda.tsx": {
+      "sha256": "ab71ab70b37945202374eed62d27cd2cf2079b0a4455ee4e060210ba6ce3a95f",
+      "git_mode": "100644"
+    }
+  },
+  "paths": [
+    ".github/workflows/uji-rust-pelanggan.yml",
+    "Dockerfile",
+    "app/services/proses_aktif.py",
+    "app/web/layar_riwayat.py",
+    "app/web/riwayat_jeda_api.py",
+    "app/web/riwayat_jeda_rust.py",
+    "app/web/riwayat_navigasi_frontend.py",
+    "backend/src/bootstrap/riwayat_navigasi.rs",
+    "backend/src/persistence/dao/riwayat_jeda_pengeringan.rs",
+    "backend/src/persistence/repositories/riwayat_jeda_pengeringan.rs",
+    "backend/src/persistence/riwayat_navigasi/mod.rs",
+    "backend/src/presentation/endpoints/riwayat_jeda_pengeringan.rs",
+    "backend/src/presentation/riwayat_navigasi/mod.rs",
+    "contracts/openapi/riwayat-jeda-pengeringan-rest-v1.json",
+    "contracts/openapi/riwayat-jeda-pengeringan-v1.json",
+    "frontend/riwayat-navigasi/dist/riwayat-nav.js",
+    "frontend/riwayat-navigasi/src/jeda.tsx",
+    "gate/drying-contract.json",
+    "tools/drying_gate/complete_fixture.py",
+    "tools/drying_gate/fixture.py",
+    "tools/drying_gate/image_gate.py",
+    "tools/drying_gate/worker.py"
+  ],
+  "hashes": {
+    ".github/workflows/uji-rust-pelanggan.yml": "83f3f1d882aa29ba7c52c1eee2e8316a20de78a85490b86d865c9ef7a3f77793",
+    "Dockerfile": "4076c47637b62bfd831f57d4ced712d4fa14f7f3979f3c4b0c87f55749d9e27c",
+    "app/services/proses_aktif.py": "0473942ea29c6a1d10e7477bd853a610abf390f6cc07c3d3838527db48033627",
+    "app/web/layar_riwayat.py": "ec58475b53740c24fa357f536b43160241477149ed92feb24035d0616bf29a71",
+    "app/web/riwayat_jeda_api.py": "411e7d0ac54d679159721090e674bf6e4ac2441ba582a0651bd64731c4f75e7a",
+    "app/web/riwayat_jeda_rust.py": "32a29ad81adac1013bfc68deff2c34b30cf257d93703223c78cc031f96b50ae3",
+    "app/web/riwayat_navigasi_frontend.py": "7b27835b920eaec83742ceec489971f6055aaefba5aac5097ce0591f49b76dd4",
+    "backend/src/bootstrap/riwayat_navigasi.rs": "ccf7101ba7bdd3483104f7871111dc9c0dd19000e4bb7400106bcabd52e67c65",
+    "backend/src/persistence/dao/riwayat_jeda_pengeringan.rs": "bdb5ec356444bfdd6af2bac4ce1de482c0ac422f347cb204c706e44f105ee547",
+    "backend/src/persistence/repositories/riwayat_jeda_pengeringan.rs": "20d53361d74d2427ca33f4594939886a57f8bc68284ffe429ddba1262195eded",
+    "backend/src/persistence/riwayat_navigasi/mod.rs": "38798c3ee3f2516bd5a231bf8d600988a32c3ee610ae6fff16d859d9135b9669",
+    "backend/src/presentation/endpoints/riwayat_jeda_pengeringan.rs": "66625247230651a6a0cfe8d737740181e0436a10a1ad7fb0be1764723038c6b4",
+    "backend/src/presentation/riwayat_navigasi/mod.rs": "bbbb9dea6b87e228ebda5b11dfc7ca951c8ee754bc6a4163591b033362a6706f",
+    "contracts/openapi/riwayat-jeda-pengeringan-rest-v1.json": "d46dc5ba6b4412b797b47ac1ca47b0622b216514f0abfa6902952deaa2ffb109",
+    "contracts/openapi/riwayat-jeda-pengeringan-v1.json": "1f2ede14923a0fb04fde96974c5d88150c1ce53783afed097c1105672e8a3ba9",
+    "frontend/riwayat-navigasi/dist/riwayat-nav.js": "c4c662ca877d57339c431dfa6bf1c3c7b8fb5662966cd834de82e942ad848005",
+    "frontend/riwayat-navigasi/src/jeda.tsx": "ab71ab70b37945202374eed62d27cd2cf2079b0a4455ee4e060210ba6ce3a95f",
+    "tools/drying_gate/complete_fixture.py": "ee35132b188872eeae62fd078ea31eed41d246b530bf804fc547dde9eb3f5d6c",
+    "tools/drying_gate/fixture.py": "53981374f3ff40b64367000af7c63642ecf94e0977c5a5801700b7fab30005ce",
+    "tools/drying_gate/image_gate.py": "2502b6bd39416005713691cf1d108bc57de6c856e0d6e90aa1a9b9a88614f2cc",
+    "tools/drying_gate/worker.py": "7ffcf5df9bca0c0b0edd372fdeae4e0a7f892152b0d73862bb39e26dc2753dba"
+  },
+  "job_minutes": 70,
+  "active_seconds": 3600,
+  "profile": {
+    "owner_accepted": true,
+    "lots_per_company": 8,
+    "pauses_per_lot": 250,
+    "rows_per_company": 2000,
+    "history_years": 5,
+    "pages": [
+      1,
+      7,
+      13
+    ],
+    "reader_concurrency": 1,
+    "companies": [
+      141,
+      142
+    ]
+  },
+  "no_production_data": true,
+  "no_artifact_or_cache_upload": true,
+  "source_version_rollback": "rebuild of released13d from same pinned recipe, not historical deployment image bytes",
+  "scope": "one manual OCI/hash/load, active drying reader, two synthetic companies, WebKit, default-off/native and restored active flag, old-source image recovery, fingerprint and owned cleanup; prior G/S proofs unchanged",
+  "historical_strict_verifier": "UNCHANGED_HOLD; owner250ms acceptance waiver retained"
+}

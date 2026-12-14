@@ -746,3 +746,62 @@ jobs:
         run: >-
           python3 -B candidate/tools/gs_gate/resource_gate.py finalize
           --base baseline --candidate candidate --out "$GS_RESOURCE_ROOT"
+
+  pengeringan-linux:
+    name: Completed drying active migration image delta — no deploy
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hadimulyautama/penggilingan-beras' &&
+      github.ref == 'refs/heads/codex/padiflow-pengeringan-gate-20261214' &&
+      github.run_attempt == '1' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    concurrency:
+      group: padiflow-pengeringan-image-gate
+      cancel-in-progress: false
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      DRYING_SCOPE: ${{ inputs.cakupan }}
+    steps:
+      - name: Initialize owned receipt path
+        id: drying_paths
+        timeout-minutes: 1
+        run: |
+          printf 'DRYING_ROOT=%s\n' "$RUNNER_TEMP/gs-gate-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+          python3 - <<'PYTHON'
+          import os,pathlib
+          r=pathlib.Path(os.environ['RUNNER_TEMP'])/('gs-gate-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT'])
+          r.mkdir(mode=0o700,exist_ok=False)
+          PYTHON
+      - name: Checkout released baseline without stored credentials
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 13d53c81240be55e8c106813fea738e37257d8f8
+          path: baseline
+          persist-credentials: false
+      - name: Checkout exact dispatch without stored credentials
+        id: drying_checkout
+        timeout-minutes: 1
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check exact source tooling and product scope
+        timeout-minutes: 1
+        run: python3 -B candidate/tools/drying_gate/image_gate.py preflight --base baseline --candidate candidate --out "$DRYING_ROOT"
+      - name: One isolated image migration gate
+        timeout-minutes: 60
+        run: python3 -B candidate/tools/drying_gate/image_gate.py run --base baseline --candidate candidate --out "$DRYING_ROOT"
+      - name: Always clean invocation-owned resources
+        if: ${{ always() && steps.drying_paths.outcome == 'success' && steps.drying_checkout.outcome == 'success' }}
+        timeout-minutes: 5
+        run: python3 -B candidate/tools/drying_gate/image_gate.py cleanup --base baseline --candidate candidate --out "$DRYING_ROOT"
+      - name: Emit aggregate receipts only after cleanup
+        if: ${{ always() && steps.drying_paths.outcome == 'success' && steps.drying_checkout.outcome == 'success' }}
+        timeout-minutes: 1
+        run: python3 -B candidate/tools/drying_gate/image_gate.py report --base baseline --candidate candidate --out "$DRYING_ROOT"
