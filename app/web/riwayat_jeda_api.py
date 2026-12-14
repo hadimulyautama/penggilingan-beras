@@ -34,3 +34,17 @@ async def jeda_sosoh(process_id:int,request:Request):
     except ButuhLogin:return answer({"detail":"Sesi diperlukan."},401)
     except AksesDitolak:return answer({"detail":"Akses tidak tersedia."},403)
     except HTTPException as e:return answer({"detail":str(e.detail)},e.status_code)
+
+@router.get("/api/padiflow/v1/riwayat/pengeringan/{process_id}/jeda")
+async def jeda_pengeringan(process_id:int,request:Request):
+    try:
+        akun=await butuh_akun(request)
+        from app.web.portal.scope import is_customer_read
+        from app.web.api import _is_jenis_operator
+        if is_customer_read(request) or not await _is_jenis_operator(akun.user,"pengeringan"):
+            raise HTTPException(403,"Riwayat jeda tidak tersedia untuk konteks ini.")
+        if os.environ.get("PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_REST","0")!="1":raise HTTPException(503,"Riwayat jeda belum dapat dibaca.")
+        return answer(await riwayat_jeda_rust.baca(request,akun,process_id,jenis="pengeringan",rest=True))
+    except ButuhLogin:return answer({"detail":"Sesi diperlukan."},401)
+    except AksesDitolak:return answer({"detail":"Akses tidak tersedia."},403)
+    except HTTPException as e:return answer({"detail":str(e.detail)},e.status_code)

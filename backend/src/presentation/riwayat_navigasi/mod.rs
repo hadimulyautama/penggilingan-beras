@@ -15,3 +15,7 @@ pub mod jeda_controller;
 #[cfg(feature="laravel-http")]
 #[path="../endpoints/riwayat_jeda.rs"]
 pub mod jeda_endpoint;
+
+#[cfg(feature="laravel-http")]
+#[path="../endpoints/riwayat_jeda_pengeringan.rs"]
+pub mod jeda_pengeringan_endpoint;

@@ -46,7 +46,7 @@ export function mountJeda(){
  for(const [el,root] of roots)if(!el.isConnected){root.unmount();roots.delete(el);}
  document.querySelectorAll<HTMLElement>("section[data-jeda-rest]").forEach(el=>{
   if(roots.has(el))return;
-  try {const endpoint=el.dataset.jedaRest||"",match=endpoint.match(/^\/api\/padiflow\/v1\/riwayat\/(giling|sosoh)\/([1-9]\d*)\/jeda$/);if(!match)throw Error("Invalid endpoint");
+  try {const endpoint=el.dataset.jedaRest||"",match=endpoint.match(/^\/api\/padiflow\/v1\/riwayat\/(giling|sosoh|pengeringan)\/([1-9]\d*)\/jeda$/);if(!match)throw Error("Invalid endpoint");
    const seed=checked(JSON.parse(el.dataset.jedaSeed||"null")),root=createRoot(el);roots.set(el,root);root.render(<Jeda el={el} seed={seed} endpoint={endpoint} path={"/riwayat-"+match[1]+"/"+match[2]}/>);
   }catch{/* Canonical server HTML remains intact if configuration is unsupported. */}
  });

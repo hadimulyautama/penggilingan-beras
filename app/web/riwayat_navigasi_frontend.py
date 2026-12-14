@@ -15,7 +15,7 @@ def pasang(app):
     class NavigationLoader(BaseLoader):
         def get_source(self,environment,template):
             source,name,uptodate=base.get_source(environment,template)
-            if template=="_riwayat_jeda.html" and (os.environ.get("PADIFLOW_RIWAYAT_JEDA_REACT","0")=="1" or os.environ.get("PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT","0")=="1"):
+            if template=="_riwayat_jeda.html" and (os.environ.get("PADIFLOW_RIWAYAT_JEDA_REACT","0")=="1" or os.environ.get("PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT","0")=="1" or os.environ.get("PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_REACT","0")=="1"):
                 source=source.replace('aria-label="Riwayat jeda proses"', 'aria-label="Riwayat jeda proses" {% if request.state.jeda_rest_url %}data-jeda-rest="{{ request.state.jeda_rest_url }}" data-jeda-seed="{{ riwayat | tojson | forceescape }}"{% endif %}',1)
             if template=="base.html":
                 # App bootstrap stays outside the native content markers.

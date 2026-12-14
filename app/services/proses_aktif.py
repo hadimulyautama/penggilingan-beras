@@ -101,7 +101,7 @@ async def _log(db, model, fk, pid, waktu, pembuat, judul, kolom, format_baris,
                 keterangan=keterangan)
 
 
-async def rincian(db, *, jenis, model, kartu, params):
+async def rincian(db, *, jenis, model, kartu, params, jeda_riwayat=None):
     pemilik = await nama_pemilik_banyak(db, [model.jasa_id])
     pencatat = await db.get(User, model.created_by)
     mulai = (model.waktu_mulai_pengeringan if jenis in ("pengeringan", "pendinginan")
@@ -283,7 +283,8 @@ async def rincian(db, *, jenis, model, kartu, params):
         from app.services.qc_sosoh import data_proses
         d["qc_sosoh"] = await data_proses(db, model)
     from app.services.riwayat_jeda import riwayat_jeda
-    d["jeda_riwayat"] = await riwayat_jeda(db, jenis=jeda_jenis, id_=model.id, params=params)
+    d["jeda_riwayat"] = (await riwayat_jeda(db, jenis=jeda_jenis, id_=model.id, params=params)
+                          if jeda_riwayat is None else jeda_riwayat)
     return d
 
 

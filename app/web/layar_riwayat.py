@@ -510,12 +510,16 @@ async def detail_riwayat_pengeringan(lot_id: int, request: Request,
             proses = berjalan.Baris(kode=lot.kode_lot, isi="Riwayat pendinginan", keadaan="selesai",
                                     nilai=lot.kode_lot, fase="dryer", judul="Pendinginan")
         await lengkapi(db, [proses])
-        detail = await proses_aktif.rincian(db, jenis="pendinginan", model=lot, kartu=proses, params=request.query_params)
+        from app.web import riwayat_jeda_rust
+        jeda_baca = (await riwayat_jeda_rust.baca(request, akun, lot_id, jenis="pengeringan")
+                     if not is_customer_read(request) and riwayat_jeda_rust.aktif("pengeringan") else None)
+        detail = await proses_aktif.rincian(db, jenis="pendinginan", model=lot, kartu=proses,
+                                          params=request.query_params, jeda_riwayat=jeda_baca)
         await lengkapi_pendinginan(db, lot=lot, detail=detail, riwayat=kartu[0])
     dasar = request.url.remove_query_params(["buka", "nilai"])
     def halaman(parameter, nomor):
         return str(dasar.include_query_params(**{parameter: nomor}))
-    return await render_laci(
+    response = await render_laci(
         request, "riwayat_pengeringan_detail.html", d=detail, proses=proses, k=kartu[0],
         tab_pengeringan=(request.query_params.get("tab_detail") if request.query_params.get("tab_detail") in
                         {"ringkasan", "bahan", "pengukuran", "riwayat"} else
@@ -527,6 +531,8 @@ async def detail_riwayat_pengeringan(lot_id: int, request: Request,
         alamat=request.url.path, halaman_proses=halaman, buka=request.query_params.get("buka") or "",
         nilai=request.query_params.get("nilai") or "",
     )
+
+    return riwayat_jeda_rust.tandai(response, request)
 
 
 def _pdf_pengeringan(data: dict) -> bytes:

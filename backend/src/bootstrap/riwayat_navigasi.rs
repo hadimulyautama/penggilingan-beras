@@ -36,6 +36,8 @@ pub fn configure() -> laravel::foundation::ApplicationBuilder {
                 route.post("/v1/riwayat/jeda-sosoh",presentation::jeda_endpoint::baca_sosoh);
                 route.post("/v1/riwayat/jeda-giling-rest",presentation::jeda_endpoint::baca_rest_giling);
                 route.post("/v1/riwayat/jeda-sosoh-rest",presentation::jeda_endpoint::baca_rest_sosoh);
+                route.post("/v1/riwayat/jeda-pengeringan",presentation::jeda_pengeringan_endpoint::baca);
+                route.post("/v1/riwayat/jeda-pengeringan-rest",presentation::jeda_pengeringan_endpoint::baca_rest);
             });
             router.health("/up");
         })
