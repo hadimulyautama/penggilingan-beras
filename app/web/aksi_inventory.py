@@ -1159,7 +1159,7 @@ async def timbang_keluar_aktif(induk: str = "",
     wajib(can_see_financials(user))
     from app.models import OutgoingRecord
     from app.penggilingan.gudang1.services.timbang_link import tiket_keluar_aktif
-    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket
+    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket, tiket_yang_digantikan
 
     sejak = tanggal_awal_pilihan_tiket()
 
@@ -1182,7 +1182,8 @@ async def timbang_keluar_aktif(induk: str = "",
             if total < bk.MUATAN_KECIL_TANPA_TIKET_KG:
                 return []
         tk = await tiket_keluar_aktif(db)
-    tk = [t for t in tk if t["tanggal"] >= sejak]
+        diganti = await tiket_yang_digantikan(db, [t["id"] for t in tk])
+    tk = [t for t in tk if t["tanggal"] >= sejak and t["id"] not in diganti]
     # Dalam batas umur pilihan, transaksi terpilih dicocokkan lewat nama pembeli.
     # Perbedaan bobot tetap diperiksa dan dilaporkan saat verifikasi.
     if nama_pembeli:
@@ -1510,7 +1511,7 @@ def _id(nilai: str | None) -> int:
 async def tiket_armada(induk: str = "", user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Hanya tiket bebas. Tiket terpasang dibaca di detail, bukan dipilih ulang."""
     from sqlalchemy import text
-    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket
+    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket, SQL_SUDAH_DIGANTIKAN
     wajib(can_see_financials(user))
     sejak = tanggal_awal_pilihan_tiket()
     async with SessionLocal() as db:
@@ -1522,13 +1523,14 @@ async def tiket_armada(induk: str = "", user: User = Depends(pengguna_aksi)) -> 
             if rec is None:
                 return []
             pid = None if rec.kiriman_id else rec.pelanggan_id
-        rows = (await db.execute(text("""
+        rows = (await db.execute(text(f"""
             SELECT t.id,t.kode,t.nomor_polisi,t.timbang1_kg,
                    COALESCE(p.nama_pelanggan,t.pihak_nama,'') AS pelanggan
             FROM timbangan_transaksi t LEFT JOIN pelanggan p ON p.id=t.pelanggan_id
             WHERE t.arah='KELUAR' AND t.status_transaksi='AKTIF'
               AND t.status_tiket IN ('TERBUKA','SELESAI')
               AND t.tanggal >= :sejak
+              AND NOT {SQL_SUDAH_DIGANTIKAN}
               AND t.nomor_polisi IS NOT NULL AND t.timbang1_kg IS NOT NULL
               AND (CAST(:pid AS INTEGER) IS NULL OR t.pelanggan_id IS NULL OR t.pelanggan_id=:pid)
               AND NOT EXISTS (SELECT 1 FROM outgoing_records o
