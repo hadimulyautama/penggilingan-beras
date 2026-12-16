@@ -67,7 +67,8 @@ async def rincian(db, jenis, sumber, berat=None, silo='', jumlah_karung=None):
                 or row.jasa_id != owner or sku is None or sku.kategori != kategori
                 or row.rice_quality_standard_id != std_id):
             raise ValueError('Sumber curah tidak cocok dengan jenis dan pemilik stok.')
-        saldo = float(row.berat_total_kg)
+        from app.services.beras_curah_keluar import saldo_baris
+        saldo = float(await saldo_baris(db,row))
         rows.append(dict(**await identitas(db, row.source_id if row.source_type == 'polishing' else None,
                                           row.source_type, row.source_id, row.id), kg=saldo, karung=None))
     elif asal.startswith('sku:'):

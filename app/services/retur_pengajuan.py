@@ -31,7 +31,7 @@ def bentuk_stok(muatan):
     if 'format_retur' not in muatan and 'bentuk_stok' not in muatan:
         return 'kemasan'
     if (muatan.get('format_retur') != 2 or muatan.get('bentuk_stok') != 'curah'
-            or muatan.get('item_type') != 'finished_goods'):
+            or muatan.get('item_type') not in ('finished_goods','fg_curah')):
         raise ValueError('Format penerimaan retur belum didukung. Periksa versi aplikasi.')
     return 'curah'
 
@@ -146,8 +146,9 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
         raise ValueError('Item bukan bagian dari pengiriman asal.')
     hasil = []
     for item in items:
-        bentuk = (bentuk_item or {}).get(item.id, 'kemasan')
-        if bentuk not in ('kemasan', 'curah') or (bentuk == 'curah' and item.item_type != 'finished_goods'):
+        bentuk = (bentuk_item or {}).get(item.id, 'curah' if item.item_type=='fg_curah' else 'kemasan')
+        if item.item_type=='fg_curah' and bentuk!='curah':raise ValueError('Beras curah dikembalikan dalam kg, bukan karung.')
+        if bentuk not in ('kemasan', 'curah') or (bentuk == 'curah' and item.item_type not in ('finished_goods','fg_curah')):
             raise ValueError('Bentuk penerimaan retur tidak sah untuk barang asal.')
         if bentuk == 'curah' and not RETUR_AKTUAL_AKTIF:
             raise ValueError(PESAN_AKTUAL_NONAKTIF)
@@ -177,6 +178,10 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
                 count = int(nilai)
                 berat = Decimal(str(ukuran.ukuran_kg)) * count
             material_id, ukuran_id = sku.packaging_material_id, sku.package_size_id
+        elif item.item_type=='fg_curah':
+            sku=await db.get(ProductSku,item.product_sku_id)
+            if not sku or sku.kategori not in ('beras_putih','beras_b'):raise ValueError('Identitas beras curah asal tidak sah.')
+            berat=nilai;count=0
         elif item.item_type in ('pk_langsung', 'pk_g2', 'gabah_langsung', 'byproduct_curah'):
             if ((item.item_type == 'pk_langsung' and item.milling_process_id is None)
                     or (item.item_type == 'gabah_langsung' and item.gabah_kering_lot_id is None)

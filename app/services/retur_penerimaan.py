@@ -143,7 +143,7 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         db.add(item); await db.flush()
         stock = None
         stock_type = None
-        if asal_item.item_type == 'finished_goods':
+        if asal_item.item_type in ('finished_goods','fg_curah'):
             stock = FinishedGoodsStock(product_sku_id=asal_item.product_sku_id,
                 rice_quality_standard_id=asal_item.rice_quality_standard_id,
                 source_type='retur', source_id=receipt.id, jumlah_karung=pengajuan.karung_stok(m),

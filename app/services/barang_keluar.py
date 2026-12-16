@@ -63,7 +63,7 @@ TIPE_KABAR = "barang_keluar"
 #: tugasnya — dihitung aplikasi, BUKAN dipilih Admin (usul QA, dan benar):
 #: perintah yang mendarat di layar yang salah akan berdiri di sana sampai
 #: seseorang menelepon.
-GUDANG_ITEM = {"finished_goods": G2, "byproduct_curah": G2, "pk_langsung": G1,
+GUDANG_ITEM = {"finished_goods": G2, "fg_curah": G2, "byproduct_curah": G2, "pk_langsung": G1,
                "pk_g2": G2, "gabah_langsung": G1}
 
 
@@ -273,7 +273,7 @@ async def _sudah_dipesan(db: AsyncSession, *, sku_id=None, std_id=None,
                OutgoingRecord.id == OutgoingItem.outgoing_record_id)
          .where(OutgoingRecord.status == OUT_PERINTAH))
     if sku_id is not None:
-        q = q.where(OutgoingItem.product_sku_id == sku_id)
+        q = q.where(OutgoingItem.product_sku_id == sku_id, OutgoingItem.item_type == "finished_goods")
         q = (q.where(OutgoingItem.rice_quality_standard_id.is_(None))
              if std_id is None
              else q.where(OutgoingItem.rice_quality_standard_id == std_id))
@@ -343,6 +343,13 @@ def baris_dari_item(it: OutgoingItem, *, jumlah_karung=None, berat_kg=None
         jasa_id=it.jasa_id)
 
 
+def _pastikan_curah_lokal(ada_curah,total,*,jasa=False,kiriman=False,tiket=False):
+    # Integrasi timbang existing belum memiliki tipe ini. Jalur baru memakai
+    # penyerahan kecil PadiFlow; kontrak integrasi dan barang lama tetap.
+    if ada_curah and (jasa or kiriman or tiket or not 0 < total < MUATAN_KECIL_TANPA_TIKET_KG):
+        raise BarangKeluarError("Beras curah tercatat memakai Konfirmasi barang keluar di PadiFlow: satu pelanggan, total di bawah 200 kg, tanpa tiket timbang.")
+
+
 async def tersedia(db: AsyncSession, b: BarisPerintah,
                    *, abaikan_pesanan: bool = False, warehouse_id=None) -> tuple[float, str]:
     """(kg yang benar-benar bisa keluar, nama barangnya).
@@ -362,6 +369,15 @@ async def tersedia(db: AsyncSession, b: BarisPerintah,
     from app.services.cakupan_fasilitas import KonteksGudang
     wid=warehouse_id if warehouse_id is not None else await db.scalar(select(Warehouse.id).where(Warehouse.kode_fungsi=='g2'))
     scope=KonteksGudang(role='operator',default_warehouse_id=wid or -1,id=0,stock_warehouse_filter=wid or -1)
+    if b.tipe == "fg_curah":
+        from decimal import Decimal
+        from app.services.beras_curah_keluar import sumber,nama
+        from app.models import ProductSku
+        sku_curah=await db.get(ProductSku,b.sku_id)
+        if not sku_curah or sku_curah.kategori not in ('beras_putih','beras_b'):
+            raise BarangKeluarError("Pilih beras curah tercatat yang sah.")
+        rows=await sumber(db,b.sku_id,b.std_id,b.jasa_id,user=scope,pending=not abaikan_pesanan)
+        return float(sum((n for _,n,_ in rows),Decimal(0))), await nama(db,b.sku_id,b.std_id)
     if b.tipe == "finished_goods":
         # Milik siapa yang dihitung mengikuti perintahnya: penjualan pabrik
         # membaca stok pabrik, pengambilan jasa membaca barang pesanan itu.
@@ -897,14 +913,14 @@ async def buat_perintah(
             raise BarangKeluarError("Jumlah barang harus lebih dari nol.")
         ada, nama = await tersedia(db, b)
         # Baris berulang dalam satu formulir memakai saldo yang sama juga.
-        sumber = ((b.sku_id, b.std_id) if b.tipe == "finished_goods" else
+        sumber = ((b.sku_id, b.std_id) if b.tipe in ("finished_goods", "fg_curah") else
                   (b.jenis,) if b.tipe == "byproduct_curah" else
                   (b.silo_id,) if b.tipe == "pk_g2" else
                   (b.gabah_kering_lot_id,) if b.tipe == "gabah_langsung" else
                   (b.milling_process_id,))
         kunci = (b.tipe, b.jasa_id, *sumber)
         ada -= dicadangkan.get(kunci, 0.0)
-        if berat > ada + 0.5:
+        if berat > ada + (0.000001 if b.tipe == 'fg_curah' else 0.5):
             raise BarangKeluarError(
                 f"{nama} tinggal {_kg(ada)} kg yang bisa keluar — tak bisa "
                 f"memerintahkan {_kg(berat)} kg. (Yang sudah diperintahkan "
@@ -926,6 +942,10 @@ async def buat_perintah(
             if cadangan_hasil_samping[key] > saldo_total + 0.5:
                 raise BarangKeluarError(f"{nama} tinggal {_kg(saldo_total)} kg dari saldo gabungan kemasan dan curah.")
         dihitung.append((b, berat, karung))
+
+    _pastikan_curah_lokal(any(b.tipe == 'fg_curah' for b,_,_ in dihitung),
+        sum(kg for _,kg,_ in dihitung),jasa=any(b.jasa_id is not None for b in baris),
+        kiriman=_kiriman is not None,tiket=tiket_armada_id is not None)
 
     # `rec.jasa_id`: satu nilai kalau SELURUH baris kebetulan satu pesanan
     # (termasuk jalur banyak-pesanan yang kebetulan cuma dipakai satu — tetap
@@ -1045,6 +1065,8 @@ async def buat_kiriman(db, *, user, kelompok, tiket_armada_id=None,
     await _kunci_saldo_keluar(db)
     if not kelompok:
         raise BarangKeluarError("Pilih minimal satu pelanggan beserta barangnya.")
+    if len(kelompok) != 1 and any(b.tipe == 'fg_curah' for _,bs in kelompok for b in bs):
+        _pastikan_curah_lokal(True,1,kiriman=True)
     ids = [pid for pid, _ in kelompok]
     if len(ids) != len(set(ids)):
         raise BarangKeluarError("Pelanggan yang sama muncul dua kali. Tambahkan barang pada kelompok yang sudah ada; isian tetap tersedia.")
@@ -1097,7 +1119,7 @@ def _item_sama(it: OutgoingItem, b: BarisPerintah) -> bool:
     """
     if it.item_type != b.tipe or it.jasa_id != b.jasa_id:
         return False
-    if b.tipe == "finished_goods":
+    if b.tipe in ("finished_goods", "fg_curah"):
         return (it.product_sku_id == b.sku_id
                 and it.rice_quality_standard_id == b.std_id)
     if b.tipe == "byproduct_curah":
@@ -1177,7 +1199,7 @@ async def tambah_baris(db: AsyncSession, *, user, rec_id: int,
     # Yang ditambah hanya target. Pesanan lain tetap dicadangkan agar
     # perubahan perintah tidak menjanjikan stok yang sama ke dua truk.
     ada, nama = await tersedia(db, baris, abaikan_pesanan=False)
-    if berat > ada + 0.5:
+    if berat > ada + (0.000001 if baris.tipe == 'fg_curah' else 0.5):
         raise BarangKeluarError(
             f"{nama} tinggal {_kg(ada)} kg yang bisa keluar — tak bisa "
             f"menambahkan {_kg(berat)} kg. "
@@ -1186,6 +1208,10 @@ async def tambah_baris(db: AsyncSession, *, user, rec_id: int,
     items = list((await db.execute(
         select(OutgoingItem).where(OutgoingItem.outgoing_record_id == rec.id)
     )).scalars().all())
+    _pastikan_curah_lokal(baris.tipe == 'fg_curah' or any(i.item_type == 'fg_curah' for i in items),
+        sum(float(i.berat_perintah_kg or 0) for i in items)+berat,
+        jasa=baris.jasa_id is not None or any(i.jasa_id is not None for i in items),
+        kiriman=rec.kiriman_id is not None,tiket=rec.timbangan_transaksi_id is not None)
     lama = next((i for i in items if _item_sama(i, baris)), None)
 
     if lama is not None:
@@ -1289,8 +1315,12 @@ async def ubah_baris_perintah(db: AsyncSession, *, user, rec_id: int,
             max(sebelumnya - aktual, 0) if rec.status == OUT_PERINTAH else 0)
         if tambahan > 0:
             ada, _ = await tersedia(db, b, abaikan_pesanan=False)
-            if tambahan > ada + 0.5:
+            if tambahan > ada + (0.000001 if b.tipe == 'fg_curah' else 0.5):
                 raise BarangKeluarError(f"{nama} tinggal {_kg(ada)} kg yang belum dicadangkan.")
+        _pastikan_curah_lokal(any(i.item_type == 'fg_curah' for i in items),
+            sum(float(i.berat_perintah_kg or 0) for i in items)-sebelumnya+berat,
+            jasa=any(i.jasa_id is not None for i in items),kiriman=rec.kiriman_id is not None,
+            tiket=rec.timbangan_transaksi_id is not None)
         it.berat_perintah_kg, it.jumlah_karung_perintah = berat, karung
         pesan = f"{nama}: target {_kg(sebelumnya)} → {_kg(berat)} kg"
     if rec.status == OUT_DIMUAT:
@@ -1407,7 +1437,7 @@ async def _kunci_muat(db, rec_id, *, dasar=None):
 
 
 def _sumber_muatan(b):
-    if b.tipe == 'finished_goods': return (b.tipe,b.jasa_id,b.sku_id,b.std_id)
+    if b.tipe in ('finished_goods','fg_curah'): return (b.tipe,b.jasa_id,b.sku_id,b.std_id)
     if b.tipe == 'byproduct_curah': return (b.tipe,b.jasa_id,b.jenis)
     if b.tipe == 'pk_langsung': return (b.tipe,b.jasa_id,b.milling_process_id)
     if b.tipe == 'gabah_langsung': return (b.tipe,b.jasa_id,b.gabah_kering_lot_id)
@@ -1438,7 +1468,7 @@ async def dampak_total_muatan(db, it, *, jumlah_karung=None, berat_kg=None,
     dipakai = terpakai if terpakai is not None else {}
     key = _sumber_muatan(b)
     bebas = ada-dipakai.get(key,0)
-    if delta > bebas+0.5:
+    if delta > bebas+(0.000001 if b.tipe == 'fg_curah' else 0.5):
         raise BarangKeluarError(f"{nama} tinggal {_kg(bebas)} kg sekarang — tak cukup untuk tambahan {_kg(delta)} kg. Stoknya berubah sejak perintah dibuat; muat yang ada dulu, atau mintakan koreksi ke Admin.")
     dipakai[key] = dipakai.get(key,0)+delta
     # Kemasan historis hasil samping dan curah memakai satu bahan yang sama.

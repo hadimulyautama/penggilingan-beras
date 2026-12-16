@@ -996,6 +996,8 @@ async def barang_bisa_keluar(user: User = Depends(pengguna_aksi)) -> list[dict]:
 
     out: list[dict] = []
     async with SessionLocal() as db:
+        from app.services.beras_curah_keluar import pilihan as pilihan_beras_curah
+        out.extend(await pilihan_beras_curah(db))
         bj_ = await barang_jadi_g2(db)
         kartu_produk = {k.jenis: k for k in await stok_produk(db)}
         for k in bj_.produk + bj_.samping:

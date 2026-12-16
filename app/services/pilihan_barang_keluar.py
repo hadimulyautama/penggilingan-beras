@@ -30,7 +30,19 @@ async def urai(db, pilih: str, jumlah) -> "bk.BarisPerintah":
     from math import isfinite
     if not isfinite(float(jumlah or 0)) or float(jumlah or 0) <= 0:
         raise bk.BarangKeluarError(f"Isi jumlah untuk '{pilih}' lebih dari 0.")
-    if pilih.startswith("cr:"):
+    if pilih.startswith("bc:"):
+        bagian=pilih[3:].split('|')
+        if (len(bagian)!=2 or not bagian[0].isascii() or not bagian[0].isdigit()
+                or not 1<=int(bagian[0])<=2147483647 or bagian[1] and
+                (not bagian[1].isascii() or not bagian[1].isdigit() or not 1<=int(bagian[1])<=2147483647)):
+            raise bk.BarangKeluarError("Pilih beras curah tercatat yang sah.")
+        from decimal import Decimal
+        n=Decimal(str(jumlah))
+        if n!=n.quantize(Decimal('.01')):
+            raise bk.BarangKeluarError("Berat beras curah paling banyak dua desimal kg.")
+        b=bk.BarisPerintah(tipe="fg_curah",sku_id=int(bagian[0]),
+            std_id=int(bagian[1]) if bagian[1] else None,berat_kg=float(n))
+    elif pilih.startswith("cr:"):
         # Curah DIKETIK DALAM KG. Jumlahnya tak pernah diturunkan dari karung
         # sebab ia memang tak berkarung; `tersedia()` yang menjaga batasnya,
         # dan penolakannya menyebut angkanya.

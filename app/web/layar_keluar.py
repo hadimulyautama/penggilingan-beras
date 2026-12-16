@@ -449,7 +449,11 @@ async def _nama_barang(db, baris) -> dict[int, str]:
             # ini yang turun ke baris berikutnya cuma kata "kg" — satu suku
             # kata menggantung sendirian, rupa yang sudah dikeluhkan pemilik di
             # kartu Stok Produk.
-            keluar[it.id] = f"{nama_produk(j)} · {merek or 'Tanpa merek'} · {bahan} {ukuran}\u00a0kg"
+            if it.item_type == "fg_curah":
+                from app.services.beras_curah_keluar import nama_curah
+                keluar[it.id] = nama_curah(kategori,mutu.get(it.rice_quality_standard_id),merek)
+            else:
+                keluar[it.id] = f"{nama_produk(j)} · {merek or 'Tanpa merek'} · {bahan} {ukuran}\u00a0kg"
     return keluar
 
 

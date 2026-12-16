@@ -60,7 +60,8 @@ def sumber(b):
 
 
 async def pilihan(db,i):
-    if i.item_type=='finished_goods':v=f'bj:{i.product_sku_id}|{i.rice_quality_standard_id or ""}'
+    if i.item_type=='fg_curah':v=f'bc:{i.product_sku_id}|{i.rice_quality_standard_id or ""}'
+    elif i.item_type=='finished_goods':v=f'bj:{i.product_sku_id}|{i.rice_quality_standard_id or ""}'
     elif i.item_type=='byproduct_curah':v='cr:'+i.jenis_byproduct
     elif i.item_type=='pk_g2':v='g2:tumpukan' if i.silo_id is None else f'g2:silo:{i.silo_id}'
     elif i.item_type=='pk_langsung':

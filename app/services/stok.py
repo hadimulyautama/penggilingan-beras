@@ -1708,7 +1708,7 @@ async def stok_produk(db: AsyncSession, *,
         # truk boleh menggabung beberapa pesanan satu pelanggan, dan
         # `OutgoingRecord.jasa_id` NULL pada transaksi semacam itu akan
         # membuat pengambilannya hilang dari "keluar" sama sekali.
-        .where(OutgoingItem.item_type.in_(("finished_goods", "byproduct_curah")),
+        .where(OutgoingItem.item_type.in_(("finished_goods", "byproduct_curah", "fg_curah")),
                milik_proc(OutgoingItem))
         .order_by(OutgoingRecord.waktu.desc())
     )).all():
@@ -1722,7 +1722,7 @@ async def stok_produk(db: AsyncSession, *,
             kode=kode, kg=float(kg), waktu=tgl,
             ket=(pembeli or None) if tipe == "finished_goods"
                 else " · ".join(x for x in (pembeli, "curah") if x)))
-        if tipe == "byproduct_curah":
+        if tipe in ("byproduct_curah", "fg_curah"):
             keluar_curah[j] = keluar_curah.get(j, 0.0) + float(kg)
 
     if jasa_id is None:
