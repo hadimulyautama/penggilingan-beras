@@ -381,7 +381,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '9216eecdc976b2021e385951e7e076bde025dfaf'
+          test "$(git rev-parse HEAD^)" = 'ce307a5b5256ffaf49431dea4501749ef7acb9bd'
           sha256sum -c <<'INPUTS'
           ece8a8e671b0a99de211c25f58515a4fc06a5384c16132452b5b5d59d8e2dd8c  app/web/layar_produk.py
           c19f40c8832466f0d344060a70a4e584c393475d24e34327ff77a7a595ebeaba  tests/pg/test_stok_kembali_habis.py
@@ -411,14 +411,13 @@ jobs:
         run: python -m pytest -q --tb=short -rA tests/pg/test_stok_kembali_habis_browser.py
       - name: Cleanup only owned fixture database
         if: always()
-        shell: python
+        env:
+          FIXTURE_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
         run: |
-          import asyncio,asyncpg,json
-          async def main():
-              c=await asyncpg.connect('postgresql://fixture:uji@127.0.0.1:5432/postgres')
-              await c.execute('DROP DATABASE IF EXISTS uji_stock_return_ui WITH (FORCE)')
-              n=await c.fetchval("SELECT count(*) FROM pg_database WHERE datname='uji_stock_return_ui'")
-              await c.close()
-              assert n==0
-              print('STOCK_RETURN_CLEANUP '+json.dumps({'owned_databases_remaining':n,'production_used':False,'artifacts_uploaded':False}))
-          asyncio.run(main())
+          set -euo pipefail
+          test -n "$FIXTURE_PG_CONTAINER"
+          docker exec -e PGPASSWORD=uji "$FIXTURE_PG_CONTAINER" psql -h 127.0.0.1 -U fixture -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS uji_stock_return_ui WITH (FORCE)'
+          n=$(docker exec -e PGPASSWORD=uji "$FIXTURE_PG_CONTAINER" psql -h 127.0.0.1 -U fixture -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_database WHERE datname='uji_stock_return_ui'")
+          test "$n" = 0
+          echo 'STOCK_RETURN_CLEANUP {"owned_databases_remaining":0,"production_used":false,"artifacts_uploaded":false}'
