@@ -75,24 +75,6 @@ async def bebas(db,row,jenis):
         # hanya karena pengeluarannya tidak berbentuk penjualan berkarung.
         if row.source_type=='polishing' and await db.scalar(select(HasilSampingKeSilo.id).where(HasilSampingKeSilo.polishing_process_id==row.source_id,HasilSampingKeSilo.jasa_id==row.jasa_id,lokasi(HasilSampingKeSilo)==wid).limit(1)):
             return D(0)
-        if jenis=='curah_barang':
-            sku=await db.get(ProductSku,row.product_sku_id)
-            places=await lokasi_banyak(db,FinishedGoodsStock,[r.id for r,_ in rows])
-            bulk=select(OutgoingItem).where(OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid,
-                ((OutgoingItem.item_type=='finished_goods') & (OutgoingItem.product_sku_id==row.product_sku_id) & (OutgoingItem.rice_quality_standard_id==row.rice_quality_standard_id) & (OutgoingItem.jumlah_karung==0)) |
-                ((OutgoingItem.item_type=='byproduct_curah') & (OutgoingItem.jenis_byproduct==sku.kategori)))
-            used=D(0);held=D(0)
-            for out in await many(db,('bulk_outgoing',row.product_sku_id,row.rice_quality_standard_id,row.jasa_id,wid),bulk):
-                used+=D(out.berat_kg)
-                record=await once(db,('outgoing_record',out.outgoing_record_id),lambda:db.get(OutgoingRecord,out.outgoing_record_id))
-                if record.status=='perintah':held+=max(D(0),D(out.berat_perintah_kg)-D(out.berat_kg))
-            ordered=sorted(rows,key=lambda x:(x[0].waktu_penempatan or x[0].waktu,x[0].id))
-            for candidate,n in ordered:
-                if places[candidate.id]['warehouse_id']!=wid:continue
-                take=min(D(n),used);used-=take;n=D(n)-take
-                take=min(n,held);held-=take;n-=take
-                if candidate.id==row.id:return n
-            return D(0)
         if jenis=='barang':
             wid=await once(db,('location','finished_goods_stock',row.id),lambda:db.scalar(select(lokasi(FinishedGoodsStock)).where(FinishedGoodsStock.id==row.id)))
             pending=await once(db,('pending_bags',row.product_sku_id,row.rice_quality_standard_id,row.jasa_id,wid),lambda:db.scalar(select(func.coalesce(func.sum(OutgoingItem.jumlah_karung_perintah-OutgoingItem.jumlah_karung),0)).join(OutgoingRecord).where(

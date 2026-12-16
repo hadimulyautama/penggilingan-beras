@@ -162,7 +162,9 @@ async def pilihan(db, tiket, sumber, *, kecuali=None):
                 item['nama']=await keluar._nama_sku(db,row.product_sku_id,row.rice_quality_standard_id)
                 item.update(product_sku_id=sku.id,rice_quality_standard_id=row.rice_quality_standard_id,jenis_produk=sku.kategori)
                 if row.curah_kemas_ulang:
-                    fisik=D(row.berat_total_kg)-D(row.retur_supplier_keluar_kg)
+                    from app.services.beras_curah_keluar import saldo_baris
+                    from app.services.retur_supplier_reservasi import terikat as alokasi_curah
+                    fisik=await saldo_baris(db,row)+await alokasi_curah(db,sumber=f'beras:{row.id}')
                     item['tipe_pool']='fg_curah'
                 else:
                     saldo=await barang_jadi.sisa_karung_per_sumber(db,sku.id,row.rice_quality_standard_id,source_type=None)

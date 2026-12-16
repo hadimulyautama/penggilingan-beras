@@ -57,7 +57,7 @@ def movement(model,fk,source_id):
         fk==source_id,model.dibatalkan_pada.is_(None)).correlate_except(model).scalar_subquery()
 
 
-def _ship(user,wid,owners,*,packed=False,bulk_fg=False,product=None):
+def _ship(user,wid,owners,*,packed=False,bulk_fg=False,product=None,include_pending=True):
     place=lokasi(I)
     if packed:
         actual=func.coalesce(I.jumlah_karung,0)
@@ -68,6 +68,7 @@ def _ship(user,wid,owners,*,packed=False,bulk_fg=False,product=None):
         actual=I.berat_kg
         pending=case((R.status=='perintah',plus(func.coalesce(I.berat_perintah_kg,0)-actual)),else_=0)
         unknown=literal(0)
+    if not include_pending:pending=literal(0);unknown=literal(0)
     keys=[I.jasa_id.label('owner'),place.label('warehouse')]
     groups=[I.jasa_id,place]
     if packed or bulk_fg:
@@ -75,10 +76,9 @@ def _ship(user,wid,owners,*,packed=False,bulk_fg=False,product=None):
         groups += [I.product_sku_id,I.rice_quality_standard_id]
     q=select(*keys,func.sum(actual+pending).label('used'),func.sum(unknown).label('invalid')).join(R,R.id==I.outgoing_record_id)
     q=q.where(owner_filter(I.jasa_id,owners),wh_filter(user,I,wid))
-    if packed or bulk_fg:
-        q=q.where(I.item_type=='finished_goods')
-        if bulk_fg:q=q.where(func.coalesce(I.jumlah_karung,0)==0,
-                           func.coalesce(I.jumlah_karung_perintah,0)==0)
+    if packed:q=q.where(I.item_type=='finished_goods')
+    elif bulk_fg:q=q.where(or_(I.item_type=='fg_curah',and_(I.item_type=='finished_goods',
+        func.coalesce(I.jumlah_karung,0)==0,func.coalesce(I.jumlah_karung_perintah,0)==0)))
     else:q=q.where(I.item_type=='byproduct_curah',I.jenis_byproduct==product)
     return q.group_by(*groups).subquery()
 
@@ -118,20 +118,20 @@ def packed(db,user,product,owners,*,wid=None,sku=None,std=None):
     return select(base).where(base.c.available>0)
 
 
-def bulk(db,user,product,owners,*,wid=None,include_process=True,include_fg=True):
+def bulk(db,user,product,owners,*,wid=None,include_process=True,include_fg=True,include_pending=True,include_holds=True):
     # Recorded loose FG first receives its own SKU dispatch deduction.
     f=select(F.id,literal('curah_barang').label('type'),source_time(F).label('time'),literal(1).label('priority'),
         F.jasa_id.label('owner'),lokasi(F).label('warehouse'),F.product_sku_id.label('sku'),F.rice_quality_standard_id.label('std'),
-        plus(F.berat_total_kg-F.retur_supplier_keluar_kg-held(F)).label('units'),literal(1).label('per_unit'))
+        plus(F.berat_total_kg-F.retur_supplier_keluar_kg-(held(F) if include_holds else 0)).label('units'),literal(1).label('per_unit'))
     f=f.join(S,S.id==F.product_sku_id).outerjoin(Q,Q.id==F.rice_quality_standard_id).where(
         F.curah_kemas_ulang.is_(True),F.berat_total_kg>0,owner_filter(F.jasa_id,owners),wh_filter(user,F,wid),product_filter(product))
-    fg=_fifo(f.subquery(),_ship(user,wid,owners,bulk_fg=True),sku_group=True)
+    fg=_fifo(f.subquery(),_ship(user,wid,owners,bulk_fg=True,include_pending=include_pending),sku_group=True)
     fg=select(*(fg.c[k] for k in ['id','type','time','priority','owner','warehouse','sku','std']),
               fg.c.available.label('units'),literal(1).label('per_unit'))
     used=movement(BK,BK.byproduct_stock_id,B.id)+movement(HK,HK.byproduct_stock_id,B.id)
     b=select(B.id,literal('curah').label('type'),source_time(B).label('time'),literal(1).label('priority'),
         B.jasa_id.label('owner'),lokasi(B).label('warehouse'),literal(None).label('sku'),literal(None).label('std'),
-        plus(B.berat_kg-used-returned_bulk()-held(B)).label('units'),literal(1).label('per_unit')).where(
+        plus(B.berat_kg-used-returned_bulk()-(held(B) if include_holds else 0)).label('units'),literal(1).label('per_unit')).where(
         B.jenis_produk==product,B.berat_kg>0,owner_filter(B.jasa_id,owners),wh_filter(user,B,wid))
     parts=[fg,b] if include_fg else [b]
     if include_process:
@@ -155,7 +155,7 @@ def bulk(db,user,product,owners,*,wid=None,include_process=True,include_fg=True)
                 P.status.in_(('proses','selesai')),owner_filter(own,owners),wh_filter(user,P,wid))
         parts.append(p)
     pool=union_all(*parts).subquery()
-    result=_fifo(pool,_ship(user,wid,owners,product=product))
+    result=_fifo(pool,_ship(user,wid,owners,product=product,include_pending=include_pending))
     return select(result).where(result.c.available>0)
 
 

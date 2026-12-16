@@ -160,7 +160,8 @@ async def rencana_beras(db, *, jenis, sumber_stok, berat_kg=None, jasa_id=None,
                 or row.rice_quality_standard_id != (std.id if std else None)):
             raise Gudang2Error("Stok curah tidak cocok dengan jenis beras dan pemilik yang dipilih.")
         from app.services.retur_supplier_reservasi import terikat
-        bebas_curah=Decimal(str(row.berat_total_kg))-Decimal(str(row.retur_supplier_keluar_kg))-await terikat(db,sumber=f'beras:{row.id}')
+        from app.services.beras_curah_keluar import saldo_baris
+        bebas_curah=await saldo_baris(db,row)
         if berat_kg > float(bebas_curah):
             raise Gudang2Error(
                 f"Stok curah tercatat tinggal {float(row.berat_total_kg):,.2f} kg; "
