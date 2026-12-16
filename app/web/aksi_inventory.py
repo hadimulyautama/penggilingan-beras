@@ -1151,14 +1151,17 @@ async def timbang_keluar_aktif(induk: str = "",
     yang menjelaskan sebabnya, dan tiket tetap bisa ditautkan kalau memang
     ada (lihat catatan panjang di `barang_keluar.MUATAN_KECIL_TANPA_TIKET_KG`).
 
-    `induk` kosong ATAU muatannya tak ditemukan → daftar penuh, apa adanya:
+    `induk` kosong ATAU muatannya tak ditemukan → seluruh pilihan dalam batas umur:
     borang yang dibuka lewat katalog (bukan lewat kartu per-muatan) harus
-    tetap bisa menawarkan seluruh tiket sebelum "perintah"-nya sendiri
+    tetap bisa menawarkan tiket yang memenuhi batas umur sebelum "perintah"-nya sendiri
     sempat dipilih.
     """
     wajib(can_see_financials(user))
     from app.models import OutgoingRecord
     from app.penggilingan.gudang1.services.timbang_link import tiket_keluar_aktif
+    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket
+
+    sejak = tanggal_awal_pilihan_tiket()
 
     async with SessionLocal() as db:
         rec_id = int(induk) if induk.strip().isdigit() else None
@@ -1179,9 +1182,9 @@ async def timbang_keluar_aktif(induk: str = "",
             if total < bk.MUATAN_KECIL_TANPA_TIKET_KG:
                 return []
         tk = await tiket_keluar_aktif(db)
-    # Untuk transaksi terpilih, nama pembeli adalah satu-satunya kriteria
-    # pencocokan. Bobot, tanggal, dan jenis tiket tidak menyembunyikan pilihan;
-    # perbedaan bobot tetap diperiksa dan dilaporkan saat verifikasi.
+    tk = [t for t in tk if t["tanggal"] >= sejak]
+    # Dalam batas umur pilihan, transaksi terpilih dicocokkan lewat nama pembeli.
+    # Perbedaan bobot tetap diperiksa dan dilaporkan saat verifikasi.
     if nama_pembeli:
         tk = [t for t in tk
               if " ".join(str(t.get("pihak") or "").split()).casefold()
@@ -1507,7 +1510,9 @@ def _id(nilai: str | None) -> int:
 async def tiket_armada(induk: str = "", user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Hanya tiket bebas. Tiket terpasang dibaca di detail, bukan dipilih ulang."""
     from sqlalchemy import text
+    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket
     wajib(can_see_financials(user))
+    sejak = tanggal_awal_pilihan_tiket()
     async with SessionLocal() as db:
         pid = None
         rec_id = int(induk) if induk.strip().isdigit() else None
@@ -1523,12 +1528,13 @@ async def tiket_armada(induk: str = "", user: User = Depends(pengguna_aksi)) -> 
             FROM timbangan_transaksi t LEFT JOIN pelanggan p ON p.id=t.pelanggan_id
             WHERE t.arah='KELUAR' AND t.status_transaksi='AKTIF'
               AND t.status_tiket IN ('TERBUKA','SELESAI')
+              AND t.tanggal >= :sejak
               AND t.nomor_polisi IS NOT NULL AND t.timbang1_kg IS NOT NULL
               AND (CAST(:pid AS INTEGER) IS NULL OR t.pelanggan_id IS NULL OR t.pelanggan_id=:pid)
               AND NOT EXISTS (SELECT 1 FROM outgoing_records o
                 WHERE COALESCE((SELECT k.timbangan_transaksi_id FROM kiriman_keluar k WHERE k.id=o.kiriman_id),o.timbangan_transaksi_id)=t.id AND o.status<>'batal')
             ORDER BY t.id DESC LIMIT 100
-        """), {"pid": pid})).mappings().all()
+        """), {"pid": pid, "sejak": sejak})).mappings().all()
     return [{"value": str(t["id"]), "label": f"{t['kode']} · {t['nomor_polisi']} · {t['pelanggan']}"} for t in rows]
 
 
