@@ -146,6 +146,10 @@ async def susun_muatan(db, items, terpakai, jumlah, kemasan_item=None, karung_it
         raise ValueError('Item bukan bagian dari pengiriman asal.')
     hasil = []
     for item in items:
+        # An omitted/zero loose item is not a loose return. Preserve packaged
+        # returns while the existing actual-return recovery switch is off.
+        if item.item_type=='fg_curah' and angka(jumlah.get(item.id, '0'), 'Jumlah retur', 1_000_000, '.01')==0:
+            continue
         bentuk = (bentuk_item or {}).get(item.id, 'curah' if item.item_type=='fg_curah' else 'kemasan')
         if item.item_type=='fg_curah' and bentuk!='curah':raise ValueError('Beras curah dikembalikan dalam kg, bukan karung.')
         if bentuk not in ('kemasan', 'curah') or (bentuk == 'curah' and item.item_type not in ('finished_goods','fg_curah')):

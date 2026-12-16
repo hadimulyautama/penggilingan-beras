@@ -152,3 +152,88 @@ async def test_penerimaan_retur_curah_kg_idempoten_dan_saldo_konsisten(pg,sosoh_
         assert row.curah_kemas_ulang and row.jumlah_karung==0 and D(str(row.berat_total_kg))==6
         assert (await hitung_stok_finished_goods(db,sku,std))['kg']==175
     assert await saldo(pg,sku,std)==15
+
+
+async def perintah_kemasan_selesai(pg,g,sku,std):
+    from app.services.pilihan_barang_keluar import urai
+    async with pg() as db:
+        b=await urai(db,f'bj:{sku}|{std or ""}',1)
+        rs=await bk.buat_kiriman(db,user=await db.get(User,g['user']),kelompok=[(g['pelanggan_id'],[b])])
+    r=rs[0];await serahkan(pg,g,r);return r
+
+
+@pytest.mark.parametrize('batas',['tiket','kiriman','200kg'])
+async def test_koreksi_curah_tetap_lokal_dan_tidak_mutasi(pg,sosoh_jasa,batas):
+    from uuid import uuid4
+    from sqlalchemy import func
+    from app.models import KirimanKeluar,OutgoingItem,KoreksiPengiriman
+    from app.web import csrf
+    from tests.pg.formulir import cap_formulir
+    from tests.pg.test_barang_keluar import _tiket
+    from tests.pg.test_koreksi_pengiriman_selesai import request
+    g=sosoh_jasa;sku,std,_=await siapkan(pg,g)
+    r=await perintah_kemasan_selesai(pg,g,sku,std)
+    if batas=='tiket':
+        tid=await _tiket(pg,'CURAH-KOREKSI-TIKET',barang=25)
+        async with pg() as db:
+            rec=await db.get(OutgoingRecord,r.rec.id);rec.timbangan_transaksi_id=tid;await db.commit()
+    elif batas=='kiriman':
+        async with pg() as db:
+            parent=KirimanKeluar();db.add(parent);await db.flush()
+            rec=await db.get(OutgoingRecord,r.rec.id);rec.kiriman_id=parent.id;await db.commit()
+    qty=200 if batas=='200kg' else 16
+    req=await request(pg,r.rec.id,jumlah=qty,pilih=f'bc:{sku}|{std or ""}')
+    async with await _klien(pg,g['user'],'curah_koreksi_'+batas) as c:
+        headers={csrf.NAMA_HEADER:cap_formulir(c)}
+        for aksi in ('periksa','simpan'):
+            body=dict(req,kunci=uuid4().hex)
+            if aksi=='simpan':body['dasar']='stale-test-proof'
+            response=await c.post(f'/api/actions/koreksi-pengiriman/{r.rec.id}/{aksi}',json=body,headers=headers)
+            assert response.status_code==409,response.text
+            assert 'PadiFlow' in response.json()['detail']
+    assert await saldo(pg,sku,std)==25
+    async with pg() as db:
+        item=await db.scalar(select(OutgoingItem).where(OutgoingItem.outgoing_record_id==r.rec.id))
+        assert item.item_type=='finished_goods' and D(str(item.berat_kg))==25
+        assert await db.scalar(select(func.count()).select_from(KoreksiPengiriman))==0
+
+
+async def test_koreksi_curah_lokal_sah_tetap_bisa_disimpan(pg,sosoh_jasa):
+    from uuid import uuid4
+    from app.web import csrf
+    from tests.pg.formulir import cap_formulir
+    from tests.pg.test_koreksi_pengiriman_selesai import request
+    g=sosoh_jasa;sku,std,_=await siapkan(pg,g)
+    r=await perintah_kemasan_selesai(pg,g,sku,std)
+    req=await request(pg,r.rec.id,jumlah=16,pilih=f'bc:{sku}|{std or ""}')
+    async with await _klien(pg,g['user'],'curah_koreksi_lokal') as c:
+        headers={csrf.NAMA_HEADER:cap_formulir(c)};body=dict(req,kunci=uuid4().hex)
+        result=await c.post(f'/api/actions/koreksi-pengiriman/{r.rec.id}/periksa',json=body,headers=headers)
+        assert result.status_code==200,result.text
+        body['dasar']=result.json()['dasar']
+        saved=await c.post(f'/api/actions/koreksi-pengiriman/{r.rec.id}/simpan',json=body,headers=headers)
+        assert saved.status_code==200,saved.text
+    assert await saldo(pg,sku,std)==9
+
+
+@pytest.mark.parametrize('jumlah_curah',[None,'0'])
+async def test_retur_kemasan_campuran_lolos_saat_flag_curah_mati(pg,sosoh_jasa,monkeypatch,jumlah_curah):
+    from app.services import retur_pengajuan as rt
+    from app.services.pilihan_barang_keluar import urai
+    g=sosoh_jasa;sku,std,_=await siapkan(pg,g)
+    async with pg() as db:
+        rice=await urai(db,f'bc:{sku}|{std or ""}',16)
+        bag=await urai(db,f'bj:{sku}|{std or ""}',1)
+        rs=await bk.buat_kiriman(db,user=await db.get(User,g['user']),kelompok=[(g['pelanggan_id'],[rice,bag])])
+    r=rs[0];await serahkan(pg,g,r)
+    monkeypatch.setattr(rt,'RETUR_AKTUAL_AKTIF',False)
+    async with pg() as db:
+        items,used=await rt.sisa_asal(db,r.rec.id)
+        curah=next(i for i in items if i.item_type=='fg_curah');bag=next(i for i in items if i.item_type=='finished_goods')
+        jumlah={bag.id:'1'}
+        if jumlah_curah is not None:jumlah[curah.id]=jumlah_curah
+        result=await rt.susun_muatan(db,items,used,jumlah)
+        assert len(result)==1 and result[0]['item_type']=='finished_goods'
+        assert result[0]['jumlah_karung']==1 and D(result[0]['berat_kg'])==25
+        with pytest.raises(ValueError):await rt.susun_muatan(db,items,used,{curah.id:'1'})
+    assert await saldo(pg,sku,std)==9

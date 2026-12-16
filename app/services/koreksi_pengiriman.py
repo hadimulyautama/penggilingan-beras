@@ -164,6 +164,10 @@ async def rencana(db,rid,user,req):
         rows.append(dict(item_id=i.id,pilih=pick or await pilihan(db,i),ganti_sumber=not same,
             sebelum=item_snapshot(i),sesudah=baru,retur=usage))
         bars.append((old,b))
+    bk._pastikan_curah_lokal(any(b.tipe=='fg_curah' for _,b in bars),
+        sum(r['sesudah']['berat_kg'] for r in rows),
+        jasa=any(b.jasa_id is not None for _,b in bars),
+        kiriman=rec.kiriman_id is not None,tiket=rec.timbangan_transaksi_id is not None)
     if not changed:raise ValueError('Belum ada perubahan jumlah, barang, atau pelanggan.')
     if not any(r['sesudah']['berat_kg']>0 for r in rows):raise ValueError('Minimal satu barang harus tetap tercatat keluar. Pembatalan fisik bukan koreksi jumlah nol seluruh pengiriman.')
     if sum(r['sesudah']['berat_kg']>0 for r in rows)>12:raise ValueError('Maksimal 12 barang aktif per perintah pelanggan mengikuti batas lama.')
