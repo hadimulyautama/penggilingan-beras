@@ -349,3 +349,76 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  ticket-picker-ui:
+    name: ticket-picker-ui
+    if: github.ref == 'refs/heads/codex/padiflow-ticket-picker-ui-20261216' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_ticket_picker_ui
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fixture -d uji_ticket_picker_ui" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_ticket_picker_ui
+      UJI_PG_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_ticket_picker_ui
+      MODE_UJI: 'true'
+      PERAN_PROSES: web
+      SECRET_KEY: synthetic-ticket-picker-ui-only
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact source and official browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '9216eecdc976b2021e385951e7e076bde025dfaf'
+          sha256sum -c <<'INPUTS'
+          0c8014c32f0f00a8caf9c0d64d8129e461216f1fcafb86d47f8f64aa66d3f0cf  hmu_tampilan/static/editor-perintah.js
+          f4107d5ed2e0ea81329e47625f1e4c1d630bb3208097e9a97d0b53fe1f64c4ee  tests/editor_perintah_armada.test.cjs
+          dc14cf71e91ae90a35d37fedbb5d7baa9d28c5dced15f9927a23c8836a6528de  tests/pg/test_tiket_armada_editor.py
+          b5455992d68295bfb9b8a0bc64c380187e2e54d4a535e1479628c4dbe71ef16f  tests/pg/test_tiket_armada_editor_browser.py
+          INPUTS
+          browser=$(command -v google-chrome)
+          test -x "$browser"
+          "$browser" --version
+          echo "CURAH_CHROMIUM=$browser" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11.18'
+      - name: Install exact dependencies without cache
+        run: python -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt -r requirements-dev.txt pytest==8.3.5 pytest-asyncio==0.26.0
+      - name: Verify synthetic PostgreSQL
+        shell: python
+        run: |
+          import asyncio,asyncpg,json
+          async def main():
+              c=await asyncpg.connect('postgresql://fixture:uji@127.0.0.1:5432/uji_ticket_picker_ui')
+              assert await c.fetchval('SHOW server_version_num')=='180006'
+              assert await c.fetchval('SHOW server_encoding')=='UTF8'
+              await c.close()
+              print('TICKET_PICKER_RUNTIME '+json.dumps({'postgres':'18.6','encoding':'UTF8','production_used':False}))
+          asyncio.run(main())
+      - name: Native HTTP editor choice and original detail
+        run: python -m pytest -q --tb=short -rA tests/pg/test_tiket_armada_editor_browser.py
+      - name: Cleanup only owned fixture database
+        if: always()
+        env:
+          FIXTURE_PG_CONTAINER: ${{ job.services.postgres.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FIXTURE_PG_CONTAINER"
+          docker exec -e PGPASSWORD=uji "$FIXTURE_PG_CONTAINER" psql -h 127.0.0.1 -U fixture -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS uji_ticket_picker_ui WITH (FORCE)'
+          n=$(docker exec -e PGPASSWORD=uji "$FIXTURE_PG_CONTAINER" psql -h 127.0.0.1 -U fixture -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM pg_database WHERE datname='uji_ticket_picker_ui'")
+          test "$n" = 0
+          echo 'TICKET_PICKER_CLEANUP {"owned_databases_remaining":0,"production_used":false,"artifacts_uploaded":false}'
