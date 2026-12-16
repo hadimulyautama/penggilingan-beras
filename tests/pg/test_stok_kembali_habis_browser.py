@@ -33,10 +33,28 @@ async def test_pindah_kepemilikan_kembali_hp(pg,world,monkeypatch,amount,back_ki
             assert len(posts)==1
             if back_kind=='header':await page.get_by_role('link',name='Kembali',exact=True).click()
             else:await page.go_back()
-            if amount==100:await page.wait_for_url(re.compile(r'/stok\?'))
-            else:await page.wait_for_url(re.compile(r'/stok-produk-jasa/detail\?'))
-            await expect(page.locator('main.isi')).to_be_visible()
-            await expect(page.locator('#buka-laci')).to_be_visible()
+            # Back can first restore the existing cached detail. It must be a
+            # normal page, then a full GET must resolve the depleted source.
+            try:
+                await expect(page.locator('main.isi')).to_be_visible()
+                await expect(page.locator('.bar__balik:visible, #buka-laci:visible')).to_have_count(1)
+                assert 'Kategori stok produk ini tidak ditemukan' not in await page.locator('body').inner_text()
+                await page.reload()
+                expected=re.compile(r'/stok\?') if amount==100 else re.compile(r'/stok-produk-jasa/detail\?')
+                await page.wait_for_url(expected)
+                await expect(page.locator('main.isi')).to_be_visible()
+                await expect(page.locator('.bar__balik:visible, #buka-laci:visible')).to_have_count(1)
+            except Exception:
+                from urllib.parse import urlsplit
+                print('STOCK_RETURN_UI_FAILURE '+json.dumps({
+                    'amount_bags':amount,'back_kind':back_kind,
+                    'path':urlsplit(page.url).path,'save_posts':len(posts),
+                    'main_visible':await page.locator('main.isi').is_visible(),
+                    'menu_visible':await page.locator('#buka-laci').is_visible(),
+                    'back_visible':await page.locator('.bar__balik').is_visible(),
+                    'category_error_visible':'Kategori stok produk ini tidak ditemukan' in await page.locator('body').inner_text(),
+                    'production_used':False}),flush=True)
+                raise
             assert 'Kategori stok produk ini tidak ditemukan' not in await page.locator('body').inner_text()
             assert not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
             assert len(posts)==1

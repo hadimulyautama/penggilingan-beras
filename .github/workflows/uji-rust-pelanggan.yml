@@ -385,7 +385,7 @@ jobs:
           sha256sum -c <<'INPUTS'
           ece8a8e671b0a99de211c25f58515a4fc06a5384c16132452b5b5d59d8e2dd8c  app/web/layar_produk.py
           c19f40c8832466f0d344060a70a4e584c393475d24e34327ff77a7a595ebeaba  tests/pg/test_stok_kembali_habis.py
-          8da8485b231d56e9ce587401394465ee0ba5fde921035b0da5fb708ddcb27643  tests/pg/test_stok_kembali_habis_browser.py
+          aa7fa53cf11428554697caa461befbb4e865b0bbf346cb6ab1faeb162083c536  tests/pg/test_stok_kembali_habis_browser.py
           INPUTS
           browser=$(command -v google-chrome)
           test -x "$browser"
