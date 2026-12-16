@@ -682,6 +682,9 @@ async def _armada_dari_tiket(db: AsyncSession, tid: int, pelanggan_id: int | Non
                             *, rec_id: int | None = None, kiriman_id: int | None = None):
     """Kunci satu tiket armada agar tidak dipilih dua pengiriman sekaligus."""
     from sqlalchemy import text
+    from app.services.pilihan_tiket_armada import tiket_terikat_siklus
+    if await tiket_terikat_siklus(db,[tid]):
+        raise BarangKeluarError("Tiket sudah terikat siklus muat resmi; gunakan verifikasi siklus yang sama, jangan tautkan ulang lewat formulir lama.")
     tiket = (await db.execute(text("""
         SELECT id,kode,arah,status_transaksi,status_tiket,nomor_polisi,
                pelanggan_id,pihak_nama,timbang1_kg
@@ -1728,7 +1731,7 @@ async def _periksa_dasar_muat(db, rec, dasar):
 
 
 async def muat_semua(db: AsyncSession, *, user, rec_id: int,
-                     tanggal=None, jam=None, dasar: str | None = None) -> HasilPerintah:
+                     tanggal=None, jam=None, dasar: str | None = None, simpan: bool = True) -> HasilPerintah:
     """Seluruh baris dimuat PERSIS seperti diperintahkan — satu ketukan.
 
     Ini keadaan yang paling sering, dan borang yang menuntut operator mengetik
@@ -1756,8 +1759,11 @@ async def muat_semua(db: AsyncSession, *, user, rec_id: int,
                 it.berat_kg,it.jumlah_karung=d['berat_kg'],d['jumlah_karung']
         hasil=await _tutup_muatan(db,user=user,rec=rec,items=items,tanggal=tanggal,jam=jam,
             diisi=diisi,cuplikan=cuplikan,simpan=False)
-    await db.commit()
-    await db.refresh(rec)
+    if simpan:
+        await db.commit()
+        await db.refresh(rec)
+    else:
+        await db.flush()
     return hasil
 
 
@@ -2075,6 +2081,9 @@ async def _tiket_keluar(db: AsyncSession, tid: int) -> tuple[float, str]:
 
     from app.penggilingan.gudang1.services.timbang_link import (SQL_REAL_TIKET,
                                                                 SYARAT_TIKET_SAH)
+    from app.services.pilihan_tiket_armada import tiket_terikat_siklus
+    if await tiket_terikat_siklus(db,[int(tid)]):
+        raise BarangKeluarError("Tiket sudah terikat siklus muat resmi; verifikasi melalui siklus yang sama.")
 
     status = (await db.execute(text("SELECT status_tiket FROM timbangan_transaksi WHERE id=:id FOR UPDATE"),
                                {"id": int(tid)})).scalar_one_or_none()

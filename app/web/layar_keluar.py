@@ -26,6 +26,7 @@ from app.penggilingan.inventory.models import (OUT_BATAL, OUT_DIMUAT, OUT_HIDUP,
 from app.services import barang_keluar as svc
 from app.web.security import butuh_akun
 from app.web.tampilan import render_laci
+from app.services.siklus_operator import aktif as siklus_operator_aktif
 
 router = APIRouter(tags=["webapp"])
 
@@ -277,6 +278,14 @@ async def halaman_barang_keluar(request: Request, akun=Depends(butuh_akun),
         })
     kartu.sort(key=lambda k: k["urut"])
 
+    cycle_binding_entry=False
+    if transaksi_id and boleh_perintah and siklus_operator_aktif() and kartu:
+        from app.models.siklus_timbang import SiklusTimbang
+        from app.services.siklus_timbang import company
+        from sqlalchemy import select
+        async with SessionLocal() as cycle_db:
+            rec=kartu[0]['rec'];members=await svc.anggota_kiriman(cycle_db,rec)
+            cycle_binding_entry=bool(await cycle_db.scalar(select(SiklusTimbang.id).where(SiklusTimbang.company_id==company(),SiklusTimbang.perintah_id.in_([r.id for r in members])).limit(1)))
     return await render_laci(
         request, "pengiriman.html", layar="barang_keluar", kartu=kartu,
         detail=transaksi_id is not None,
@@ -300,6 +309,8 @@ async def halaman_barang_keluar(request: Request, akun=Depends(butuh_akun),
         BOLEH_PERINTAH=boleh_perintah,
         draf_saya=draf_saya,
         BOLEH_MUAT=boleh_muat,
+        SIKLUS_OPERATOR_AKTIF=siklus_operator_aktif(),
+        SIKLUS_BINDING_ENTRY=cycle_binding_entry,
         # ── Lembarnya dibuka DI HALAMAN INI ──
         # Sampai 29 September tombolnya menunjuk `/aksi?buka=…`, jadi menekan
         # "Verifikasi" memindahkan orang ke Antrian tunggu — dan sesudah
@@ -479,3 +490,7 @@ async def _nama_orang(db, baris) -> dict[int, str]:
     return {i: n for i, n in (await db.execute(
         select(User.id, User.nama).where(User.id.in_(ids))
     )).all()}
+
+
+from app.web.siklus_timbang import operator_router as siklus_operator_router
+router.include_router(siklus_operator_router)
