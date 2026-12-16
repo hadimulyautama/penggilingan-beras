@@ -349,3 +349,116 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  curah16-ui:
+    name: curah16-ui
+    if: github.ref == 'refs/heads/codex/padiflow-curah16-ui-20261215' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_curah_141
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fixture -d uji_curah_141" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_curah_141
+      UJI_PG_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_curah_141
+      MODE_UJI: 'true'
+      PERAN_PROSES: web
+      SECRET_KEY: 'synthetic-curah-test-only-not-a-production-key'
+      CURAH_BROWSER_DIST: GitHub runner Google Chrome
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source and official browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '7f868179f97aa264c6a26120a3b99b4cfbe24d82'
+          sha256sum -c <<'INPUTS'
+          191ff17ec822105003bf0f14c0dbb17b7b89222ea7c53ce62e9e10571a17ee2e  app/penggilingan/gudang2/rencana_beras.py
+          0ebcd26046038625849409e9121416fc56ff8c68d6d61b496017af383bb40916  app/services/barang_keluar.py
+          2369418a8035a55c00e3e66c0d11f2ebc2092ba64528d2cbc40fbd243db6c3ad  app/services/beras_curah_keluar.py
+          1c5fcfd5f153e7f1a2b4b556a10c534dc349395ae188b8089439462713f2f9f6  app/services/kemas_ulang.py
+          db6683f134625470a27aadf803d7418f31dce6aca80c4bbb8955d8713eb915dd  app/services/kepemilikan.py
+          ca806aa258b5db4bf477ca931d378fcf7c8689f6a523ba2bfa852204a8830f09  app/services/koreksi_pengiriman.py
+          2aaeb2bdfa5aa351122535f5f051d93ad6c55db6530ed0973ab271226287b4da  app/services/pilihan_barang_keluar.py
+          33decf9b5f6816a5691e7c58f2ae4ad65104304c16a43dfe17d0fe3dadcfa181  app/services/rencana_beras_silo.py
+          10d75c56684d9254789fc2c369703fae08947204bf4f29c93792954b3ca2dd62  app/services/retur_penerimaan.py
+          02fdbd04f1e4b8c936954b10a675f7fab2a9e0ba350b93c8050ca8c1ec9a5ad6  app/services/retur_pengajuan.py
+          bb7fff045ea2859c27f17e99ee4bf4c79cc48b8958ec9a17a5d5889bc5dfe2eb  app/services/retur_supplier_sumber.py
+          67a43f2c304aafa73aaa1938ce43079924ec668efe8470efcb70231bde02efc7  app/services/stok.py
+          a224b8b00b7f8d6d333d8ea360dda1564734e736ac135f945e87156390d18da0  app/services/stok_fifo_baca.py
+          e5a58848977f91bfdc5c82a04a598b2035230d14cb4f5807e08b6bbcc68d008d  app/services/transfer_barang_sumber.py
+          34df827ce1ba4ba442c9fa4da92c620ee38445b1057036f14c88b0861d0a8a8c  app/web/aksi_inventory.py
+          f8518ef33c6e5accf9ef1f4a6b6626936816171dd5690cac1a3cd24fe7111a87  app/web/api.py
+          9e53eba18d9856d380c07df920686e3bd95a2565af0166711a4a6df3a18247a5  app/web/layar_keluar.py
+          e1447981e8f90a4f70346383c4ddcf5736e3c74a8142baf230f914da62618b1c  tests/pg/test_beras_curah_browser.py
+          d947fc1344393148f78503bd9de6ce76f177ec1251414fd14a947771c940e58f  tests/pg/test_beras_curah_delta.py
+          5a6638bd13d4f72b8c9f34a192adc70a32e16d4582443c8ba7fddb06dae3afef  tests/pg/test_beras_curah_keluar.py
+          INPUTS
+          browser=$(command -v google-chrome)
+          test -x "$browser"
+          "$browser" --version
+          echo "CURAH_CHROMIUM=$browser" >> "$GITHUB_ENV"
+          echo "BUKTI_CURAH=$RUNNER_TEMP/curah-evidence" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11.18'
+      - name: Install exact app dependencies without cache
+        run: python -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt -r requirements-dev.txt pytest==8.3.5 pytest-asyncio==0.26.0
+      - name: Verify PostgreSQL and create second synthetic database
+        shell: python
+        run: |
+          import asyncio,asyncpg,json
+          async def main():
+              c=await asyncpg.connect('postgresql://fixture:uji@127.0.0.1:5432/postgres')
+              assert await c.fetchval('SHOW server_version_num')=='180006'
+              await c.execute('CREATE DATABASE uji_curah_142')
+              await c.close()
+              print(json.dumps({'postgres':'18.6','synthetic_databases':2}))
+          asyncio.run(main())
+      - name: Phone menu and actual delivery
+        run: python -m pytest -q --tb=short tests/pg/test_beras_curah_browser.py -k '390'
+      - name: Desktop and company guard in second database
+        env:
+          DATABASE_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_curah_142
+          UJI_PG_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_curah_142
+        run: >-
+          python -m pytest -q --tb=short tests/pg/test_beras_curah_browser.py
+          tests/pg/test_beras_curah_delta.py::test_cookie_perusahaan_lain_ditolak_pada_pilihan_curah -k '1280 or cookie'
+      - name: Sanitized UI receipt
+        shell: python
+        run: |
+          import os,json,pathlib
+          p=pathlib.Path(os.environ['BUKTI_CURAH'])
+          receipts=[json.loads((p/('ui-'+str(w)+'.json')).read_text()) for w in (390,1280)]
+          assert all(r['start_kg']==25 and r['actual_kg']==16 and r['remaining_kg']==9 and r['replay_status']==400 and not r['weighing_ticket'] for r in receipts)
+          print('CURAH_UI_RECEIPTS '+json.dumps(receipts,sort_keys=True))
+      - name: Cleanup only owned fixture databases
+        if: always()
+        shell: python
+        run: |
+          import asyncio,asyncpg,json,os,shutil,pathlib
+          async def main():
+              c=await asyncpg.connect('postgresql://fixture:uji@127.0.0.1:5432/postgres')
+              for n in ('uji_curah_141','uji_curah_142'):
+                  await c.execute('DROP DATABASE IF EXISTS '+n+' WITH (FORCE)')
+              n=await c.fetchval("SELECT count(*) FROM pg_database WHERE datname IN ('uji_curah_141','uji_curah_142')")
+              await c.close()
+              assert n==0
+              p=os.environ.get('BUKTI_CURAH')
+              if p:
+                  p=pathlib.Path(p)
+                  assert p==pathlib.Path(os.environ['RUNNER_TEMP'])/'curah-evidence'
+                  shutil.rmtree(p,ignore_errors=True)
+              print('CURAH_CLEANUP '+json.dumps({'owned_databases_remaining':n,'artifacts_uploaded':False,'production_used':False}))
+          asyncio.run(main())

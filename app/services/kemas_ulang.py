@@ -38,12 +38,13 @@ async def pilihan(db, sku_id, std_id, jasa_id, user_id):
         FinishedGoodsStock.jasa_id.is_(None) if jasa_id is None else FinishedGoodsStock.jasa_id==jasa_id,
         FinishedGoodsStock.curah_kemas_ulang.is_(True),FinishedGoodsStock.berat_total_kg>0)
         .order_by(FinishedGoodsStock.id))).scalars().all()
+    from app.services.beras_curah_keluar import sumber as sumber_curah
+    saldo_curah={r.id:n for r,n,_ in await sumber_curah(db,sku_id,std_id,jasa_id)}
     for row in rows:
-        from app.services.retur_supplier_reservasi import terikat
-        bebas_curah=max(D(0),D(row.berat_total_kg)-D(row.retur_supplier_keluar_kg)-await terikat(db,sumber=f'beras:{row.id}'))
+        bebas_curah=saldo_curah.get(row.id,D(0))
         if bebas_curah<=0:continue
         hasil.append(dict(id=row.id,jumlah=float(bebas_curah),unit=1,curah=True,
-            kunci=sidik(user_id,row.id,row.jasa_id,row.product_sku_id,row.rice_quality_standard_id,str(row.berat_total_kg)),
+            kunci=sidik(user_id,row.id,row.jasa_id,row.product_sku_id,row.rice_quality_standard_id,str(row.berat_total_kg),str(bebas_curah)),
             label=f'Sisa curah #{row.id} · {float(row.berat_total_kg):g} kg tersedia'))
     return hasil
 

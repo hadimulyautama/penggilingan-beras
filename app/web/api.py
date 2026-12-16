@@ -5924,9 +5924,12 @@ async def beras_sumber_tersedia(induk: str | None = None,
                        else FinishedGoodsStock.jasa_id == owner)
                 .order_by(FinishedGoodsStock.waktu, FinishedGoodsStock.id))).all()
             for row in curah_rows:
+                from app.services.beras_curah_keluar import saldo_baris
+                bebas_curah=await saldo_baris(db,row)
+                if bebas_curah<=0:continue
                 keluar.append({"value": f"curah:{row.id}|{owner_token}",
                                "label": f"Curah tercatat{owner_suffix} · "
-                                        f"{_kg(float(row.berat_total_kg))} tersedia"})
+                                        f"{_kg(float(bebas_curah))} tersedia"})
 
             milik = (FinishedGoodsStock.jasa_id.is_(None) if owner is None
                      else FinishedGoodsStock.jasa_id == owner)

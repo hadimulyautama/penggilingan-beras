@@ -1,0 +1,102 @@
+"""Delta konsumen saldo, undo, hak akses dan bentuk retur tipe curah baru."""
+from decimal import Decimal as D
+import pytest
+from sqlalchemy import select
+from app.models import User,FinishedGoodsStock,OutgoingRecord
+from app.services import barang_keluar as bk
+from tests.pg.test_stok_produk_jasa import sosoh_jasa
+from tests.pg.test_beras_curah_keluar import siapkan,pesan,saldo
+from tests.pg.test_keluar_cepat import payload
+from tests.pg.test_barang_keluar import _undo,_klien
+pytestmark=pytest.mark.asyncio
+
+async def serahkan(pg,g,r):
+    data=await payload(pg,r)
+    async with pg() as db:return await bk.konfirmasi_keluar_cepat(db,user=await db.get(User,g['user']),**data)
+
+async def test_semua_pembaca_curah_dan_undo_memakai_saldo_yang_sama(pg,sosoh_jasa):
+    from app.services import kepemilikan as kp,transfer_barang_sumber as tf
+    g=sosoh_jasa;sku,std,fid=await siapkan(pg,g);r=await pesan(pg,g,sku,std)
+    ident={'sku':sku,'std':std}
+    async with pg() as db:
+        row=await db.get(FinishedGoodsStock,fid)
+        assert dict((x.id,n) for x,n in await kp.free_rows(db,'curah_barang',ident,None))[fid]==9
+        assert (await kp.balance(db,'curah_barang',ident,None))['kg']==25
+        assert await tf.bebas(db,row,'curah_barang')==9
+    await serahkan(pg,g,r)
+    async with pg() as db:
+        row=await db.get(FinishedGoodsStock,fid)
+        assert dict((x.id,n) for x,n in await kp.free_rows(db,'curah_barang',ident,None))[fid]==9
+        assert (await kp.balance(db,'curah_barang',ident,None))['kg']==9
+        assert await tf.bebas(db,row,'curah_barang')==9
+    await _undo(pg,g['user']);await _undo(pg,g['user'])
+    assert await saldo(pg,sku,std,pending=False)==25
+    assert await saldo(pg,sku,std)==9
+
+async def test_operator_tidak_mendapat_katalog_atau_form_penjualan(pg,sosoh_jasa):
+    g=sosoh_jasa;await siapkan(pg,g)
+    async with pg() as db:
+        u=await db.get(User,g['user']);u.role='operator';await db.commit()
+    async with await _klien(pg,g['user'],'curah_op',mode='operator') as c:
+        assert (await c.get('/api/actions/barang-bisa-keluar')).status_code==403
+        assert (await c.get('/barang-keluar/baru')).status_code==403
+
+async def test_retur_curah_kg_bukan_karung_dan_flag_lama_tetap(pg,sosoh_jasa,monkeypatch):
+    from app.services import retur_pengajuan as rt
+    g=sosoh_jasa;sku,std,_=await siapkan(pg,g);r=await pesan(pg,g,sku,std);await serahkan(pg,g,r)
+    async with pg() as db:
+        items,used=await rt.sisa_asal(db,r.rec.id);iid=items[0].id
+        monkeypatch.setattr(rt,'RETUR_AKTUAL_AKTIF',False)
+        with pytest.raises(ValueError):await rt.susun_muatan(db,items,used,{iid:'6'})
+        monkeypatch.setattr(rt,'RETUR_AKTUAL_AKTIF',True)
+        result=await rt.susun_muatan(db,items,used,{iid:'6'})
+        assert len(result)==1
+        m=result[0];assert m['item_type']=='fg_curah' and m['sku_id']==sku and m['quality_id']==std
+        assert m['jumlah_karung']==0 and D(m['berat_kg'])==6
+        with pytest.raises(ValueError):await rt.susun_muatan(db,items,used,{iid:'6'},bentuk_item={iid:'kemasan'})
+        with pytest.raises(ValueError):await rt.susun_muatan(db,items,used,{iid:'16.01'})
+    assert await saldo(pg,sku,std)==9
+
+async def test_cookie_perusahaan_lain_ditolak_pada_pilihan_curah(pg,sosoh_jasa,monkeypatch):
+    from tests.pg.test_ruang_perusahaan import siapkan as ruang_siapan,aktifkan,konfigurasi,B
+    from hmu_identitas import token
+    from hmu_identitas.ruang_data import pasang_pagar
+    from app.web import security
+    g=sosoh_jasa;sku,std,_=await siapkan(pg,g)
+    async with await _klien(pg,g['user'],'curah_scope') as c:
+        old=c.cookies.get(security.NAMA_COOKIE)
+        ruang=await ruang_siapan(pg);await aktifkan(pg,ruang);konfigurasi(monkeypatch,ruang)
+        async with pg() as db:pasang_pagar(db.bind,wajib=True)
+        assert (await c.get('/api/actions/barang-bisa-keluar')).status_code==200
+        aid,version=security.baca_token(old)
+        wrong=token.buat_token(security._kunci(),akun_id=aid,versi=version,umur_detik=3600,ekstra={'company_id':ruang.company_id+1,'ruang_id':B})
+        c.cookies.set(security.NAMA_COOKIE,wrong)
+        resp=await c.get('/api/actions/barang-bisa-keluar',follow_redirects=False)
+        assert resp.status_code in (401,403,302,303)
+        assert 'bc:' not in resp.text
+
+async def test_compat_rollback_menahan_input_baru_tetapi_saldo_lama_tetap9(pg,sosoh_jasa,monkeypatch):
+    import inspect,ast
+    from sqlalchemy import func
+    from app.services import beras_curah_keluar as bc,kepemilikan as kp
+    g=sosoh_jasa;sku,std,_=await siapkan(pg,g);r=await pesan(pg,g,sku,std)
+    source=inspect.getsource(bk._pastikan_curah_lokal)
+    condition='if ada_curah and (jasa or kiriman or tiket or not 0 < total < MUATAN_KECIL_TANPA_TIKET_KG):'
+    assert source.count(condition)==1
+    ns=dict(bk.__dict__);exec(compile(source.replace(condition,'if ada_curah:'),'<compat-rollback>','exec'),ns)
+    monkeypatch.setattr(bk,'_pastikan_curah_lokal',ns['_pastikan_curah_lokal'])
+    ns={};exec(compile('async def pilihan(db):\n    return []\n','<compat-rollback>','exec'),ns)
+    monkeypatch.setattr(bc,'pilihan',ns['pilihan'])
+    async with await _klien(pg,g['user'],'curah_compat') as c:
+        opts=await c.get('/api/actions/barang-bisa-keluar');assert opts.status_code==200
+        values=[v['value'] for v in opts.json()]
+        assert not any(v.startswith('bc:') for v in values)
+        assert f'bj:{sku}|{std or ""}' in values
+    with pytest.raises(bk.BarangKeluarError):await pesan(pg,g,sku,std,5)
+    assert await saldo(pg,sku,std)==9
+    await serahkan(pg,g,r)
+    assert await saldo(pg,sku,std)==9
+    with pytest.raises(bk.BarangKeluarError):await serahkan(pg,g,r)
+    async with pg() as db:
+        assert await db.scalar(select(func.count()).select_from(OutgoingRecord))==1
+        assert (await kp.balance(db,'curah_barang',{'sku':sku,'std':std},None))['kg']==9

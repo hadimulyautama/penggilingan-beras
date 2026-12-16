@@ -93,7 +93,8 @@ async def balance(db,kind,identity,ident):
     if kind=='barang':return await fg.hitung_stok_finished_goods(db,identity['sku'],identity['std'],jasa_id=ident)
     if kind=='curah_barang':
         rows=(await db.scalars(select(MODELS[kind]).where(*conditions(kind,identity),FinishedGoodsStock.jasa_id==ident))).all()
-        return {'kg':sum((max(D(0),kg(r,kind)-D(r.retur_supplier_keluar_kg)) for r in rows),D(0))}
+        from app.services.beras_curah_keluar import sumber
+        return {'kg':sum((n for _,n,_ in await sumber(db,identity['sku'],identity['std'],ident,pending=False,supplier=False)),D(0))}
     if kind=='curah':return {'kg':await fg.hitung_stok_byproduct_curah(db,identity['jenis'],jasa_id=ident)}
     return {'lembar':await pk.hitung_stok_kemasan(db,identity['material'],identity['size'],identity['brand'],pelanggan_id=ident)}
 
@@ -150,8 +151,9 @@ async def free_rows(db,kind,identity,ident,*,allocating=False):
         by={r.id:D(n) for r,n,_ in available}
         return [(r,max(D(0),by.get(r.id,D(0)))) for r in rows]
     if kind=='curah_barang':
-        from app.services.retur_supplier_reservasi import terikat
-        return [(r,max(D(0),kg(r,kind)-D(r.retur_supplier_keluar_kg)-await terikat(db,sumber=f'beras:{r.id}'))) for r in rows]
+        from app.services.beras_curah_keluar import sumber
+        available={r.id:n for r,n,_ in await sumber(db,identity['sku'],identity['std'],ident)}
+        return [(r,available.get(r.id,D(0))) for r in rows]
     if kind=='curah':
         from app.services.retur_supplier_reservasi import terikat
         from app.penggilingan.gudang2 import service as g2
