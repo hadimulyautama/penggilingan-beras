@@ -36,9 +36,10 @@
   {% endif %}
 
   {% if k.cepat and k.rec.status == "perintah" %}<p class="bantu">Alur cepat · di bawah 200 kg. Admin mengonfirmasi jumlah aktual dan penyerahan; tiket timbang tidak wajib.</p>{% endif %}
+  {% if SIKLUS_OPERATOR_AKTIF|default(false) and BOLEH_MUAT and k.rec.status=='perintah' and not k.rec.timbangan_transaksi_id and not k.total_dimuat and not k.cepat and not k.jasa %}<p><a class="btn btn--kecil" href="/barang-keluar/{{ k.rec.id }}/siklus-timbang" data-utuh>Mulai siklus timbang</a></p>{% endif %}
   {% if k.tombol %}<nav class="kirim-detail__aksi" aria-label="Tindakan perintah">
     {% for buka, nilai, label, utama in k.tombol if buka != 'tambah_barang_keluar' and not (buka == 'verifikasi_keluar' and verifikasi_detail) %}
-    <a class="btn{{ '' if utama else ' btn--kecil' }}" href="{% if buka in ('muat_barang', 'muat_semua', 'selesai_muat') %}{{ '/selesai-muat' if buka == 'selesai_muat' else '/muatan' }}?perintah={{ k.rec.id }}{% else %}/barang-keluar/{{ k.rec.id }}?buka={{ buka }}{% if nilai %}&nilai={{ nilai|urlencode }}{% endif %}{% endif %}">{{ label }}</a>
+    <a class="btn{{ '' if utama else ' btn--kecil' }}" href="{% if buka=='pilih_tiket_armada' and SIKLUS_BINDING_ENTRY|default(false) %}/barang-keluar/{{ k.rec.id }}/siklus-timbang{% elif buka in ('muat_barang', 'muat_semua', 'selesai_muat') %}{{ '/selesai-muat' if buka == 'selesai_muat' else '/muatan' }}?perintah={{ k.rec.id }}{% else %}/barang-keluar/{{ k.rec.id }}?buka={{ buka }}{% if nilai %}&nilai={{ nilai|urlencode }}{% endif %}{% endif %}">{{ label }}</a>
     {% endfor %}
   </nav>{% endif %}
 

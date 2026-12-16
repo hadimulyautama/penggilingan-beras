@@ -184,3 +184,5 @@ from app.models.console import SesiConsole
 from hmu_identitas.monitoring import SumberMonitoring, KejadianPemakaian, PembukaanMasuk, RencanaBantuan, PemulihanAkun
 
 from app.models.transfer_barang import PermintaanTransferBarang, TransferBarang, TransferBarangItem
+
+from app.models.siklus_timbang import SiklusTimbang, JejakSiklusTimbang

@@ -31,3 +31,12 @@ async def tiket_yang_digantikan(db, ids):
     query = text("SELECT t.id FROM timbangan_transaksi t WHERE t.id IN :ids AND "
                  + SQL_SUDAH_DIGANTIKAN).bindparams(bindparam("ids", expanding=True))
     return set(await db.scalars(query, {"ids": list(ids)}))
+
+
+async def tiket_terikat_siklus(db, ids):
+    """Tiket beridentitas siklus resmi tidak boleh diambil writer legacy."""
+    if not ids:
+        return set()
+    from sqlalchemy import select
+    from app.models.siklus_timbang import SiklusTimbang
+    return set(await db.scalars(select(SiklusTimbang.tiket_id).where(SiklusTimbang.tiket_id.in_(ids))))

@@ -1159,7 +1159,7 @@ async def timbang_keluar_aktif(induk: str = "",
     wajib(can_see_financials(user))
     from app.models import OutgoingRecord
     from app.penggilingan.gudang1.services.timbang_link import tiket_keluar_aktif
-    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket, tiket_yang_digantikan
+    from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket, tiket_yang_digantikan, tiket_terikat_siklus
 
     sejak = tanggal_awal_pilihan_tiket()
 
@@ -1183,6 +1183,7 @@ async def timbang_keluar_aktif(induk: str = "",
                 return []
         tk = await tiket_keluar_aktif(db)
         diganti = await tiket_yang_digantikan(db, [t["id"] for t in tk])
+        diganti.update(await tiket_terikat_siklus(db,[t["id"] for t in tk]))
     tk = [t for t in tk if t["tanggal"] >= sejak and t["id"] not in diganti]
     # Dalam batas umur pilihan, transaksi terpilih dicocokkan lewat nama pembeli.
     # Perbedaan bobot tetap diperiksa dan dilaporkan saat verifikasi.
@@ -1531,6 +1532,7 @@ async def tiket_armada(induk: str = "", user: User = Depends(pengguna_aksi)) -> 
               AND t.status_tiket IN ('TERBUKA','SELESAI')
               AND t.tanggal >= :sejak
               AND NOT {SQL_SUDAH_DIGANTIKAN}
+              AND NOT EXISTS (SELECT 1 FROM pengiriman_siklus_timbang s WHERE s.tiket_id=t.id)
               AND t.nomor_polisi IS NOT NULL AND t.timbang1_kg IS NOT NULL
               AND (CAST(:pid AS INTEGER) IS NULL OR t.pelanggan_id IS NULL OR t.pelanggan_id=:pid)
               AND NOT EXISTS (SELECT 1 FROM outgoing_records o
@@ -1735,6 +1737,7 @@ async def act_muat_semua(req: MuatReq, user: User = Depends(pengguna_aksi)) -> d
     # melainkan BARIS PERINTAHNYA, yang diperiksa layanan sambil menguncinya.
     from app.web.muatan import boleh_catat
     wajib(await boleh_catat(user))
+    from app.services import siklus_operator
     async with SessionLocal() as db:
         u = user
         try:
@@ -1742,7 +1745,9 @@ async def act_muat_semua(req: MuatReq, user: User = Depends(pengguna_aksi)) -> d
             rec = await bk._kunci_muat(db,_id(req.perintah),dasar=req.dasar)
             await bk._periksa_dasar_muat(db,rec,req.dasar)
             _periksa_konteks_muat(req,rec)
-            r = await bk.muat_semua(db, user=u, rec_id=_id(req.perintah), dasar=req.dasar)
+            r = await bk.muat_semua(db, user=u, rec_id=_id(req.perintah), dasar=req.dasar, simpan=not siklus_operator.aktif())
+            siklus=await siklus_operator.sesudah_aktual(db,user,_id(req.perintah))
+            if siklus_operator.aktif():await db.commit()
         except bk.BarangKeluarError as e:
             raise _galat_muatan(e, "Gagal mencatat muatan.")
         kode = r.rec.kode
@@ -1750,7 +1755,7 @@ async def act_muat_semua(req: MuatReq, user: User = Depends(pengguna_aksi)) -> d
     return {"ok": True,
             "pesan": f"✓ {kode}: muatan {kg(total)} dicatat dan Selesai muat. "
                      "Pelanggan lain tidak berubah. Verifikasi pengiriman belum dilakukan; "
-                     "tindak lanjut mengikuti kesiapan tiket armada."}
+                     "tindak lanjut mengikuti kesiapan tiket armada.", **({"siklus":siklus} if siklus else {})}
 
 
 class MuatBarisReq(MuatReq):
@@ -1774,6 +1779,7 @@ async def act_muat_barang(req: MuatBarisReq,
     wajib(await boleh_catat(user))
     if float(req.jumlah or 0) <= 0:
         raise HTTPException(400, "Isi jumlah yang dimuat lebih dari 0.")
+    from app.services import siklus_operator
     async with SessionLocal() as db:
         u = user
         it = await db.get(OutgoingItem, _id(req.baris))
@@ -1796,10 +1802,12 @@ async def act_muat_barang(req: MuatBarisReq,
         try:
             rec, pesan = await bk.catat_muatan(db, user=u, item_id=it.id,
                                                jumlah_karung=karung, berat_kg=berat,
-                                               dasar=req.dasar, rec_id=_id(req.perintah))
+                                               dasar=req.dasar, rec_id=_id(req.perintah), simpan=not siklus_operator.aktif())
+            siklus=await siklus_operator.sesudah_aktual(db,user,_id(req.perintah))
+            if siklus_operator.aktif():await db.commit()
         except bk.BarangKeluarError as e:
             raise _galat_muatan(e, "Gagal mencatat muatan.")
-    return {"ok": True, "pesan": pesan}
+    return {"ok": True, "pesan": pesan, **({"siklus":siklus} if siklus else {})}
 
 
 class SelesaiMuatReq(MuatReq):
@@ -1824,6 +1832,7 @@ async def act_selesai_muat(req: SelesaiMuatReq, user: User = Depends(pengguna_ak
     # melainkan BARIS PERINTAHNYA, yang diperiksa layanan sambil menguncinya.
     from app.web.muatan import boleh_catat
     wajib(await boleh_catat(user))
+    from app.services import siklus_operator
     async with SessionLocal() as db:
         u = user
         try:
@@ -1836,14 +1845,16 @@ async def act_selesai_muat(req: SelesaiMuatReq, user: User = Depends(pengguna_ak
                 OutgoingItem.outgoing_record_id==rec.id))).all())
             _periksa_item_selesai(req,items)
             r = await bk.selesai_muat(db, user=u, rec_id=_id(req.perintah),
-                                      dasar=req.dasar, sebab=req.sebab)
+                                      dasar=req.dasar, sebab=req.sebab,simpan=not siklus_operator.aktif())
+            siklus=await siklus_operator.sesudah_aktual(db,user,_id(req.perintah))
+            if siklus_operator.aktif():await db.commit()
         except bk.BarangKeluarError as e:
             raise _galat_muatan(e, "Gagal menutup muatan.")
         kode = r.rec.kode
         total = sum(float(i.berat_kg or 0) for i in r.baris)
     return {"ok": True,
             "pesan": f"✓ Muatan {kode} selesai dengan aktual {kg(total)} — menunggu "
-                     "verifikasi Admin."}
+                     "verifikasi Admin.", **({"siklus":siklus} if siklus else {})}
 
 
 class VerifikasiKeluarReq(BaseModel):
@@ -2784,3 +2795,6 @@ async def act_batalkan_jasa(req: JasaBatalReq,
         except (JasaError, ValueError) as e:
             raise galat(e, "Gagal membatalkan pesanan jasa.")
     return {"ok": True, "pesan": pesan}
+
+from app.web.siklus_timbang import web_router as siklus_timbang_router
+router.include_router(siklus_timbang_router)

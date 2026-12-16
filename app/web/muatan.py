@@ -279,9 +279,11 @@ async def simpan_lembar(req:LembarMuatReq,user:User=Depends(pengguna_aksi)):
                     berat_kg=None if d['satuan']=='karung' else d['berat_kg'],simpan=False)
             for rid in req.selesaikan:
                 await bk.selesai_muat(db,user=u,rec_id=rid,simpan=False)
+            from app.services import siklus_operator
+            siklus=await siklus_operator.sesudah_aktual(db,user,req.perintah_id)
             await db.commit()
             return dict(ok=True,pesan='Perubahan muatan tercatat. Penyelesaian hanya berlaku pada pelanggan yang dipilih.',
-                item_tersimpan=[d['id'] for d in plan['baris']],pelanggan_selesai=req.selesaikan)
+                item_tersimpan=[d['id'] for d in plan['baris']],pelanggan_selesai=req.selesaikan,**({'siklus':siklus} if siklus else {}))
         except bk.BarangKeluarError as e:
             await db.rollback()
             raise _galat_muatan(e,'Perubahan muatan tidak dapat dicatat.')

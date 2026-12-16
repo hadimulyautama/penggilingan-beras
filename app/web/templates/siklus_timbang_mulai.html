@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block judul %}Siklus timbang pengiriman{% endblock %}
+{% block isi %}
+<section class="mr" data-siklus-mulai data-perintah="{{ perintah_id }}" data-actor="{{ actor_context }}" data-tera="{{ tera_url }}">
+<h1>Siklus timbang pengiriman</h1>
+<ul>{% for p in penerima %}<li>{{ p.kode }} · {{ p.nama or 'Pelanggan belum tercatat' }}</li>{% endfor %}</ul>
+<p>Mulai hanya untuk siklus fisik baru yang belum ditimbang. Membuka halaman tidak membuat tiket atau mengubah stok.</p>
+<p>Untuk siklus yang sudah dimulai, tombol melanjutkan identitas yang sama. Draf lama tanpa identitas tidak dicocokkan dari nama, pelat, atau tanggal.</p>
+<p data-siklus-pesan role="status" aria-live="polite"></p><p data-siklus-galat role="alert" hidden></p>
+{% if boleh_mulai %}<button class="btn" type="button" data-siklus-submit>{{ 'Lanjutkan siklus yang sama' if ada_siklus else 'Mulai siklus timbang' }}</button>{% endif %}
+{% if boleh_tautkan %}<section><h2>Pilih tiket armada</h2>
+{% for b in bindings %}<p>Siklus {{ b.id }} · {{ 'Tautan identitas terkonfirmasi; timbang dan verifikasi mengikuti statusnya.' if b.ticket else 'Menunggu tautan identitas; belum menyatakan timbang atau pengiriman selesai.' }}</p>
+{% if not b.ticket %}{% for t in b.options %}<button class="btn" type="button" data-siklus-bind data-cycle="{{ b.id }}" data-version="{{ b.version }}" data-ticket="{{ t.id }}">Tautkan {{ t.kode }} ke siklus ini</button>{% else %}<p>Timbang pertama dengan identitas siklus yang sama belum tersedia.</p>{% endfor %}{% endif %}
+{% else %}<p>Operator perlu memulai siklus sebelum timbang pertama. Tidak ada identitas lama yang dibuat ulang.</p>{% endfor %}</section>{% endif %}
+<a class="btn" data-siklus-tujuan hidden>Lanjutkan di TeraFlow</a>
+<a class="btn" href="/barang-keluar/{{ perintah_id }}" data-utuh>Kembali ke pengiriman</a>
+<noscript>Langkah ini memerlukan JavaScript. Draf lama tetap ditangani melalui pengaitan manual yang berlaku; halaman ini tidak mencatat apa pun.</noscript>
+</section>
+<script src="/static/siklus-timbang-mulai.js?v={{ VERSI }}" defer></script>
+{% endblock %}

@@ -72,10 +72,10 @@ def _kunci_nopol(value: str | None) -> str:
 
 
 async def _cocokkan_pengiriman_tiket(db, tid: int):
-    """Cari satu pengiriman dimuat dari tiket keluar berdasarkan pelanggan+nopol.
+    """Baca pengiriman dengan tautan tiket eksplisit; tanpa ID tidak menebak.
 
-    Kedua nilai ini berasal dari tahap timbang pertama dan tahap muat. Bila
-    salah satunya kosong atau hasilnya ganda, integrasi sengaja tidak menebak.
+    Pelanggan dan pelat hanya memvalidasi tautan yang sudah dipilih, bukan
+    menciptakan identitas siklus baru dari kesamaan teks.
     """
     from sqlalchemy import text
     from app.penggilingan.inventory.models import OUT_DIMUAT, OUT_SELESAI
@@ -119,9 +119,10 @@ async def _cocokkan_pengiriman_tiket(db, tid: int):
     if dipilih is not None:
         raise HTTPException(status_code=409, detail=f"Armada sudah dipilih {dipilih.kode}, tetapi muatan belum dinyatakan selesai di Produksi.")
 
-    # Batas daftar layar bukan batas kontrak integrasi. Tiket yang sudah
-    # tertaut dibaca langsung; calon tanpa tautan diperiksa seluruhnya agar
-    # pengiriman lama tidak hilang dan kecocokan ganda tidak menjadi tebakan.
+    # Tanpa ID siklus, fallback lama hanya membaca tautan yang dipilih
+    # secara eksplisit. Nama/pelat/tanggal tidak boleh menebak siklus baru.
+    if not tertaut:
+        raise HTTPException(409, "Tiket belum tertaut secara eksplisit. Pilih pengiriman dan tiket secara manual; siklus tidak dicocokkan dari nama atau plat.")
     cocok = []
     def periksa(rec):
         if _kunci_nopol(rec.no_polisi) != nopol:
@@ -136,21 +137,8 @@ async def _cocokkan_pengiriman_tiket(db, tid: int):
                      or (rec.status == OUT_SELESAI and rec.timbangan_transaksi_id == int(tid)))):
             cocok.append(rec)
 
-    if tertaut:
-        for rec in tertaut:
-            periksa(rec)
-    else:
-        q = select(OutgoingRecord).where(OutgoingRecord.status == OUT_DIMUAT,
-            OutgoingRecord.timbangan_transaksi_id.is_(None)).order_by(OutgoingRecord.id)
-        # Streaming membatasi memori dan tidak memuat semua rincian barang.
-        stream = await db.stream_scalars(q.execution_options(yield_per=100))
-        try:
-            async for rec in stream:
-                periksa(rec)
-                if len(cocok) > 1:
-                    break
-        finally:
-            await stream.close()
+    for rec in tertaut:
+        periksa(rec)
 
     if len(cocok) != 1:
         alasan = "belum ada perintah Produksi yang dimuat" if not cocok else "cocok dengan lebih dari satu perintah"
@@ -552,3 +540,6 @@ async def masuk_detail_tiket(
             raise HTTPException(403, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from exc
+
+from app.web.siklus_timbang import internal_router as siklus_timbang_internal_router
+router.include_router(siklus_timbang_internal_router)
