@@ -23,10 +23,13 @@ async def test_menu_sampai_konfirmasi16_retry_tetap9(pg,sosoh_jasa,monkeypatch,w
     monkeypatch.setattr(harness,'mesin',ChromiumResmi)
     out=Path(os.environ['BUKTI_CURAH']);out.mkdir(parents=True,exist_ok=True)
     posts=[]
+    def tahap(nama):
+        print('CURAH_UI_STAGE '+json.dumps({'width':width,'stage':nama}),flush=True)
     async with await _klien(pg,g['user'],'ui_curah_'+str(width)) as c:
         async with harness.browser(c,width) as page:
             page.on('request',lambda r: posts.append(r.post_data_json) if r.method=='POST' and r.url.endswith('/api/actions/konfirmasi-keluar-cepat') else None)
             await page.goto('https://uji/barang-keluar')
+            tahap('entry_loaded')
             await page.locator('[data-bk-buat]>summary').click()
             await page.get_by_role('link',name='Buat perintah barang keluar',exact=True).click()
             await expect(page.get_by_role('heading',name='Buat perintah pengiriman',exact=True)).to_be_visible()
@@ -43,9 +46,10 @@ async def test_menu_sampai_konfirmasi16_retry_tetap9(pg,sosoh_jasa,monkeypatch,w
             await page.wait_for_url(re.compile(r'/barang-keluar/\d+$'))
             async with pg() as db:
                 rs=list((await db.scalars(select(OutgoingRecord))).all());assert len(rs)==1
-                rec=rs[0];rid=rec.id
+                rec=rs[0];rid=rec.id;kode=rec.kode
                 assert rec.status=='perintah' and rec.timbangan_transaksi_id is None and rec.kiriman_id is None
             assert await saldo(pg,sku,std)==9
+            tahap('order_reserved_16_remaining_9')
             await page.get_by_role('link',name='Konfirmasi barang keluar',exact=True).click()
             actual=page.locator('#aktual_cepat input');await actual.wait_for(state='visible')
             await actual.fill('16')
@@ -56,14 +60,34 @@ async def test_menu_sampai_konfirmasi16_retry_tetap9(pg,sosoh_jasa,monkeypatch,w
             response=await pending.value;assert response.status==200
             assert len(posts)==1 and posts[0]['baris'][0]['jumlah']==16
             assert await saldo(pg,sku,std)==9
+            tahap('actual_committed_16_remaining_9')
+            # The native Save flow closes the modal, consumes its history entry,
+            # and refreshes the canonical completed-shipment view after the POST.
+            # Wait for that contract before testing a separate user reload.
+            await page.locator('#lembar').wait_for(state='hidden')
+            await page.wait_for_function("""() => {
+                const l = document.getElementById('lembar');
+                return l && !l.open && !l._menyimpan && !l._riwayat && !l._abaikanBalik;
+            }""")
+            await page.wait_for_url(re.compile(r'/barang-keluar/'+str(rid)+r'$'))
+            await expect(page.locator('[data-riwayat-kiriman] .rk-status')).to_have_text('Terverifikasi')
+            await expect(page.locator('[data-riwayat-kiriman] h1')).to_have_text(kode)
+            await expect(page.locator('[data-riwayat-kiriman] .rk-number')).to_have_text('16 kg')
+            await expect(page.locator(f'#pelanggan-{rid} .rk-item')).to_have_count(1)
+            tahap('native_refresh_completed')
             await page.reload()
-            await expect(page.get_by_role('heading',name='Isi muatan',exact=True)).to_be_visible()
+            await expect(page.locator('[data-riwayat-kiriman] .rk-status')).to_have_text('Terverifikasi')
+            await expect(page.locator('[data-riwayat-kiriman] h1')).to_have_text(kode)
+            await expect(page.locator('[data-riwayat-kiriman] .rk-number')).to_have_text('16 kg')
+            await expect(page.locator(f'#pelanggan-{rid} .rk-item')).to_have_count(1)
+            tahap('explicit_refresh_completed')
             await page.screenshot(path=str(out/f'curah-selesai-{width}.png'),full_page=True)
             browser_version=page.context.browser.version
         from app.web import csrf
         from tests.pg.formulir import cap_formulir
         retry=await c.post('/api/actions/konfirmasi-keluar-cepat',json=posts[0],headers={csrf.NAMA_HEADER:cap_formulir(c)})
         assert retry.status_code==400 and await saldo(pg,sku,std)==9
+        tahap('replay_rejected_remaining_9')
     async with pg() as db:
         rec=await db.get(OutgoingRecord,rid);it=await db.scalar(select(OutgoingItem).where(OutgoingItem.outgoing_record_id==rid))
         assert rec.status=='selesai' and rec.timbangan_transaksi_id is None

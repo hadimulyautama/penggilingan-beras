@@ -382,7 +382,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '7f868179f97aa264c6a26120a3b99b4cfbe24d82'
+          test "$(git rev-parse HEAD^)" = '556d083d98cd6f41fa31837277a775db74a1e490'
           sha256sum -c <<'INPUTS'
           191ff17ec822105003bf0f14c0dbb17b7b89222ea7c53ce62e9e10571a17ee2e  app/penggilingan/gudang2/rencana_beras.py
           0ebcd26046038625849409e9121416fc56ff8c68d6d61b496017af383bb40916  app/services/barang_keluar.py
@@ -401,7 +401,7 @@ jobs:
           34df827ce1ba4ba442c9fa4da92c620ee38445b1057036f14c88b0861d0a8a8c  app/web/aksi_inventory.py
           f8518ef33c6e5accf9ef1f4a6b6626936816171dd5690cac1a3cd24fe7111a87  app/web/api.py
           9e53eba18d9856d380c07df920686e3bd95a2565af0166711a4a6df3a18247a5  app/web/layar_keluar.py
-          e1447981e8f90a4f70346383c4ddcf5736e3c74a8142baf230f914da62618b1c  tests/pg/test_beras_curah_browser.py
+          a918a83751eb98d33aef7b999d27d7a4213fc548095c09920a9392913d5b6277  tests/pg/test_beras_curah_browser.py
           d947fc1344393148f78503bd9de6ce76f177ec1251414fd14a947771c940e58f  tests/pg/test_beras_curah_delta.py
           5a6638bd13d4f72b8c9f34a192adc70a32e16d4582443c8ba7fddb06dae3afef  tests/pg/test_beras_curah_keluar.py
           INPUTS
