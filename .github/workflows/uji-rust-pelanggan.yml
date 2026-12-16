@@ -349,3 +349,76 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  stock-return-ui:
+    name: stock-return-ui
+    if: github.ref == 'refs/heads/codex/padiflow-stock-return-ui-20261216' && inputs.cakupan == 'diagnosis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: uji_stock_return_ui
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fixture -d uji_stock_return_ui" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_stock_return_ui
+      UJI_PG_URL: postgresql+asyncpg://fixture:uji@127.0.0.1:5432/uji_stock_return_ui
+      MODE_UJI: 'true'
+      PERAN_PROSES: web
+      SECRET_KEY: synthetic-stock-return-ui-only-no-production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact source and supported browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '9216eecdc976b2021e385951e7e076bde025dfaf'
+          sha256sum -c <<'INPUTS'
+          ece8a8e671b0a99de211c25f58515a4fc06a5384c16132452b5b5d59d8e2dd8c  app/web/layar_produk.py
+          c19f40c8832466f0d344060a70a4e584c393475d24e34327ff77a7a595ebeaba  tests/pg/test_stok_kembali_habis.py
+          8da8485b231d56e9ce587401394465ee0ba5fde921035b0da5fb708ddcb27643  tests/pg/test_stok_kembali_habis_browser.py
+          INPUTS
+          browser=$(command -v google-chrome)
+          test -x "$browser"
+          "$browser" --version
+          echo "CURAH_CHROMIUM=$browser" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11.18'
+      - name: Install exact dependencies without cache
+        run: python -m pip install --disable-pip-version-check --no-cache-dir -r requirements.txt -r requirements-dev.txt pytest==8.3.5 pytest-asyncio==0.26.0
+      - name: Verify isolated PostgreSQL version and encoding
+        shell: python
+        run: |
+          import asyncio,asyncpg,json
+          async def main():
+              c=await asyncpg.connect('postgresql://fixture:uji@127.0.0.1:5432/uji_stock_return_ui')
+              assert await c.fetchval('SHOW server_version_num')=='180006'
+              assert await c.fetchval('SHOW server_encoding')=='UTF8'
+              await c.close()
+              print('STOCK_RETURN_RUNTIME '+json.dumps({'postgres':'18.6','encoding':'UTF8','production_used':False}))
+          asyncio.run(main())
+      - name: Phone native ownership save and both Back paths
+        run: python -m pytest -q --tb=short -rA tests/pg/test_stok_kembali_habis_browser.py
+      - name: Cleanup only owned fixture database
+        if: always()
+        shell: python
+        run: |
+          import asyncio,asyncpg,json
+          async def main():
+              c=await asyncpg.connect('postgresql://fixture:uji@127.0.0.1:5432/postgres')
+              await c.execute('DROP DATABASE IF EXISTS uji_stock_return_ui WITH (FORCE)')
+              n=await c.fetchval("SELECT count(*) FROM pg_database WHERE datname='uji_stock_return_ui'")
+              await c.close()
+              assert n==0
+              print('STOCK_RETURN_CLEANUP '+json.dumps({'owned_databases_remaining':n,'production_used':False,'artifacts_uploaded':False}))
+          asyncio.run(main())

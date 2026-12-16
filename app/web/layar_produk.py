@@ -38,6 +38,7 @@ from app.web.portal.scope import is_customer_read
 from app.peran import can_see_financials
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 
 from app.database import SessionLocal
 from app.services import jasa
@@ -368,7 +369,7 @@ async def _halaman_stok_produk_jasa(request: Request, akun=Depends(butuh_akun),
     )
     if detail:
         if not daftar:
-            raise HTTPException(404, "Stok produk pelanggan ini tidak ditemukan.")
+            return _ringkasan_produk_setelah_habis(request)
         p = daftar[0]
         return await _detail_produk(request, p["beras"] + p["samping"], jenis, p["kemasan"],
                                     pemilik=p["pemilik"], pelanggan_id=pelanggan_id,
@@ -385,13 +386,24 @@ async def _halaman_stok_produk_jasa(request: Request, akun=Depends(butuh_akun),
     )
 
 
+def _ringkasan_produk_setelah_habis(request):
+    # This GET projects current balances. After a complete ownership move the
+    # old category can disappear; Back must not render the API-style404 body.
+    # All original authentication/customer/warehouse checks run before this.
+    from app.web.stok_navigasi import alamat, kembali_aman
+    target = kembali_aman(request.query_params.get("kembali_stok"))
+    if not target:
+        target = alamat('produk', 'semua', gudang=request.query_params.get('gudang', ''))
+    return RedirectResponse(target, status_code=303, headers={'Cache-Control': 'no-store'})
+
+
 async def _detail_produk(request, kartu, jenis, kemasan, *, pemilik=None,
                          pelanggan_id=None, jasa_ids=(), boleh_catat=False,
                          boleh_pindah=False, boleh_masukkan_silo=False, curah_titipan=None):
     """Detail membaca kartu dan saringan pemilik yang sama dengan daftar."""
     k = next((k for k in kartu if k.jenis == jenis), None)
     if k is None:
-        raise HTTPException(404, "Kategori stok produk ini tidak ditemukan.")
+        return _ringkasan_produk_setelah_habis(request)
     halaman = "/stok-produk-jasa" if pelanggan_id is not None else "/stok-produk"
     from urllib.parse import urlencode
     detail_href = halaman + "/detail?" + urlencode({"jenis": jenis, **(
