@@ -703,6 +703,9 @@ async def _armada_dari_tiket(db: AsyncSession, tid: int, pelanggan_id: int | Non
         q = q.where((OutgoingRecord.kiriman_id.is_(None)) | (OutgoingRecord.kiriman_id != kiriman_id))
     if (await db.execute(q.limit(1))).first():
         raise BarangKeluarError("Tiket armada sudah dipilih pengiriman lain.")
+    from app.services.pilihan_tiket_armada import tiket_yang_digantikan
+    if await tiket_yang_digantikan(db, [tid]):
+        raise BarangKeluarError("Tiket lama sudah digantikan pada pengiriman asal. Gunakan tiket aktif atau periksa koreksi pengiriman; jangan menautkannya lagi.")
     # Identitas pelanggan berasal dari perintah, setelah tiket dipastikan bebas.
     if pelanggan_id is not None:
         await db.execute(text("""
@@ -2077,6 +2080,10 @@ async def _tiket_keluar(db: AsyncSession, tid: int) -> tuple[float, str]:
                                {"id": int(tid)})).scalar_one_or_none()
     if status != "SELESAI":
         raise BarangKeluarError("Armada belum selesai timbang kedua; pengiriman belum bisa diverifikasi.")
+
+    from app.services.pilihan_tiket_armada import tiket_yang_digantikan
+    if await tiket_yang_digantikan(db, [tid]):
+        raise BarangKeluarError("Tiket lama sudah digantikan pada pengiriman asal. Gunakan tiket aktif atau periksa koreksi pengiriman; jangan menautkannya lagi.")
 
     # Rumus beratnya TIDAK ditulis ulang di sini. `berat_barang_kg` sudah
     # memotong tara karung; `netto_timbangan_kg` belum. Menyalin rumusnya ke
