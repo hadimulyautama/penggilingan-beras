@@ -1,0 +1,348 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow private Jeda Giling condition writer",
+    "version": "1.0.0",
+    "description": "One transaction updates the existing pause cause, inserts an existing-schema event and audit. No stock, weighing, process result or external synchronization write."
+  },
+  "paths": {
+    "/api/v1/jeda-kondisi/giling": {
+      "post": {
+        "operationId": "simpanKondisiJedaGilingV1",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "description": "Trusted loopback only. Signed payload carries the effective server session/role/facility, not a user-selected tenant. Status checks the same intent fingerprint and never writes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "Base64url UTF-8 Input. HMAC proof binds exact payload, company/room, actor, purpose, version and expiry."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical committed/replayed result or canonical status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ok",
+                    "pesan",
+                    "hasil"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "pesan": {
+                      "type": "string"
+                    },
+                    "hasil": {
+                      "$ref": "#/components/schemas/Result"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session/company/permission/proof rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis, invalid state or intent/key conflict; no write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Outcome uncertain or dependency unavailable; never retry via another writer. Read status/replay the identical key and payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jeda-kondisi/status": {
+      "post": {
+        "operationId": "statusKondisiJedaGilingV1",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "description": "Trusted loopback only. Signed payload carries the effective server session/role/facility, not a user-selected tenant. Status checks the same intent fingerprint and never writes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "Base64url UTF-8 Input. HMAC proof binds exact payload, company/room, actor, purpose, version and expiry."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical committed/replayed result or canonical status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "absent"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "state",
+                        "hasil"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "saved"
+                        },
+                        "hasil": {
+                          "$ref": "#/components/schemas/Result"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session/company/permission/proof rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis, invalid state or intent/key conflict; no write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Outcome uncertain or dependency unavailable; never retry via another writer. Read status/replay the identical key and payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "proof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof"
+      },
+      "signature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "Result": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "kode",
+          "sebab",
+          "kali",
+          "tertahan_detik"
+        ],
+        "properties": {
+          "jenis": {
+            "const": "giling"
+          },
+          "kode": {
+            "type": "string"
+          },
+          "sebab": {
+            "type": "string"
+          },
+          "kali": {
+            "type": "integer"
+          },
+          "tertahan_detik": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "x-canonical-public-entrypoints": {
+    "save": "POST /api/actions/ubah-kondisi-jeda (giling only)",
+    "status": "POST /api/actions/status-kondisi-jeda",
+    "auth": "Unchanged canonical cookie session, CSRF and process/facility guards. Public save response remains {ok,pesan}.",
+    "command": "Existing HentikanReq, including basis + retry key; status uses exactly the same request intent."
+  },
+  "x-input-fields": {
+    "auth": [
+      "actor",
+      "account_id",
+      "session_version",
+      "base_role",
+      "admin",
+      "warehouse",
+      "warehouse_filter"
+    ],
+    "command": [
+      "kode",
+      "sebab",
+      "sebab_lain",
+      "waktu",
+      "alasan",
+      "catatan",
+      "dasar",
+      "kunci",
+      "zone"
+    ]
+  },
+  "x-rollback": "No schema change. Flag PADIFLOW_JEDA_KONDISI_RUST=0 uses canonical native writer before send; both writers recognize identical legacy receipt fingerprints. No fallback after an RPC was sent. Status remains available with flag off.",
+  "x-appearance": "Existing HTML/CSS/form/navigation/writer permissions retained. JS delta is same-intent recovery only; no new React editor or redesign.",
+  "x-native-remainder": "Other kinds/actions, flag-off/unready before send, and existing oversized notes (>32768 UTF-8 command bytes) remain Native. No claim of full writer migration."
+}

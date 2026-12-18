@@ -1,0 +1,34 @@
+//! Penulis kondisi jeda saja; pool ini tidak dipakai pembaca read-only existing.
+#[cfg(feature="laravel-http")]
+#[path="../business/services/jeda_kondisi.rs"]
+pub mod business;
+#[cfg(feature="laravel-http")]
+#[path="../persistence/dao/jeda_kondisi.rs"]
+pub mod persistence;
+#[cfg(feature="laravel-http")]
+#[path="../presentation/endpoints/jeda_kondisi.rs"]
+pub mod presentation;
+#[cfg(feature="laravel-http")]
+#[path="../../../rust-reader/src/pelanggan.rs"]
+pub(crate) mod pelanggan;
+
+#[cfg(feature="laravel-http")]
+pub fn configure() -> laravel::foundation::ApplicationBuilder {
+ use laravel::{prelude::*,config::database::{ConnectionConfig,Database},db::sqlx::postgres::PgConnectOptions};
+ use std::str::FromStr;
+ pelanggan::siapkan().expect("Identitas writer wajib");
+ Application::configure().with_config(|config,_|{
+  let options=PgConnectOptions::from_str(&pelanggan::url()).expect("URL PostgreSQL").application_name("padiflow-jeda-kondisi");
+  let db=config.section_mut::<Database>();db.default="postgres".into();
+  db.add_connection("postgres",ConnectionConfig::postgres(options).max_connections(1)
+   .acquire_timeout(std::time::Duration::from_millis(1000))
+   .initialize("SET statement_timeout='5000ms'").initialize("SET lock_timeout='1500ms'"));
+ }).with_routing(|router,_|{
+  router.api(|route|{
+   route.post("/v1/jeda-kondisi/giling",presentation::simpan);
+   route.post("/v1/jeda-kondisi/status",presentation::status);
+   route.get("/jeda-kondisi/readiness",presentation::readiness);
+  });
+  router.health("/up");
+ })
+}

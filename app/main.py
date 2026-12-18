@@ -73,9 +73,11 @@ async def lifespan(app: FastAPI):
     pengumpul.mulai()
     from app.web import pelanggan_rust
     from app.web import riwayat_navigasi_bridge
+    from app.web import jeda_kondisi_rust
     await pelanggan_rust.mulai()
     try:
         await riwayat_navigasi_bridge.mulai()
+        await jeda_kondisi_rust.mulai()
         if settings.peran_proses == 'web':
             yield
         else:
@@ -83,6 +85,7 @@ async def lifespan(app: FastAPI):
             async with hidup(app):
                 yield
     finally:
+        await jeda_kondisi_rust.tutup()
         await riwayat_navigasi_bridge.tutup()
         await pelanggan_rust.tutup()
         await pengumpul.tutup()
