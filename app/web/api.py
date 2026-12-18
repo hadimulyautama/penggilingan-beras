@@ -18,7 +18,8 @@ from app.web.metadata_kerangka import baca_sekali as metadata_kerangka_sekali
 import logging
 from datetime import date, datetime
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, Request
+from fastapi.responses import JSONResponse
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -3559,10 +3560,15 @@ async def pilihan_sebab_jeda(induk: str = "", user: User = Depends(pengguna_aksi
 
 
 @router.post("/actions/ubah-kondisi-jeda")
-async def act_ubah_kondisi_jeda(req: HentikanReq, user: User = Depends(pengguna_aksi)):
+async def act_ubah_kondisi_jeda(req: HentikanReq, request: Request, user: User = Depends(pengguna_aksi)):
     from app.penggilingan.gudang1.services.jeda import perbarui_kondisi, JedaError
     jenis,kode = _urai_proses(req.proses)
     _require(await _is_proses_operator(user,jenis,kode))
+    if jenis=='giling':
+        from app.web import jeda_kondisi_rust
+        result=await jeda_kondisi_rust.simpan(request,user,req,_waktu_jeda(req))
+        if result is not None:
+            return JSONResponse(result,headers={'Cache-Control':'private, no-store','X-PadiFlow-Writer':'laravel-rust/0.2.0;jeda-kondisi-v1'})
     async with SessionLocal() as db:
         try:
             await perbarui_kondisi(db, user=user, jenis=jenis, kode=kode,
@@ -3570,6 +3576,15 @@ async def act_ubah_kondisi_jeda(req: HentikanReq, user: User = Depends(pengguna_
         except JedaError as e:
             raise HTTPException(409,str(e))
     return {'ok':True,'pesan':'Kondisi jeda diperbarui. Mesin tetap dijeda; riwayat penyebab sebelumnya tersimpan.'}
+
+
+@router.post("/actions/status-kondisi-jeda")
+async def status_kondisi_jeda(req:HentikanReq,request:Request,user:User=Depends(pengguna_aksi)):
+    jenis,kode=_urai_proses(req.proses)
+    _require(jenis=="giling" and await _is_proses_operator(user,jenis,kode))
+    from app.web import jeda_kondisi_rust
+    result=await jeda_kondisi_rust.status(request,user,req,_waktu_jeda(req))
+    return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
 
 
 class TutupSiloGilingReq(BaseModel):
