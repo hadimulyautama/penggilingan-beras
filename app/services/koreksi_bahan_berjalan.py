@@ -197,6 +197,43 @@ async def g2_sumber(db,it,*,metadata=None):
         final=dari_batch(batch).pasti if batch else it.bobot_final,raw=raw(it),batch=raw(batch) if batch else None)
 
 
+async def _asal_pk_tampil(db, entries, sources):
+    """Metadata baca dari sumber entri berizin; tidak ikut sidik/angka koreksi."""
+    from app.models import Supplier
+    selected = {e['sumber']: sources[e['sumber']] for e in entries if e['sumber'] in sources}
+    batches = {}
+    transfers = {}
+    for key, source in selected.items():
+        intake = source.get('raw') or {}
+        batch = source.get('batch') or {}
+        if (intake.get('sumber_tipe') == 'beli_luar'
+                and intake.get('internal_transfer_id') is None
+                and batch.get('id') is not None
+                and intake.get('pk_purchase_batch_id') == batch['id']):
+            batches[key] = batch
+        elif (intake.get('sumber_tipe') == 'transfer_internal'
+                and intake.get('pk_purchase_batch_id') is None
+                and intake.get('internal_transfer_id') is not None):
+            transfers[key] = intake['internal_transfer_id']
+    supplier_ids = {b['supplier_id'] for b in batches.values() if b.get('supplier_id') is not None and b.get('jasa_id') is None}
+    names = dict((await db.execute(select(Supplier.id, Supplier.nama_supplier).where(
+        Supplier.id.in_(supplier_ids)))).all()) if supplier_ids else {}
+    procs = dict((await db.execute(select(InternalTransfer.id, MillingProcess).join(
+        MillingProcess, MillingProcess.id == InternalTransfer.milling_process_id).where(
+        InternalTransfer.id.in_(set(transfers.values()))))).all()) if transfers else {}
+    kinds = await m.pk_jenis_banyak(db, procs.values()) if procs else {}
+    for entry in entries:
+        key = entry['sumber']
+        batch = batches.get(key)
+        if batch is not None:
+            entry['asal_tampil'] = dict(
+                pemasok=names.get(batch.get('supplier_id')) if batch.get('jasa_id') is None else None,
+                jenis_pk=g2._JENIS_PK_LABEL.get((batch.get('jenis_pk') or '').lower()))
+        elif key in transfers:
+            proc = procs.get(transfers[key])
+            entry['asal_tampil'] = dict(pemasok=None, jenis_pk=kinds.get(proc.id) if proc else None)
+
+
 async def konteks(db,*,jenis,kode,user):
     await izin(db,user,jenis);pr=await proses(db,jenis,kode,user=user)
     if getattr(pr,'catatan',None) is not None:
@@ -299,6 +336,7 @@ async def konteks(db,*,jenis,kode,user):
     values['riwayat']=[dict(id=e.id,waktu=berzona(e.waktu).strftime('%d/%m/%Y %H:%M'),petugas=names.get(e.pelaku_id,f'Petugas #{e.pelaku_id}'),alasan=e.muatan['isian'][2]['alasan']) for e in audits]
     if jenis=='sosoh':
         # Metadata baca untuk daftar sumber, sesudah sidik koreksi dibentuk.
+        await _asal_pk_tampil(db, entries, sources)
         ids={e.get('raw',{}).get('input_by') for e in entries}-{None}
         actors=dict((await db.execute(select(User.id,User.nama).where(User.id.in_(ids)))).all()) if ids else {}
         for e in entries:

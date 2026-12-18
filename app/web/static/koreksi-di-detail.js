@@ -35,7 +35,9 @@ function paintOutputs(){if(!detail.active()||root.dataset.boleh!=='1')return;con
 function paint(){if(!context||!detail.active())return;for(const more of root.querySelectorAll('[data-sr-output-correction]')){const key=more.closest('[data-kb-output]')?.dataset.kbOutput;if(key){if(more.open)expandedOutputs.add(key);else expandedOutputs.delete(key);}}for(const n of root.querySelectorAll('[data-kb-entry],[data-kb-output-action]'))n.remove();for(const entry of context.entries){const target=targetFor(entry);if(!target||[...target.querySelectorAll('[data-kb-entry]')].some(n=>n.dataset.kbEntry===String(entry.id)))continue;const row=node('div',null,'kb-detail-entry');row.dataset.kbEntry=String(entry.id);const source=context.sources.find(s=>s.key===entry.sumber),identity=node('div');identity.append(node('strong',source?.kode||entry.kode),node('small',entry.kode+' · '+(entry.satuan==='karung'?entry.jumlah+' karung · ':'')+kg(entry.kg)));if(detail.kind==='sosoh'&&root.classList.contains('sr-redesign')){
  const meta=node('div',null,'sr-entry-meta');meta.append(node('span',entry.waktu_tampil||'Waktu belum tercatat'),node('small',entry.pencatat_tampil||'Pencatat belum tercatat'));
  row.append(meta);identity.append(node('small','Siklus #'+entry.siklus+' · '+context.pemilik));identity.append(node('small',entry.raw?.selama_proses?'Penambahan saat proses':'Catatan masuk silo'));
- identity.append(node('small',source?.jenis||entry.tipe||'PK'));
+ const asal=entry.asal_tampil;
+ if(asal?.pemasok)identity.append(node('small','Pemasok: '+asal.pemasok));
+ identity.append(node('small',(source?.jenis||entry.tipe||'PK')+(asal?.jenis_pk?' · '+asal.jenis_pk:'')));
  let href=null;
  if(source?.raw?.internal_transfer_id)href='/riwayat-transfer/'+source.raw.internal_transfer_id;
  else if(source?.batch?.timbangan_transaksi_id)href='/barang-masuk/'+source.batch.timbangan_transaksi_id;
