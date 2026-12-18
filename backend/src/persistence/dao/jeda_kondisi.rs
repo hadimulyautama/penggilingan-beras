@@ -73,9 +73,23 @@ fn iso_pg(s:&str)->String{
  let zone=if offset.len()==3{format!("{offset}:00")}else{offset.to_owned()};
  format!("{date}{zone}")
 }
+fn invalidate_committed_marker(){
+ // Same empty, atomic inode marker used by Native after_commit. No business/session cache.
+ let Some(path)=std::env::var_os("HMU_CACHE_EPOCH")else{return};
+ let path=std::path::PathBuf::from(path);
+ let Some(parent)=path.parent().filter(|p|!p.as_os_str().is_empty())else{return};
+ let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d|d.as_nanos()).unwrap_or(0);
+ let temporary=parent.join(format!(".epoch-rust-{}-{stamp}",std::process::id()));
+ let result=(||->std::io::Result<()>{
+  let file=std::fs::OpenOptions::new().write(true).create_new(true).open(&temporary)?;
+  drop(file);std::fs::rename(&temporary,&path)?;Ok(())
+ })();
+ if result.is_err(){let _=std::fs::remove_file(&temporary);eprintln!("Jeda kondisi giling: marker cache tidak dapat diperbarui; commit tetap sah.");}
+}
 pub async fn simpan(i:&Input)->Result<Value,Error>{
  business::basic(i)?;
  let fingerprint=business::fingerprint(i);
+ let changed=std::sync::atomic::AtomicBool::new(false);
  let result:laravel::Result<Result<Value,Error>>=db::transaction(async |_|{
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE").statement().await?;
@@ -120,7 +134,9 @@ pub async fn simpan(i:&Input)->Result<Value,Error>{
   let audit=format!("{} · kondisi · {} · kejadian {}",i.kode,cause,stamp);
   let reason=if !i.alasan.is_empty(){Some(i.alasan.clone())}else{optional_text(&i.catatan)};
   conn.query("INSERT INTO activity_logs(table_name,record_id,action,changed_by,new_value,alasan_perubahan,aksi,gudang) VALUES('jeda_catatan',$1,'INSERT',$2,$3,$4,'jeda_kondisi','g1')").bind(eid).bind(i.auth.actor).bind(audit).bind(reason).statement().await?;
+  changed.store(true,std::sync::atomic::Ordering::Relaxed);
   Ok(Ok(serde_json::to_value(output).map_err(|_|unavailable())?))
  }).await;
+ if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){invalidate_committed_marker();}
  result.unwrap_or(Err(Error::Unavailable))
 }

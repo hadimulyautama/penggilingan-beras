@@ -382,3 +382,60 @@ async def test_long_note_native_before_send_only(pg,world,monkeypatch):
     r=await post(world);assert r.status_code==200,r.text
     assert 'x-padiflow-writer' not in r.headers
     assert await counts(pg)==[1,1,1]
+
+@pytest.mark.parametrize('outcome',['confirmed','lost_response','rejected'])
+async def test_commit_marker_invalidates_other_worker_cache(pg,world,monkeypatch,outcome):
+    import tempfile
+    from app.performa import NilaiSingkat
+    from fastapi import HTTPException
+    from app.config import settings
+    async def data():
+        async with pg() as db:
+            a=await db.scalar(select(ProduksiAkun).where(ProduksiAkun.user_id==world['uid']))
+            u=await db.get(User,a.user_id)
+            return dict(auth=dict(actor=u.id,account_id=a.id,session_version=a.token_version,base_role='admin',admin=True,warehouse=u.default_warehouse_id,warehouse_filter=None),kode=world['proc'].kode_proses,sebab='Mesin giling rusak',sebab_lain=None,waktu=None,alasan='',catatan='uji marker',dasar=world['payload']['dasar'],kunci=world['payload']['kunci_kiriman'],zone=settings.app_timezone)
+    # This cache represents another Python worker: call Rust directly so the HTTP
+    # middleware/ORM hooks in this process cannot accidentally invalidate it.
+    with tempfile.TemporaryDirectory(prefix='uji-jeda-marker-') as directory:
+        marker=Path(directory)/'epoch';monkeypatch.setenv('HMU_CACHE_EPOCH',str(marker))
+        await bridge.tutup();await bridge.mulai();assert bridge.siap()
+        cache=NilaiSingkat(detik=60);calls=[]
+        async def read():
+            calls.append(1)
+            async with pg() as db:return (await db.scalar(select(JedaProses))).sebab
+        try:
+            assert await cache.ambil('pause',read)=='Listrik padam'
+            body=await data()
+            if outcome=='rejected':body['dasar']='stale'
+            if outcome=='lost_response':
+                real=bridge._KLIEN.post
+                async def lose(*args,**kwargs):
+                    r=await real(*args,**kwargs);assert r.status_code==200,r.text
+                    raise httpx.ReadError('Synthetic response lost after durable commit')
+                with monkeypatch.context() as m:
+                    m.setattr(bridge._KLIEN,'post',lose)
+                    with pytest.raises(HTTPException) as exc:await bridge._rpc(body)
+                    assert exc.value.status_code==503
+            elif outcome=='rejected':
+                with pytest.raises(HTTPException) as exc:await bridge._rpc(body)
+                assert exc.value.status_code==409
+            else:assert (await bridge._rpc(body))['ok'] is True
+            expected='Listrik padam' if outcome=='rejected' else 'Mesin giling rusak'
+            assert await cache.ambil('pause',read)==expected
+            assert len(calls)==(1 if outcome=='rejected' else 2)
+            assert marker.exists()==(outcome!='rejected')
+            assert list(Path(directory).glob('.epoch-rust-*'))==[]
+            assert await counts(pg)==([0,0,1] if outcome=='rejected' else [1,1,1])
+        finally:await bridge.tutup()
+
+async def test_marker_io_failure_does_not_relabel_committed_save(pg,world,monkeypatch):
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='uji-jeda-marker-io-') as directory:
+        monkeypatch.setenv('HMU_CACHE_EPOCH',str(Path(directory)/'missing'/'epoch'))
+        await bridge.tutup();await bridge.mulai();assert bridge.siap()
+        try:
+            r=await post(world);assert r.status_code==200,r.text
+            assert await counts(pg)==[1,1,1]
+            r=await world['c'].post('/api/actions/status-kondisi-jeda',json=world['payload'])
+            assert r.status_code==200 and r.json()['state']=='saved',r.text
+        finally:await bridge.tutup()
