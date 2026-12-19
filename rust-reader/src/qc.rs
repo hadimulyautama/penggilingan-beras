@@ -12,7 +12,7 @@ pub(crate) struct Parameter {jenis:String,page:i64,size:i64,cari:String,all:bool
 #[derive(Serialize)]
 pub(crate) struct Data {contract:u8,jenis:String,page:i64,size:i64,total:i64,identities:Vec<Value>,rows:Vec<Value>,owners:Vec<Value>,direct:Vec<Value>,lots:Vec<Value>}
 fn error()->laravel::Error {laravel::Error::msg("Kontrak daftar QC tidak sesuai")}
-fn definition()->Value {serde_json::from_str(include_str!("qc_sql.json")).expect("SQL build wajib valid")}
+pub(crate) fn definition()->Value {serde_json::from_str(include_str!("qc_sql.json")).expect("SQL build wajib valid")}
 fn validate(p:&Parameter,defs:&Value)->bool {
     defs["kinds"].get(&p.jenis).is_some() && p.page>0 && [10,20,50,100].contains(&p.size)
     && p.cari.chars().count()<=120 && p.warehouses.len()<=1024

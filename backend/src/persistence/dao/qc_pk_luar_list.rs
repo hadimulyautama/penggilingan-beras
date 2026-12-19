@@ -8,7 +8,7 @@ pub fn source()->String{definitions()["source"].as_str().expect("QC PK list sour
 pub async fn read(p:Parameter,picker:bool)->laravel::Result<Value>{
  if !valid(&p,&source()){return Err(fail())}let defs=definitions();
  if !picker{
-  let old=serde_json::from_slice::<Value>(include_bytes!("../../../../rust-reader/src/qc_sql.json"))?;
+  let old=crate::qc::definition();
   let args=serde_json::json!({"jenis":"pk-luar","page":p.page,"size":p.size,"cari":p.cari,"all":p.all,"warehouses":p.warehouses,"source":old["source_sha256"]});
   let data=serde_json::to_value(crate::qc::read(serde_json::from_value(args)?).await?)?;let combined=scores(&data)?;
   return Ok(serde_json::json!({"contract":1,"source":source(),"list":data,"scores":combined,"read_only":true,"isolation":"repeatable read"}))
