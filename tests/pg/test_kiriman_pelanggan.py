@@ -1,4 +1,5 @@
 """Satu perjalanan, alokasi per pelanggan, dan satu saldo bersama yang terkunci."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import asyncio
 from uuid import uuid4
 
@@ -157,7 +158,7 @@ async def test_tiket_satu_tautan_total_armada_identitas_tidak_ditimpa(pg,gudang,
     assert {b['pelanggan_id'] for b in payload['muatan']}=={r.rec.pelanggan_id for r in rs}
     assert len({b['outgoing_item_id'] for b in payload['muatan']})==4
     async with pg() as db:
-        await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=rs[1].rec.id,otomatis=True)
+        await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=rs[1].rec.id,otomatis=True)
     async with pg() as db:
         for r in rs:assert (await db.get(OutgoingRecord,r.rec.id)).status=='selesai'
         assert (await db.execute(text('SELECT pelanggan_id,pihak_nama FROM timbangan_transaksi WHERE id=:id'),{'id':tid})).first()==snapshot
@@ -184,7 +185,7 @@ async def test_koreksi_selesai_kurang_batal_dan_undo_gabungan(pg,gudang):
             await bk.selesai_muat(db,user=await db.get(User,gudang['op']),rec_id=rs[0].rec.id)
         await bk.selesai_muat(db,user=await db.get(User,gudang['op']),rec_id=rs[0].rec.id,sebab='Persediaan belum dimuat seluruhnya')
         await bk.muat_semua(db,user=await db.get(User,gudang['op']),rec_id=rs[1].rec.id)
-        await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=rs[0].rec.id)
+        await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=rs[0].rec.id)
         await bk.balik_verifikasi(db,rec_id=rs[1].rec.id);await db.commit()
     async with pg() as db:
         for r in rs:assert (await db.get(OutgoingRecord,r.rec.id)).status=='dimuat'
@@ -227,7 +228,7 @@ async def test_retur_penerima_dan_item_asal_tidak_tertukar(pg,gudang):
     data=await _data(pg,gudang);rs=await _buat(pg,gudang,data);await _muat(pg,gudang,rs)
     async with pg() as db:
         user=await db.get(User,gudang['adm'])
-        await bk.verifikasi(db,user=user,rec_id=rs[0].rec.id)
+        await verifikasi_fixture(pg,db,user=user,rec_id=rs[0].rec.id)
         sku=await db.get(ProductSku,gudang['sku'])
         tara=await db.scalar(select(KemasanTara.tara_per_karung_kg).where(
             KemasanTara.packaging_material_id==sku.packaging_material_id,KemasanTara.package_size_id==sku.package_size_id))
@@ -356,7 +357,7 @@ async def test_gagal_audit_anggota_kedua_menggagalkan_verifikasi_seluruhnya(pg,g
     monkeypatch.setattr(bk,'_jejak',gagal)
     async with pg() as db:
         with pytest.raises(RuntimeError,match='Gangguan audit'):
-            await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=rs[0].rec.id)
+            await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=rs[0].rec.id)
         await db.commit()
     async with pg() as db:
         for r in rs:assert (await db.get(OutgoingRecord,r.rec.id)).status=='dimuat'

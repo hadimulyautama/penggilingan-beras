@@ -119,27 +119,28 @@ def periksa_angka_otomatis(tiket, total):
 
 
 
-#: ── Muatan kecil tak perlu tiket timbang keluar ──
-#:
-#: Keputusan pemilik 5 Oktober 2026. Diperiksa dulu: TIDAK ADA aturan yang
-#: MEWAJIBKAN tiket — seluruh logikanya di `verifikasi()` berdiri di dalam
-#: `if timbangan_transaksi_id is not None:`, dan tanpanya verifikasi menutup
-#: dengan bersih. Yang berubah di sini CUMA RASA PEMAKAIAN borangnya: di
-#: bawah angka ini medan "Kode timbang keluar" tak lagi DITAWARKAN sebagai
-#: pilihan (`/actions/timbang-keluar-aktif?induk=<rec_id>` menjawab daftar
-#: kosong), diganti satu baris keterangan.
-#:
-#: ⚠ BUKAN LARANGAN. Kalau muatan sekecil ini KEBETULAN ditimbang, tiketnya
-#: tetap bisa ditautkan — medannya tetap `optional`, bukan disembunyikan
-#: total, dan menautkan lewat jalur lain (mis. diketik manual kelak) tak
-#: pernah ditolak. Yang berubah apakah app MENAWARKAN, bukan apakah ia
-#: MENGIZINKAN.
-#:
-#: Satu angka di sini, di sebelah `ambang_selisih()`: dua ambang untuk dua
-#: pertanyaan yang berbeda ("berapa selisih yang wajar" vs "muatan ini perlu
-#: tiket atau tidak") tetap harus hidup berdampingan di SATU tempat, supaya
-#: tak ada yang mengarang angka kedua di berkas lain suatu hari.
+# Alur cepat/ecer tetap di bawah200kg; ini berbeda dari kewajiban tiket.
 MUATAN_KECIL_TANPA_TIKET_KG = 200.0
+MUATAN_WAJIB_TIKET_KG = 1000
+
+
+def wajib_tiket_verifikasi(total_kg):
+    """Total normatif seluruh kiriman, bukan jumlah per baris/pelanggan."""
+    from decimal import Decimal
+    return Decimal(str(total_kg)) >= Decimal(MUATAN_WAJIB_TIKET_KG)
+
+
+async def periksa_tiket_wajib(db, anggota, total_kg, tiket_id):
+    if not wajib_tiket_verifikasi(total_kg):
+        return
+    if tiket_id is None:
+        raise BarangKeluarError("Total muatan normatif mulai 1.000 kg wajib ditautkan tiket timbang keluar yang sah dan selesai sebelum verifikasi.")
+    # Writer lama tidak boleh menutup pengiriman bersiklus dengan tiket bebas
+    # yang tidak terikat siklus tersebut. Binding/ACK resmi tetap milik V2.
+    from app.models.siklus_timbang import SiklusTimbang
+    if await db.scalar(select(SiklusTimbang.id).where(
+            SiklusTimbang.perintah_id.in_([r.id for r in anggota])).limit(1)):
+        raise BarangKeluarError("Pengiriman ini memakai siklus muat resmi. Tautkan dan verifikasi tiket melalui siklus yang sama, bukan formulir verifikasi lama.")
 
 
 class BarangKeluarError(Exception):
@@ -1910,6 +1911,7 @@ async def verifikasi(db: AsyncSession, *, user, rec_id: int,
         if timbangan_transaksi_id not in (None, rec.timbangan_transaksi_id):
             raise BarangKeluarError("Tiket berbeda dari armada yang sudah dipilih.")
         timbangan_transaksi_id = rec.timbangan_transaksi_id
+    await periksa_tiket_wajib(db, anggota, total, timbangan_transaksi_id)
     if otomatis and (timbangan_transaksi_id is None or total <= 0):
         raise VerifikasiOtomatisDitahan("Verifikasi otomatis memerlukan tiket armada dan muatan aktual lebih dari nol.")
     if dasar is not None:

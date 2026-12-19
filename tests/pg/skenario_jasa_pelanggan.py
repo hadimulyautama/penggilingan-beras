@@ -1,4 +1,5 @@
 """Catatan buatan untuk pembuktian pelanggan campuran; bukan data operasional."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 from datetime import timedelta
 from sqlalchemy import select,text
 
@@ -89,6 +90,6 @@ async def buat(pg,pemakai,*,ambil=True):
             out=await bk.buat_perintah(db,user=u,jasa_id=j,baris=[bk.BarisPerintah(tipe='finished_goods',sku_id=s.product_sku_id,std_id=s.rice_quality_standard_id,jumlah_karung=40)])
             recid=out.rec.id
             await bk.muat_semua(db,user=u,rec_id=recid)
-            await bk.verifikasi(db,user=u,rec_id=recid)
+            await verifikasi_fixture(pg,db,user=u,rec_id=recid)
         return dict(pelanggan_id=p.id,lain_id=lain.id,jasa_ids=[j.id for j in js],pol_id=hasil.proc.id,kode_pol=kode,
                     keluar_id=recid,user=u.id,gudang={k:g.id for k,g in wh.items()})

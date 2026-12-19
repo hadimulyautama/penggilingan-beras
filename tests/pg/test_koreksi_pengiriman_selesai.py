@@ -1,4 +1,5 @@
 """Koreksi terverifikasi memakai stok efektif lama, jejak tambah-saja."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import asyncio
 from datetime import timedelta
 from uuid import uuid4
@@ -19,7 +20,7 @@ async def completed(pg,g,karung=20):
     h=await _perintah(pg,g,karung=karung)
     async with pg() as db:
         await bk.muat_semua(db,user=await db.get(User,g['op']),rec_id=h.rec.id)
-        await bk.verifikasi(db,user=await db.get(User,g['adm']),rec_id=h.rec.id)
+        await verifikasi_fixture(pg,db,user=await db.get(User,g['adm']),rec_id=h.rec.id)
     return h.rec.id
 
 
@@ -253,7 +254,7 @@ async def jasa_completed(pg,g,dua=False):
         if dua:bars.append(bk.BarisPerintah(tipe='finished_goods',sku_id=g['sku'],std_id=g['std'],jumlah_karung=10,jasa_id=jid))
         h=await bk.buat_perintah(db,user=await db.get(User,g['adm']),pelanggan_id=d['a'],baris=bars)
         await bk.muat_semua(db,user=await db.get(User,g['op']),rec_id=h.rec.id)
-        await bk.verifikasi(db,user=await db.get(User,g['adm']),rec_id=h.rec.id)
+        await verifikasi_fixture(pg,db,user=await db.get(User,g['adm']),rec_id=h.rec.id)
         return d,h.rec.id,jid
 
 
@@ -363,7 +364,7 @@ async def test_jasa_curah_1000_menjadi_998_hanya_memulihkan_selisih(pg,gudang):
         h=await bk.buat_perintah(db,user=await db.get(User,gudang['adm']),pelanggan_id=pid,
             baris=[bk.BarisPerintah(tipe='pk_g2',berat_kg=1000,jasa_id=jid)])
         await bk.muat_semua(db,user=await db.get(User,gudang['op']),rec_id=h.rec.id)
-        await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=h.rec.id)
+        await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=h.rec.id)
     req=await request(pg,h.rec.id,jumlah='998.00');plan,token=await preview(pg,h.rec.id,gudang['adm'],req)
     assert plan['sumber'][0]['delta_kg']==-2
     await apply(pg,h.rec.id,gudang['adm'],req,token)

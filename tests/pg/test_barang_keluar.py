@@ -11,6 +11,7 @@ membuat seluruh angka stok salah pada hari yang sibuk, dan tak ada satu pun
 pesan galat yang menyebutnya.
 """
 from __future__ import annotations
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 
 from datetime import date
 
@@ -130,7 +131,7 @@ async def test_stok_berkurang_tepat_saat_dimuat(pg, gudang):
 
     # Verifikasi TIDAK memotong lagi — dua potongan atas satu muatan.
     async with pg() as db:
-        await bk.verifikasi(db, user=await db.get(User, gudang["adm"]),
+        await verifikasi_fixture(pg,db, user=await db.get(User, gudang["adm"]),
                             rec_id=r.rec.id)
     assert await _stok(pg, gudang) == 7_500, "verifikasi memotong stok kedua kalinya"
 
@@ -556,24 +557,20 @@ async def test_daftar_tiket_keluar_menyembunyikan_yang_sudah_tertaut(pg, gudang)
             "tiket terkunci selamanya sesudah transaksinya dibatalkan"
 
 
-async def test_tiket_tak_ditawarkan_untuk_muatan_kecil(pg, gudang):
-    """⭐ Keputusan pemilik 5 Oktober 2026: muatan < 200 kg tak lagi
-    menawarkan medan "Kode timbang keluar" — `/actions/timbang-keluar-aktif
-    ?induk=<rec_id>` menjawab daftar KOSONG untuk muatan sekecil ini,
-    walau ada tiket yang sungguh menganggur."""
+async def test_tiket_opsional_ditawarkan_untuk_muatan_kecil(pg, gudang):
+    """Di bawah1ton pilihan tiket tetap tersedia, bukan wajib."""
     from app.models import User
     from app.web.aksi_inventory import timbang_keluar_aktif
 
-    await _tiket(pg, "TK-KECIL-01")
+    tid = await _tiket(pg, "TK-KECIL-01")
     rid = await _sampai_dimuat(pg, gudang, karung=5)          # 125 kg
     async with pg() as db:
         out = await timbang_keluar_aktif(induk=str(rid), user=await db.get(User, gudang["adm"]))
-    assert out == []
+    assert tid in {int(o["value"]) for o in out}
 
 
 async def test_tiket_tetap_ditawarkan_untuk_muatan_besar(pg, gudang):
-    """Ambangnya 200 kg, bukan nol — muatan yang memang besar tetap
-    menawarkan tiketnya seperti biasa."""
+    """Pilihan tiket tersedia di atas maupun di bawah ambang wajib1ton."""
     from app.models import User
     from app.web.aksi_inventory import timbang_keluar_aktif
 
@@ -648,14 +645,11 @@ async def test_pilihan_armada_bergantung_perintah_dan_js_memicu_perubahannya():
 
 
 async def test_verifikasi_boleh_tanpa_tiket(pg, gudang):
-    """Tiket bisa belum ada — truk yang keluar lewat pintu belakang, atau
-    timbangan yang sedang rusak. Menolak penutupan karenanya akan membuat
-    muatan menggantung di meja Admin sampai tiketnya muncul, dan angka stok
-    yang benar tertahan oleh kertas."""
+    """Di bawah1ton tiket opsional; kewajiban mulai1ton diuji terpisah."""
     from app.models import User
     from app.services import barang_keluar as bk
 
-    rid = await _sampai_dimuat(pg, gudang)
+    rid = await _sampai_dimuat(pg, gudang, karung=39)
     async with pg() as db:
         rec, catatan = await bk.verifikasi(
             db, user=await db.get(User, gudang["adm"]), rec_id=rid)
@@ -754,7 +748,7 @@ async def test_tak_satu_pun_langkah_rantai_menyimpan_rupiah(pg, gudang):
     async with pg() as db:
         await bk.muat_semua(db, user=await db.get(User, gudang["op"]),
                             rec_id=r.rec.id)
-        await bk.verifikasi(db, user=await db.get(User, gudang["adm"]),
+        await verifikasi_fixture(pg,db, user=await db.get(User, gudang["adm"]),
                             rec_id=r.rec.id)
     async with pg() as db:
         rec, items = (await bk.daftar(db))[0]
@@ -887,7 +881,7 @@ async def test_halaman_barang_keluar_menyusun_menurut_TRUK(pg, gudang):
     async with pg() as db:
         await bk.muat_semua(db, user=await db.get(User, gudang["op"]),
                             rec_id=lama.rec.id)
-        await bk.verifikasi(db, user=await db.get(User, gudang["adm"]),
+        await verifikasi_fixture(pg,db, user=await db.get(User, gudang["adm"]),
                             rec_id=lama.rec.id)
     baru = await _perintah(pg, gudang, karung=100, pembeli="Toko Baru")
     # Barang KEDUA yang benar-benar berbeda — sejak 29 September 2026 barang
@@ -1415,7 +1409,7 @@ async def test_yang_sudah_diverifikasi_tak_bisa_ditambah_lagi(pg, gudang):
 
     rid = await _sampai_dimuat(pg, gudang, karung=40)
     async with pg() as db:
-        await bk.verifikasi(db, user=await db.get(User, gudang["adm"]), rec_id=rid)
+        await verifikasi_fixture(pg,db, user=await db.get(User, gudang["adm"]), rec_id=rid)
     async with pg() as db:
         with pytest.raises(bk.BarangKeluarError) as e:
             await bk.tambah_baris(
@@ -1705,7 +1699,7 @@ async def test_muat_tak_bisa_dibatalkan_selagi_verifikasinya_masih_berdiri(
 
     rid = await _sampai_dimuat(pg, gudang, karung=40)
     async with pg() as db:
-        await bk.verifikasi(db, user=await db.get(User, gudang["adm"]), rec_id=rid)
+        await verifikasi_fixture(pg,db, user=await db.get(User, gudang["adm"]), rec_id=rid)
         with pytest.raises(bk.BarangKeluarError) as e:
             await bk.balik_muat(db, rec_id=rid, diisi=[])
     assert "verifikasinya" in str(e.value), str(e.value)

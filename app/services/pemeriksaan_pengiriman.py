@@ -84,6 +84,9 @@ async def baca(db,rec):
     siap=bool(anggota) and all(r.status=='dimuat' for r in anggota)
     halangan=None
     if not siap and not verified:halangan='Selesaikan muat setiap pelanggan dalam kiriman sebelum verifikasi armada bersama.'
+    if not verified and not halangan:
+        try:await bk.periksa_tiket_wajib(db,anggota,total,rec.timbangan_transaksi_id)
+        except bk.BarangKeluarError as exc:halangan=str(exc)
     if pesan_tiket and not halangan:halangan=pesan_tiket
     if rec.timbangan_transaksi_id:
         q=select(OutgoingRecord.id).where(OutgoingRecord.timbangan_transaksi_id==rec.timbangan_transaksi_id,

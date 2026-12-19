@@ -1142,19 +1142,8 @@ async def pk_siap_keluar(user: User = Depends(pengguna_aksi)) -> list[dict]:
 @router.get("/actions/timbang-keluar-aktif")
 async def timbang_keluar_aktif(induk: str = "",
                                user: User = Depends(pengguna_aksi)) -> list[dict]:
-    """Tiket timbang KELUAR yang belum tertaut transaksi mana pun.
-
-    `induk` = id muatan ("perintah") yang sedang diverifikasi, dikirim klien
-    dari medan di atasnya. Muatan di bawah `MUATAN_KECIL_TANPA_TIKET_KG`
-    (keputusan pemilik 5 Oktober 2026) menjawab daftar KOSONG — bukan
-    larangan, cuma tak ditawarkan: kalimat `kosong` pada medannya sendiri
-    yang menjelaskan sebabnya, dan tiket tetap bisa ditautkan kalau memang
-    ada (lihat catatan panjang di `barang_keluar.MUATAN_KECIL_TANPA_TIKET_KG`).
-
-    `induk` kosong ATAU muatannya tak ditemukan → seluruh pilihan dalam batas umur:
-    borang yang dibuka lewat katalog (bukan lewat kartu per-muatan) harus
-    tetap bisa menawarkan tiket yang memenuhi batas umur sebelum "perintah"-nya sendiri
-    sempat dipilih.
+    """Tiket keluar bebas dalam batas umur; muatan di bawah1ton boleh memilih.
+    Tiket tetap opsional di bawah ambang; alur cepat tidak dipaksa menimbang.
     """
     wajib(can_see_financials(user))
     from app.models import OutgoingRecord
@@ -1176,11 +1165,6 @@ async def timbang_keluar_aktif(induk: str = "",
             return []
         if rec is not None:
             nama_pembeli = " ".join((rec.nama_pembeli or "").split()).casefold()
-            total = sum(float(i.berat_kg or 0) for i in (await db.execute(
-                select(OutgoingItem).where(OutgoingItem.outgoing_record_id == rec_id)
-            )).scalars().all())
-            if total < bk.MUATAN_KECIL_TANPA_TIKET_KG:
-                return []
         tk = await tiket_keluar_aktif(db)
         diganti = await tiket_yang_digantikan(db, [t["id"] for t in tk])
         diganti.update(await tiket_terikat_siklus(db,[t["id"] for t in tk]))
@@ -2364,7 +2348,7 @@ def spesifikasi(*, g2: bool, fin: bool) -> list[dict]:
             {"akses": "admin", "id": "verifikasi_keluar", "label": "\u2705 Verifikasi barang keluar",
              "post": "/api/actions/verifikasi-keluar",
              "hint": "Tiket armada yang sudah dipilih dipakai otomatis; tidak perlu memasukkan kode timbang lagi. "
-                     "Timbang kedua harus selesai di Pos Timbang. Jika selisih bobot besar, tulis sebabnya.",
+                     "Tiket wajib mulai total muatan normatif 1.000 kg; di bawahnya opsional. Timbang kedua harus selesai di Pos Timbang. Jika selisih bobot besar, tulis sebabnya.",
              "fields": [
                  {"name": "perintah", "label": "Muatan yang menunggu verifikasi",
                   "type": "remote", "source": "/api/actions/keluar-dimuat",
