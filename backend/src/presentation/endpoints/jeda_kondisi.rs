@@ -46,11 +46,12 @@ async fn read_status(request:Request,kind:Kind)->Response{
 }
 pub async fn readiness(request:Request)->Response{
  if !crate::pelanggan::instansi(&request){return failed(Error::Forbidden)}
- let result:laravel::Result<()>=db::transaction(async |_|{
+ let result:laravel::Result<bool>=db::transaction(async |_|{
   crate::pelanggan::pastikan_ruang().await?;
   let row=db::query!("SELECT current_setting('transaction_read_only')").scalar::<String>().await?;
   if row.as_deref()!=Some("off"){return Err(laravel::Error::msg("Writer pool is not writable"))}
-  Ok(())
+  let row=db::query!("SELECT to_regclass('public.qc_gabah_kiriman') IS NOT NULL AS ready").scalar::<bool>().await?;
+  Ok(row==Some(true))
  }).await;
- match result{Ok(_)=>answer(StatusCode::OK,serde_json::json!({"instance":request.header("x-reader-instance"),"database":"write-ready","framework":"laravel-rust/0.2.0","contract":"jeda-kondisi-v1","kondisi_jenis":["giling","penyosohan","pengeringan"],"hentikan_jenis":["giling","penyosohan","pengeringan"],"lanjutkan_jenis":["giling","penyosohan","pengeringan"],"qc_sosoh_hasil_v1":true,"qc_sosoh_sampel_v1":true,"qc_sosoh_batal_v1":true})),Err(_)=>failed(Error::Unavailable)}
+ match result{Ok(qc_gabah_ready)=>answer(StatusCode::OK,serde_json::json!({"instance":request.header("x-reader-instance"),"database":"write-ready","framework":"laravel-rust/0.2.0","contract":"jeda-kondisi-v1","kondisi_jenis":["giling","penyosohan","pengeringan"],"hentikan_jenis":["giling","penyosohan","pengeringan"],"lanjutkan_jenis":["giling","penyosohan","pengeringan"],"qc_gabah_kering_write_v1":qc_gabah_ready,"qc_sosoh_hasil_v1":true,"qc_sosoh_sampel_v1":true,"qc_sosoh_batal_v1":true})),Err(_)=>failed(Error::Unavailable)}
 }

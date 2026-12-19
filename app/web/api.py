@@ -1893,7 +1893,7 @@ async def gabah_qc_bisa_ditutup(user: User = Depends(pengguna_aksi)) -> list[dic
 
 
 @router.post("/actions/qc-gabah/{kondisi}")
-async def act_qc_gabah(kondisi: str, payload: dict = Body(...),
+async def act_qc_gabah(kondisi: str, request: Request, payload: dict = Body(...),
                        user: User = Depends(pengguna_aksi)) -> dict:
     _require(await _is_g1_operator(user))
     await _wajib_mutu()
@@ -1917,6 +1917,10 @@ async def act_qc_gabah(kondisi: str, payload: dict = Body(...),
             if not nilai_sak.is_integer():
                 raise ValueError("Jumlah sak harus berupa bilangan bulat.")
             jumlah_sak = int(nilai_sak)
+        if kondisi == 'kering':
+            from app.web.qc_gabah_kering_write import execute
+            saved = await execute(request,user,'catat',payload)
+            if saved is not None:return saved
         from app.penggilingan.gudang1.services.qc_gabah import catat_qc_gabah
         async with SessionLocal() as db:
             u = user
@@ -1948,7 +1952,7 @@ async def pratinjau_tutup_qc(kode_batch: str, user: User = Depends(pengguna_aksi
 
 
 @router.post("/actions/tutup-qc-gabah")
-async def act_tutup_qc_gabah(payload: dict = Body(...),
+async def act_tutup_qc_gabah(request: Request, payload: dict = Body(...),
                              user: User = Depends(pengguna_aksi)) -> dict:
     _require(await _is_g1_operator(user))
     await _wajib_mutu()
@@ -1956,6 +1960,11 @@ async def act_tutup_qc_gabah(payload: dict = Body(...),
     if not kode:
         raise HTTPException(400, "Pilih proses QC gabah yang akan ditutup.")
     try:
+        if not str(payload.get('dasar') or ''):
+            raise HTTPException(409, "Periksa ringkasan QC terbaru sebelum konfirmasi.")
+        from app.web.qc_gabah_kering_write import execute
+        saved = await execute(request,user,'tutup',payload)
+        if saved is not None:return saved
         from app.penggilingan.gudang1.services.qc_gabah import tutup_qc_gabah
         async with SessionLocal() as db:
             u = user
@@ -1968,6 +1977,16 @@ async def act_tutup_qc_gabah(payload: dict = Body(...),
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"ok": True, "pesan": f"✓ Proses QC *{kode}* ditutup · {jumlah}/5 pencatatan"}
+
+
+@router.post('/actions/status-qc-gabah/{aksi}')
+async def status_qc_gabah(aksi: Literal['catat','tutup'], request: Request,
+                          payload: dict = Body(...), user: User = Depends(pengguna_aksi)):
+    _require(await _is_g1_operator(user))
+    await _wajib_mutu()
+    from app.web.qc_gabah_kering_write import execute
+    try:return await execute(request,user,aksi,payload,status=True)
+    except ValueError as e:raise HTTPException(400,str(e))
 
 
 @router.get("/actions/dryer-menunggu")

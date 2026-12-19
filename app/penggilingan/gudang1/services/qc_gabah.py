@@ -18,7 +18,7 @@ async def catat_qc_gabah(
     db: AsyncSession, *, user: User, kode_batch: str,
     kadar_air_1: float, kadar_air_2: float,
     biji_hijau: str, densiti: str, lamur: bool | None = None,
-    jumlah_sak_lamur: int | None = None,
+    jumlah_sak_lamur: int | None = None, commit: bool = True,
 ) -> tuple[PurchaseBatchQc, float, int]:
     """Simpan satu catatan lengkap dan perbarui rata-rata seluruh bacaan truk."""
     try:
@@ -96,8 +96,11 @@ async def catat_qc_gabah(
     else:
         qc.lamur = qc.jumlah_sak_lamur = None
     batch.kadar_air_awal_persen = rata
-    await db.commit()
-    await db.refresh(qc)
+    if commit:
+        await db.commit()
+        await db.refresh(qc)
+    else:
+        await db.flush()
     return qc, rata, jumlah + 1
 
 
@@ -122,7 +125,7 @@ async def ringkasan_tutup_qc(db: AsyncSession, *, kode_batch: str) -> dict:
 
 async def tutup_qc_gabah(
     db: AsyncSession, *, user: User, kode_batch: str,
-    alasan: str = "", dasar: str | None = None,
+    alasan: str = "", dasar: str | None = None, commit: bool = True,
 ) -> tuple[PurchaseBatchQc, int]:
     """Tutup QC sebelum 5 catatan hanya setelah setidaknya satu tersimpan."""
     batch = (await db.execute(select(PurchaseBatch).where(
@@ -157,6 +160,9 @@ async def tutup_qc_gabah(
     from app.database import now_local
     qc.ditutup_pada = now_local()
     qc.ditutup_by = user.id
-    await db.commit()
-    await db.refresh(qc)
+    if commit:
+        await db.commit()
+        await db.refresh(qc)
+    else:
+        await db.flush()
     return qc, jumlah

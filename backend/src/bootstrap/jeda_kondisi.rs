@@ -103,6 +103,16 @@ pub mod qc_cancel_persistence;
 pub mod qc_cancel_presentation;
 
 #[cfg(feature="laravel-http")]
+#[path="../business/services/qc_gabah_kering_write.rs"]
+pub mod qc_gabah_write_business;
+#[cfg(feature="laravel-http")]
+#[path="../persistence/dao/qc_gabah_kering_write.rs"]
+pub mod qc_gabah_write_persistence;
+#[cfg(feature="laravel-http")]
+#[path="../presentation/endpoints/qc_gabah_kering_write.rs"]
+pub mod qc_gabah_write_presentation;
+
+#[cfg(feature="laravel-http")]
 pub fn configure() -> laravel::foundation::ApplicationBuilder {
  use laravel::{prelude::*,config::database::{ConnectionConfig,Database},db::sqlx::postgres::PgConnectOptions};
  use std::str::FromStr;
@@ -139,6 +149,8 @@ pub fn configure() -> laravel::foundation::ApplicationBuilder {
    route.post("/v1/qc-sosoh/status-sampel",qc_sample_presentation::status);
    route.post("/v1/qc-sosoh/batal",qc_cancel_presentation::simpan);
    route.post("/v1/qc-sosoh/status-batal",qc_cancel_presentation::status);
+   route.post("/v1/qc-gabah-kering/simpan",qc_gabah_write_presentation::simpan);
+   route.post("/v1/qc-gabah-kering/status",qc_gabah_write_presentation::status);
    route.get("/jeda-kondisi/readiness",presentation::readiness);
   });
   router.health("/up");
