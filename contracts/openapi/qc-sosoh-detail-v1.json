@@ -1,0 +1,633 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow private QC Sosoh detail reader",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/qc-sosoh-detail": {
+      "get": {
+        "operationId": "readQcSosohDetailV1",
+        "summary": "Private complete read-only detail input; Native estimator remains canonical",
+        "description": "Native authorizes effective role and derives warehouse scope. x-reader-params is base64url UTF-8 Parameters; proof path /qc-sosoh/detail?baca=SHA256(encoded params), ability qc-sosoh-detail:baca, company/room/actor/expiry. Not a browser/public identity API. Complete fallback to Native on non-200/invalid contract. All samples including cancelled, complete output/pause history; no truncation.",
+        "security": [
+          {
+            "readerProof": [],
+            "readerSignature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-reader-params",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16384
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete one-snapshot input; exact Numeric text, UTC timestamps. No stock, lab result or audit mutations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid/expired/foreign proof, source or parameters; no write"
+          },
+          "404": {
+            "description": "Parent absent or outside signed server warehouse scope; no write"
+          },
+          "503": {
+            "description": "Reader unavailable; full Native fallback required"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "readerProof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof"
+      },
+      "readerSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "PolishingProcess": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lini_produksi_id",
+          "id",
+          "kode_proses",
+          "waktu_mulai",
+          "waktu_selesai",
+          "status",
+          "created_by",
+          "jasa_id",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "lini_produksi_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "kode_proses": {
+            "type": "string"
+          },
+          "waktu_mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "waktu_selesai": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "integer"
+          },
+          "jasa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RiceQualityStandard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kode",
+          "nama",
+          "urutan",
+          "aktif",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kode": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "urutan": {
+            "type": "integer"
+          },
+          "aktif": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SampelQcSosoh": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "polishing_process_id",
+          "jenis",
+          "kunci_kiriman",
+          "waktu_sampel",
+          "dicatat_pada",
+          "pengambil_id",
+          "hasil_pada",
+          "pemeriksa_id",
+          "kadar_air",
+          "broken_persen",
+          "md",
+          "transparant",
+          "whiteness",
+          "catatan_lab",
+          "dibatalkan_pada",
+          "dibatalkan_oleh_id",
+          "alasan_batal"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "polishing_process_id": {
+            "type": "integer"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "kunci_kiriman": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waktu_sampel": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dicatat_pada": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pengambil_id": {
+            "type": "integer"
+          },
+          "hasil_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pemeriksa_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kadar_air": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "broken_persen": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "md": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transparant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "whiteness": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "catatan_lab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_oleh_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alasan_batal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PolishingOutputLog": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "polishing_process_id",
+          "jenis",
+          "spek",
+          "cara_input",
+          "berat_kg",
+          "waktu_update",
+          "input_by"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "polishing_process_id": {
+            "type": "integer"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "spek": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cara_input": {
+            "type": "string"
+          },
+          "berat_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$"
+          },
+          "waktu_update": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_by": {
+            "type": "integer"
+          }
+        }
+      },
+      "JedaProses": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "jenis",
+          "drying_lot_id",
+          "milling_process_id",
+          "polishing_process_id",
+          "dibatalkan_pada",
+          "sebab",
+          "mulai",
+          "selesai",
+          "dicatat_oleh",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "drying_lot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "milling_process_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "polishing_process_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dibatalkan_pada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sebab": {
+            "type": "string"
+          },
+          "mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selesai": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dicatat_oleh": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kode",
+          "all",
+          "warehouses",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "all": {
+            "type": "boolean"
+          },
+          "warehouses": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 1024,
+            "uniqueItems": true
+          },
+          "source": {
+            "const": "3a72ceef7bebbfa4a3f71d7681de791d2ba477c2777e07605e466fc78c200904"
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "source",
+          "process",
+          "catalog",
+          "byproducts",
+          "samples",
+          "outputs",
+          "pauses",
+          "names",
+          "active_ids",
+          "waiting",
+          "provisional",
+          "read_only",
+          "isolation"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "source": {
+            "const": "3a72ceef7bebbfa4a3f71d7681de791d2ba477c2777e07605e466fc78c200904"
+          },
+          "process": {
+            "$ref": "#/components/schemas/PolishingProcess"
+          },
+          "catalog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiceQualityStandard"
+            }
+          },
+          "byproducts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SampelQcSosoh"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolishingOutputLog"
+            }
+          },
+          "pauses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JedaProses"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "active_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "provisional": {
+            "type": "boolean"
+          },
+          "read_only": {
+            "const": true
+          },
+          "isolation": {
+            "const": "repeatable read"
+          }
+        }
+      }
+    }
+  }
+}

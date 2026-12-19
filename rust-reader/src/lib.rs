@@ -2,6 +2,12 @@ mod acuan;
 mod lini;
 mod pelanggan;
 mod qc;
+#[path="../../backend/src/business/services/qc_sosoh_detail.rs"]
+mod qc_detail_business;
+#[path="../../backend/src/persistence/dao/qc_sosoh_detail.rs"]
+mod qc_detail_dao;
+#[path="../../backend/src/presentation/endpoints/qc_sosoh_detail.rs"]
+mod qc_detail_presentation;
 #[path = "../../backend/src/lib.rs"]
 mod pengiriman_status;
 use laravel::config::database::{ConnectionConfig, Database};
@@ -36,6 +42,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/lini-produksi/readiness", lini::readiness);
                 route.get("/v1/acuan/readiness", acuan::readiness);
                 route.get("/v1/qc", qc::index);
+                route.get("/v1/qc-sosoh-detail", qc_detail_presentation::index);
                 route.get("/v1/qc/readiness", qc::readiness);
                 route.get("/v1/pengiriman-status", pengiriman_status::presentation::endpoints::status);
             });

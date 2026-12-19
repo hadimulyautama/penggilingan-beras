@@ -170,18 +170,18 @@ async def halaman(kode,request,akun):
     await izin(akun.user,kode)
     async with SessionLocal() as db:
         data=await baca(db,kode)
-        from app.services.qc_sosoh import data_proses
-        qc_sosoh=await data_proses(db,await db.get(PolishingProcess,data['id']))
+        from app.web.qc_sosoh_detail_rust import data_proses,tandai
+        qc_sosoh=await data_proses(request,db,await db.get(PolishingProcess,data['id']))
         from app.services.riwayat_jeda import riwayat_jeda
         jejak=await riwayat_jeda(db,jenis='penyosohan',id_=data['id'],params=request.query_params)
     from hmu_identitas import peran as P
     lembar_operator = P.operator_saja(akun.user.role)
     def halaman_riwayat(parameter,nomor):return str(request.url.include_query_params(**{parameter:nomor}))
     from app.web.layar_pekerjaan import konteks_aman
-    return await render_laci(request,'sosoh_ringkas.html',awal=data,qc_sosoh=qc_sosoh,qc_kode=kode,
+    return tandai(await render_laci(request,'sosoh_ringkas.html',awal=data,qc_sosoh=qc_sosoh,qc_kode=kode,
         kembali=konteks_aman(request.query_params.get('kembali_kerja')) or '/pekerjaan?tab=berjalan',breadcrumb_detail=kode,
         jejak_jeda=jejak,boleh=True,lembar_operator=lembar_operator,halaman_proses=halaman_riwayat,layar='pekerjaan',
-        buka=request.query_params.get('buka',''),nilai=request.query_params.get('nilai',''))
+        buka=request.query_params.get('buka',''),nilai=request.query_params.get('nilai','')),request)
 
 
 @router.get('/api/actions/sosoh-ringkas/{kode}')
