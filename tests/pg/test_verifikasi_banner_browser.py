@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import text
 from app.models import User
 from app.services import barang_keluar as bk
-from tests.pg.test_barang_keluar import gudang,_perintah
+from tests.pg.test_barang_keluar import gudang,_perintah,_klien
 from tests.pg.test_catatan_sumber_pk import _client
 from tests.pg.jeda_writer_browser import browser
 pytestmark=pytest.mark.asyncio
@@ -20,8 +20,10 @@ async def test_missing_ticket_policy_fills_width_without_reenabling_verification
  record=await _perintah(pg,gudang,karung=40,pembeli='Toko Uji Kebijakan')
  async with pg() as db:await bk.muat_semua(db,user=await db.get(User,gudang['op']),rec_id=record.rec.id)
  before=await facts(pg);out=Path(os.environ.get('BUKTI_BANNER',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
- # Use a real synthetic company/product membership, not a legacy ungranted token.
- async with await _client(pg,'admin') as client:
+ # Follow the server's configured identity mode; never replace a required grant
+ # with a legacy token in a company-scoped environment.
+ client=await _client(pg,'admin') if os.environ.get('HMU_COMPANY_ID') else await _klien(pg,gudang['adm'],'banner-synthetic')
+ async with client:
   check=await client.get('/barang-keluar?q='+record.rec.kode)
   assert check.status_code==200,check.text[:500]
   async with browser(client,width) as page:
