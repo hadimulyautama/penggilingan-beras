@@ -23,6 +23,16 @@ pub mod halt_persistence;
 pub mod halt_presentation;
 
 #[cfg(feature="laravel-http")]
+#[path="../business/services/jeda_lanjutkan_giling.rs"]
+pub mod resume_business;
+#[cfg(feature="laravel-http")]
+#[path="../persistence/dao/jeda_lanjutkan_giling.rs"]
+pub mod resume_persistence;
+#[cfg(feature="laravel-http")]
+#[path="../presentation/endpoints/jeda_lanjutkan_giling.rs"]
+pub mod resume_presentation;
+
+#[cfg(feature="laravel-http")]
 pub fn configure() -> laravel::foundation::ApplicationBuilder {
  use laravel::{prelude::*,config::database::{ConnectionConfig,Database},db::sqlx::postgres::PgConnectOptions};
  use std::str::FromStr;
@@ -43,6 +53,8 @@ pub fn configure() -> laravel::foundation::ApplicationBuilder {
    route.post("/v1/jeda-kondisi/status-pengeringan",presentation::status_pengeringan);
    route.post("/v1/jeda-hentikan/giling",halt_presentation::simpan);
    route.post("/v1/jeda-hentikan/status-giling",halt_presentation::status);
+   route.post("/v1/jeda-lanjutkan/giling",resume_presentation::simpan);
+   route.post("/v1/jeda-lanjutkan/status-giling",resume_presentation::status);
    route.get("/jeda-kondisi/readiness",presentation::readiness);
   });
   router.health("/up");
