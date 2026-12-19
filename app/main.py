@@ -154,6 +154,8 @@ app.include_router(sosoh_ringkas_router)
 app.include_router(sosoh_router)
 from app.web.qc_giling_detail import router as qc_giling_detail_router
 app.include_router(qc_giling_detail_router)
+from app.web.qc_pk_luar_detail import router as qc_pk_luar_detail_router
+app.include_router(qc_pk_luar_detail_router)
 app.include_router(riwayat_router)
 from app.web.layar_transfer import router as transfer_detail_router
 app.include_router(transfer_detail_router)

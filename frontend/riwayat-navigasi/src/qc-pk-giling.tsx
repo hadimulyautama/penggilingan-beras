@@ -35,7 +35,7 @@ const roots=new Map<HTMLElement,Root>();
 export function mountQcGiling(){
  for(const [el,root]of roots)if(!el.isConnected){const nodes=Array.from(el.childNodes);root.unmount();el.replaceChildren(...nodes);roots.delete(el);delete el.dataset.qcGilingReact;}
  const current=document.querySelector<HTMLElement>(".bingkai")?.dataset.pindahKonteks;
- for(const host of document.querySelectorAll<HTMLElement>('[data-riwayat-qc][data-qc-kind="pk-hasil-giling"][data-qc-giling-context]')){
+ for(const host of document.querySelectorAll<HTMLElement>('[data-riwayat-qc][data-qc-kind="pk-hasil-giling"][data-qc-giling-context],[data-riwayat-qc][data-qc-kind="pk-luar"][data-qc-giling-context]')){
   if(!current||host.dataset.qcGilingContext!==current)continue;
   for(const el of host.querySelectorAll<HTMLElement>("[data-qc-giling-part]")){
    if(roots.has(el)||el.dataset.qcGilingReact||el.contains(document.activeElement))continue;

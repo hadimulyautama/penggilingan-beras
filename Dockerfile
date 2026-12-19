@@ -32,7 +32,7 @@ COPY frontend/riwayat-navigasi/src ./src
 COPY frontend/riwayat-navigasi/scripts ./scripts
 COPY frontend/riwayat-navigasi/vite.config.ts frontend/riwayat-navigasi/tsconfig.json ./
 RUN npm run build
-RUN node -e 'const f=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(f.readFileSync("dist/riwayat-nav.js")).digest("hex")!=="b6fe2510f9942962de3213fd8e84efd4f8150c48205023b336e0282f5e576fa9")process.exit(2)'
+RUN node -e 'const f=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(f.readFileSync("dist/riwayat-nav.js")).digest("hex")!=="6d227d2ad2b7be7a05003e21471c299dbfff1b02a3981534c148ddfbe72b06d0")process.exit(2)'
 
 FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS pf_giling_sosoh
 
@@ -45,7 +45,7 @@ COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bi
 COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-riwayat-navigasi /app/bin/padiflow-riwayat-navigasi
 COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-jeda-kondisi /app/bin/padiflow-jeda-kondisi
 COPY --from=riwayat-ui /ui/dist /app/frontend/riwayat-navigasi/dist
-RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': 'b6fe2510f9942962de3213fd8e84efd4f8150c48205023b336e0282f5e576fa9', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi','/app/bin/padiflow-jeda-kondisi'))"
+RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': '6d227d2ad2b7be7a05003e21471c299dbfff1b02a3981534c148ddfbe72b06d0', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi','/app/bin/padiflow-jeda-kondisi'))"
 
 # Dependensi Python. tzdata dibutuhkan ZoneInfo (APP_TIMEZONE=Asia/Jakarta).
 COPY requirements.txt .

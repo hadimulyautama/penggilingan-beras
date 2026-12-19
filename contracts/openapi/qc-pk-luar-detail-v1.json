@@ -1,0 +1,243 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow internal QC PK Luar detail",
+    "version": "1.0.0",
+    "description": "Single authorized REPEATABLE READ READ ONLY snapshot. No writes, truncated history, score rule change or client-supplied identity. Native whole-page fallback on unavailable/stale/invalid response."
+  },
+  "paths": {
+    "/api/v1/qc-pk-luar-detail": {
+      "get": {
+        "security": [
+          {
+            "serverProof": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-reader-params",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Base64url of server-derived kode/all/warehouses/source; no actor or tenant accepted from public input."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete scoped detail and canonical scores",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Data"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Invalid proof/scope/source"
+          },
+          "404": {
+            "description": "No authorized QC history"
+          },
+          "503": {
+            "description": "Use complete Native fallback"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serverProof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof"
+      }
+    },
+    "schemas": {
+      "Data": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "source": {
+            "const": "1a55531c116b948a962326be05cfb6f0bcc98e43ec97ba025fc8d5195b5a0139"
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "description": "All authorized purchase-batch/QC-log rows. NUMERIC is decimal text; complete model-column shape checked by bridge."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "warehouse": {
+            "type": "string"
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "plates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "count": {
+            "type": "integer"
+          },
+          "combined": {
+            "$ref": "#/components/schemas/Score"
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Score"
+            }
+          },
+          "read_only": {
+            "const": true
+          },
+          "isolation": {
+            "const": "repeatable read"
+          }
+        },
+        "required": [
+          "contract",
+          "source",
+          "rows",
+          "owner",
+          "warehouse",
+          "suppliers",
+          "plates",
+          "count",
+          "combined",
+          "rounds",
+          "read_only",
+          "isolation"
+        ],
+        "additionalProperties": false
+      },
+      "Score": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "minItems": 6,
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "hasil": {
+                  "type": "string"
+                },
+                "skor": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "n": {
+                  "type": "integer"
+                },
+                "aturan": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "skala": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kategori": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "label",
+                "hasil",
+                "skor",
+                "n",
+                "aturan",
+                "skala",
+                "kategori"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nilai": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Round-trip canonical score float text, decoded without recalculation for Native formatting."
+          },
+          "kelas": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "n": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "putaran": {
+            "type": "integer"
+          },
+          "lengkap": {
+            "type": "boolean"
+          },
+          "rumus": {
+            "type": "string"
+          },
+          "aturan_angka": {
+            "type": "object",
+            "description": "Ordered guides: Kadar air, Butir patah, Susut; exact ranges from source-locked Native"
+          },
+          "klasifikasi": {
+            "type": "array"
+          },
+          "kelas_aturan": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "nilai",
+          "kelas",
+          "n",
+          "total",
+          "putaran",
+          "lengkap",
+          "rumus",
+          "aturan_angka",
+          "klasifikasi",
+          "kelas_aturan"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "x-source": "9635670343bcdd6a66864ca7d490155b9d0123ff793f9499b2acfd1f2de488dc"
+}
