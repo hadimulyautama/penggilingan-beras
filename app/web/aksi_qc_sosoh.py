@@ -118,8 +118,15 @@ async def sampel_aktif(user: User = Depends(pengguna_aksi)):
 
 
 @router.post("/sampel-qc-sosoh")
-async def catat_sampel(req: SampelReq, user: User = Depends(pengguna_aksi)):
+async def catat_sampel(req: SampelReq, request: Request, user: User = Depends(pengguna_aksi)):
     await _izin(user)
+    from app.web import qc_sosoh_sampel_rust as writer
+    result=await writer.simpan(request,user,req)
+    if result is not None:
+        return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;qc-sosoh-sampel-v1"})
+    if request.query_params.get('ulang_sampel')=='1':
+        from app.web.jeda_kondisi_rust import _uncertain
+        raise _uncertain()
     try:
         waktu = req.waktu_sampel or now_local()
         if waktu.tzinfo is None:
@@ -130,6 +137,13 @@ async def catat_sampel(req: SampelReq, user: User = Depends(pengguna_aksi)):
         raise HTTPException(400, str(e)) from e
     return dict(ok=True, sampel_id=q.id, jenis=q.jenis, waktu_sampel=q.waktu_sampel.isoformat(),
                 pesan=f"Sampel #{q.id} · {svc.label_jenis(q.jenis)} tercatat. Hasil QC dapat diisi setelah pemeriksaan selesai.")
+
+
+@router.post("/status-sampel-qc-sosoh")
+async def status_sampel(req:SampelReq,request:Request,user:User=Depends(pengguna_aksi)):
+    await _izin(user)
+    from app.web import qc_sosoh_sampel_rust as writer
+    return JSONResponse(await writer.status(request,user,req),headers={"Cache-Control":"private, no-store"})
 
 
 @router.post("/qc-sosoh")
@@ -163,14 +177,28 @@ async def status_hasil(req:HasilReq,request:Request,user:User=Depends(pengguna_a
 
 
 @router.post("/batalkan-sampel-qc-sosoh")
-async def batalkan(req: BatalReq, user: User = Depends(pengguna_aksi)):
+async def batalkan(req: BatalReq, request: Request, user: User = Depends(pengguna_aksi)):
     await _izin(user)
+    from app.web import qc_sosoh_batal_rust as writer
+    result=await writer.simpan(request,user,req)
+    if result is not None:
+        return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;qc-sosoh-batal-v1"})
+    if request.query_params.get('ulang_batal')=='1':
+        from app.web.jeda_kondisi_rust import _uncertain
+        raise _uncertain()
     try:
         async with SessionLocal() as db:
             q = await svc.batalkan_sampel(db, user=user, **req.model_dump())
     except svc.QcSosohError as e:
         raise HTTPException(400, str(e)) from e
     return dict(ok=True, pesan=f"Sampel #{q.id} dibatalkan. Riwayat tetap tersimpan; estimasi mengikuti sampel yang aktif.")
+
+
+@router.post("/status-batalkan-sampel-qc-sosoh")
+async def status_batal_sampel(req:BatalReq,request:Request,user:User=Depends(pengguna_aksi)):
+    await _izin(user)
+    from app.web import qc_sosoh_batal_rust as writer
+    return JSONResponse(await writer.status(request,user,req),headers={"Cache-Control":"private, no-store"})
 
 
 @router.get("/jenis-beras-qc")
