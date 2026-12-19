@@ -30,7 +30,7 @@ COPY frontend/riwayat-navigasi/src ./src
 COPY frontend/riwayat-navigasi/scripts ./scripts
 COPY frontend/riwayat-navigasi/vite.config.ts frontend/riwayat-navigasi/tsconfig.json ./
 RUN npm run build
-RUN node -e 'const f=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(f.readFileSync("dist/riwayat-nav.js")).digest("hex")!=="c4c662ca877d57339c431dfa6bf1c3c7b8fb5662966cd834de82e942ad848005")process.exit(2)'
+RUN node -e 'const f=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(f.readFileSync("dist/riwayat-nav.js")).digest("hex")!=="8908e963b7ff2a68660eef6c0f080af4630e079529eeda0ccc3a62fa53b31299")process.exit(2)'
 
 FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS pf_giling_sosoh
 
@@ -43,7 +43,7 @@ COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bi
 COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-riwayat-navigasi /app/bin/padiflow-riwayat-navigasi
 COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-jeda-kondisi /app/bin/padiflow-jeda-kondisi
 COPY --from=riwayat-ui /ui/dist /app/frontend/riwayat-navigasi/dist
-RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': 'c4c662ca877d57339c431dfa6bf1c3c7b8fb5662966cd834de82e942ad848005', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi','/app/bin/padiflow-jeda-kondisi'))"
+RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': '8908e963b7ff2a68660eef6c0f080af4630e079529eeda0ccc3a62fa53b31299', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi','/app/bin/padiflow-jeda-kondisi'))"
 
 # Dependensi Python. tzdata dibutuhkan ZoneInfo (APP_TIMEZONE=Asia/Jakarta).
 COPY requirements.txt .
@@ -75,6 +75,7 @@ RUN printf '%s' "${RAILWAY_GIT_COMMIT_SHA}" > /app/KOMIT
 
 # Migrasi sekali sebelum supervisor memulai satu pekerja latar dan web workers.
 # Tetap satu replika/kontainer; scheduler tidak digandakan per web worker.
+ENV PADIFLOW_QC_SOSOH_REACT=1
 ENV PADIFLOW_RIWAYAT_RUST=0 PADIFLOW_RIWAYAT_REACT=0 PADIFLOW_RIWAYAT_JEDA_RUST=0 PADIFLOW_RIWAYAT_JEDA_SOSOH_RUST=0 PADIFLOW_RIWAYAT_JEDA_REST=0 PADIFLOW_RIWAYAT_JEDA_REACT=0 PADIFLOW_RIWAYAT_JEDA_SOSOH_REST=0 PADIFLOW_RIWAYAT_JEDA_SOSOH_REACT=0
 ENV PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_RUST=0 PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_REST=0 PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_REACT=0
 ENV PADIFLOW_JEDA_KONDISI_RUST=1 PADIFLOW_JEDA_KONDISI_SOSOH_RUST=1 PADIFLOW_JEDA_KONDISI_PENGERINGAN_RUST=1 PADIFLOW_JEDA_HENTIKAN_GILING_RUST=1 PADIFLOW_JEDA_LANJUTKAN_GILING_RUST=1 PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST=1 PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST=1 PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST=1 PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST=1 PADIFLOW_QC_SOSOH_HASIL_RUST=1 PADIFLOW_QC_SOSOH_SAMPEL_RUST=1 PADIFLOW_QC_SOSOH_BATAL_RUST=1

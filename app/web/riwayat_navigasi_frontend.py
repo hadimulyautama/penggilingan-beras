@@ -5,7 +5,9 @@ from jinja2 import BaseLoader
 from starlette.staticfiles import StaticFiles
 
 def pasang(app):
-    if os.environ.get("PADIFLOW_RIWAYAT_REACT","0")!="1":return
+    navigation=os.environ.get("PADIFLOW_RIWAYAT_REACT","0")=="1"
+    from app.web.qc_sosoh_react import aktif as qc_aktif
+    if not navigation and not qc_aktif():return
     from app.web.tampilan import templates
     dist=Path(os.environ.get("PADIFLOW_RIWAYAT_REACT_DIST",str(Path(__file__).resolve().parents[2]/"frontend/riwayat-navigasi/dist")))
     asset=dist/"riwayat-nav.js"
@@ -22,7 +24,7 @@ def pasang(app):
                 # Progressive data keeps its existing script whitelist intact.
                 head,closing,tail=source.rpartition("</body>")
                 if not closing:raise RuntimeError("Batas dokumen React tidak tersedia")
-                source=head+f'\n<script type="module" src="/riwayat-ui/riwayat-nav.js?v={version}"></script>\n'+closing+tail
+                source=head+f'\n<script type="module" data-padi-react data-nav-react="{1 if navigation else 0}" src="/riwayat-ui/riwayat-nav.js?v={version}"></script>\n'+closing+tail
             return source,name,uptodate
     templates.env.loader=NavigationLoader();templates.env.cache.clear()
     app.mount("/riwayat-ui",StaticFiles(directory=dist),name="riwayat-ui")

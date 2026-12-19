@@ -41,7 +41,10 @@
    root.querySelector('[data-rqd-proses-aksi]').replaceChildren(...actions.childNodes);
    for(const [key,title] of Object.entries(tableTitles)){
     const table=root.querySelector('[data-qc-beras-table="'+key+'"]'),section=sections.find(s=>s.querySelector('h2')?.textContent.trim()===title),fresh=section?.querySelector('table');
-    if(fresh){table.querySelector('tbody').replaceChildren(...fresh.querySelector('tbody').childNodes);fresh.replaceWith(table);}
+    if(fresh){table.querySelector('tbody').replaceChildren(...fresh.querySelector('tbody').childNodes);
+     // Optional typed read view from the same authorized Native response.
+     for(const name of ['data-qc-react-kind','data-qc-react-seed']){const value=fresh.getAttribute(name);if(value!==null)table.setAttribute(name,value);else table.removeAttribute(name);}
+     fresh.replaceWith(table);}
     else{table.querySelector('tbody td').textContent=key==='sesi'?'Belum ada sesi QC aktif yang dapat dipetakan. Sampel yang dibatalkan tetap tersedia pada Sampel & hasil.':'Belum ada hasil timbang yang dicatat.';const card=table.closest('section');dest[key==='hasil'?'ringkasan':key].push(card);}
    }
    const shortcuts=document.createElement('section');shortcuts.className='riwayat-detail__card rhs-shortcuts';
