@@ -349,3 +349,21 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  drying-kondisi-image:
+    name: drying-kondisi-image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/padiflow-drying-kondisi-image-20261219' && inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: One exact image and synthetic writer gate
+        run: python3 tools/jeda_writer_gate/image_gate.py
+      - name: Always verify owned cleanup
+        if: always()
+        run: python3 tools/jeda_writer_gate/image_gate.py --cleanup-only
