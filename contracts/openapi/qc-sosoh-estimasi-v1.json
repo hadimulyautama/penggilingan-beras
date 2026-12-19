@@ -1,0 +1,539 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow private QC Sosoh estimate",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/qc-sosoh-estimasi": {
+      "post": {
+        "operationId": "projectQcSosohEstimateV1",
+        "summary": "Pure read-only Rust estimate of an already authorized complete snapshot",
+        "description": "Server-only. Existing QC detail route authorizes role/company/room/warehouse before signing. Body payload is unpadded base64url UTF-8 Input; proof path /qc-sosoh/estimasi#baca-v1:SHA256(payload), ability qc-sosoh-estimasi:baca, company/room/actor/expiry. Browser-supplied tenant or actor is not trusted. Native cutoff captured after snapshot at the existing point. Max decoded input 1 MiB, one in-flight calculation, bounded work and 3s timeout. Complete Native fallback on any failure; no output truncation or writes. Cancelled samples remain in UI history but never contribute to allocation or averages. Output cents HALF_EVEN, lab means HALF_UP; percent only first two fields, no replacing missing values with zero.",
+        "security": [
+          {
+            "readerProof": [],
+            "readerSignature": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "maxLength": 1400000,
+                    "description": "base64url Input; no padding"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Complete projection, including explicit missing totals; no DB or audit changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed envelope/input; use complete Native projection of the same snapshot and cutoff, never truncate."
+          },
+          "403": {
+            "description": "Invalid company, room, actor, expiry, ability or body binding; use complete Native projection of the same snapshot and cutoff, never truncate."
+          },
+          "413": {
+            "description": "Input too large; use complete Native projection of the same snapshot and cutoff, never truncate."
+          },
+          "422": {
+            "description": "Unsupported input or source; use complete Native projection of the same snapshot and cutoff, never truncate."
+          },
+          "503": {
+            "description": "Busy, work bound or timeout; use complete Native projection of the same snapshot and cutoff, never truncate."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "readerProof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof"
+      },
+      "readerSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "Input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "source",
+          "process_id",
+          "kode",
+          "mulai",
+          "sampai",
+          "catalog",
+          "samples",
+          "outputs",
+          "pauses"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "source": {
+            "const": "3a72ceef7bebbfa4a3f71d7681de791d2ba477c2777e07605e466fc78c200904"
+          },
+          "process_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kode": {
+            "type": "string"
+          },
+          "mulai": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sampai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "catalog": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            }
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Output"
+            }
+          },
+          "pauses": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      },
+      "Sample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "jenis",
+          "waktu",
+          "cancelled",
+          "has_result",
+          "lab"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "has_result": {
+            "type": "boolean"
+          },
+          "lab": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "minItems": 5,
+            "maxItems": 5,
+            "description": "Stored Numeric(,2) text; order kadar_air, broken_persen, md, transparant, whiteness. Null is absent, zero is a measurement."
+          }
+        }
+      },
+      "Output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "waktu",
+          "kg"
+        ],
+        "properties": {
+          "jenis": {
+            "type": "string"
+          },
+          "waktu": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "kg": {
+            "type": "string"
+          }
+        }
+      },
+      "Projection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sesi",
+          "hasil",
+          "alokasi",
+          "belum_dipetakan",
+          "catatan"
+        ],
+        "properties": {
+          "sesi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "hasil": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Total"
+            }
+          },
+          "alokasi": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Allocation"
+            }
+          },
+          "belum_dipetakan": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "catatan": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nomor",
+          "jenis",
+          "sample_ids",
+          "teramati_mulai",
+          "teramati_sampai",
+          "estimasi_mulai",
+          "estimasi_sampai",
+          "durasi_detik",
+          "berat_estimasi_kg",
+          "rata",
+          "batas_awal",
+          "batas_akhir"
+        ],
+        "properties": {
+          "nomor": {
+            "type": "integer"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "sample_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "teramati_mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "teramati_sampai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimasi_mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimasi_sampai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durasi_detik": {
+            "type": "number",
+            "minimum": 0
+          },
+          "berat_estimasi_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rata": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Average"
+            }
+          },
+          "batas_awal": {
+            "anyOf": [
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "batas_akhir": {
+            "anyOf": [
+              {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Average": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component",
+          "value",
+          "count"
+        ],
+        "properties": {
+          "component": {
+            "enum": [
+              "kadar_air",
+              "broken_persen",
+              "md",
+              "transparant",
+              "whiteness"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Total": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "berat_kg",
+          "sesi",
+          "belum_dipetakan_kg"
+        ],
+        "properties": {
+          "jenis": {
+            "type": "string"
+          },
+          "berat_kg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sesi": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "belum_dipetakan_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+          }
+        }
+      },
+      "Allocation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sesi",
+          "berat_estimasi_kg",
+          "estimasi_mulai",
+          "estimasi_sampai"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "sesi": {
+            "type": "integer"
+          },
+          "berat_estimasi_kg": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2}$"
+          },
+          "estimasi_mulai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimasi_sampai": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Response": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "source",
+          "process_id",
+          "kode",
+          "sampai",
+          "input_fingerprint",
+          "projection"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "source": {
+            "const": "3a72ceef7bebbfa4a3f71d7681de791d2ba477c2777e07605e466fc78c200904"
+          },
+          "process_id": {
+            "type": "integer"
+          },
+          "kode": {
+            "type": "string"
+          },
+          "sampai": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "input_fingerprint": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "projection": {
+            "$ref": "#/components/schemas/Projection"
+          }
+        }
+      }
+    }
+  }
+}
