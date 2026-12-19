@@ -15,11 +15,11 @@ async def facts(pg):
   return {t:list((await db.execute(text(f'SELECT to_jsonb(t) FROM {t} t ORDER BY id'))).scalars()) for t in ('outgoing_records','outgoing_items','activity_logs','peristiwa','finished_goods_stock','byproduct_stock')}
 
 @pytest.mark.parametrize('width',[375,390,1280])
-async def test_missing_ticket_policy_fills_width_without_reenabling_verification(pg,gudang,width):
+async def test_missing_ticket_policy_fills_width_without_reenabling_verification(pg,gudang,width,tmp_path):
  from playwright.async_api import expect
  record=await _perintah(pg,gudang,karung=40,pembeli='Toko Uji Kebijakan')
  async with pg() as db:await bk.muat_semua(db,user=await db.get(User,gudang['op']),rec_id=record.rec.id)
- before=await facts(pg);out=Path(os.environ['BUKTI_BANNER']);out.mkdir(parents=True,exist_ok=True)
+ before=await facts(pg);out=Path(os.environ.get('BUKTI_BANNER',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
  # Use a real synthetic company/product membership, not a legacy ungranted token.
  async with await _client(pg,'admin') as client:
   check=await client.get('/barang-keluar?q='+record.rec.kode)
