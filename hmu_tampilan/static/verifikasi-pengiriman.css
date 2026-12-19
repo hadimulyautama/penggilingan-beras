@@ -17,3 +17,5 @@
 .verifikasi-pengiriman [data-galat]{white-space:pre-wrap;overflow-wrap:anywhere}
 .verifikasi-pengiriman [data-terbaru]{margin:0 0 18px}
 @container(min-width:850px){.verifikasi-pengiriman .vv-layout{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.verifikasi-pengiriman .vv-side{position:sticky;top:10px;align-self:start}}
+/* The inline blocker is plain text, without the global notice's icon column. */
+.verifikasi-pengiriman p.nota--hati{display:block;min-width:0;max-width:100%}
