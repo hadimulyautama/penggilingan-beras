@@ -210,6 +210,10 @@ async def test_full_web_four_workers_read_pool_flag_rollback_shutdown(pg,world,m
  out=Path(os.environ['BUKTI_QC_DETAIL']).parent;out.mkdir(parents=True,exist_ok=True);logpath=out/'reader-four-workers.log'
  env={**os.environ,'PERAN_PROSES':'web','PADIFLOW_RUST_QC_DETAIL':'1'}
  with logpath.open('wb') as log:
+  observed={'synthetic_only':True,'phase':'spawn','events':[]};observe_path=out/'four-worker-phase.json'
+  def observe(phase,**data):
+   observed['phase']=phase;observed['events'].append(dict(phase=phase,**data));observe_path.write_text(json.dumps(observed,indent=2)+'\n')
+  observe('spawn')
   process=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--host','127.0.0.1','--port',str(port),'--workers','4','--log-level','warning'],env=env,stdout=log,stderr=log);tracked=[]
   try:
    async with httpx.AsyncClient(base_url=f'http://127.0.0.1:{port}',timeout=10,trust_env=False) as c:
@@ -219,25 +223,34 @@ async def test_full_web_four_workers_read_pool_flag_rollback_shutdown(pg,world,m
      async with pg() as db:n=await db.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE application_name='padiflow-pelanggan-laravel-rust'"))
      if n==4:ready=True;break
      await asyncio.sleep(.1)
-    assert ready,n;tracked=psutil.Process(process.pid).children(recursive=True);rust=[p for p in tracked if p.is_running() and 'padiflow-pelanggan-reader' in p.cmdline()[0]];assert len(rust)==4
-    assert (await c.get('/health')).status_code==200
-    url='/riwayat-qc/beras-hasil-sosoh/'+world['kode'];cpu_before={p.pid:sum(p.cpu_times()[:2]) for p in rust};wall_start=time.monotonic();responses=await asyncio.gather(*(c.get(url) for _ in range(8)))
+    observe('reader_pool_barrier',ready=ready,connections=n);assert ready,n;tracked=psutil.Process(process.pid).children(recursive=True);rust=[p for p in tracked if p.is_running() and 'padiflow-pelanggan-reader' in p.cmdline()[0]];assert len(rust)==4
+    observe('health_start');health_start=time.monotonic()
+    try:health=await c.get('/health')
+    except httpx.HTTPError as e:observe('health_failed',category=type(e).__name__,seconds=round(time.monotonic()-health_start,3));raise
+    observe('health_done',status=health.status_code,seconds=round(time.monotonic()-health_start,3));assert health.status_code==200
+    url='/riwayat-qc/beras-hasil-sosoh/'+world['kode'];cpu_before={p.pid:sum(p.cpu_times()[:2]) for p in rust};wall_start=time.monotonic();observe('parallel_reads_start')
+    responses=await asyncio.gather(*(c.get(url) for _ in range(8)),return_exceptions=True)
+    observe('parallel_reads_done',seconds=round(time.monotonic()-wall_start,3),responses=[dict(status=x.status_code,mode=x.headers.get('x-padiflow-qc-detail-reader')) if isinstance(x,httpx.Response) else dict(category=type(x).__name__) for x in responses])
+    assert all(isinstance(x,httpx.Response) for x in responses),'Read request failure; see safe phase receipt'
     assert all(r.status_code==200 and r.headers.get('x-padiflow-qc-detail-reader')=='laravel-rust' for r in responses),[(r.status_code,r.headers.get('x-padiflow-qc-detail-reader')) for r in responses]
     (out/'reader-four-worker-resources.json').write_text(json.dumps(dict(workers=4,readers=len(rust),rss_bytes=[p.memory_info().rss for p in rust],read_requests=8,wall_seconds=round(time.monotonic()-wall_start,4),reader_cpu_seconds=[round(sum(p.cpu_times()[:2])-cpu_before[p.pid],4) for p in rust],pool_max_per_reader=2,synthetic_only=True,representative_performance_claim=False),indent=2)+'\n')
   finally:
-   process.terminate()
+   observe('shutdown_start');process.terminate()
    try:await asyncio.to_thread(process.wait,15)
    except subprocess.TimeoutExpired:
     for child in tracked:
      if child.is_running():child.kill()
     process.kill();await asyncio.to_thread(process.wait,5);raise AssertionError('Graceful shutdown failed')
+ observe('shutdown_done',exit=process.returncode)
  await asyncio.sleep(.2)
  async with pg() as db:assert await db.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE application_name='padiflow-pelanggan-laravel-rust'"))==0
  assert not any(p.is_running() and p.status()!=psutil.STATUS_ZOMBIE for p in tracked)
- await reader.mulai();assert reader._KLIEN is not None
+ observe('flag_rollback_start');await reader.mulai();assert reader._KLIEN is not None
  with monkeypatch.context() as m:
   m.setenv('PADIFLOW_RUST_QC_DETAIL','0');response=await world['c'].get('/riwayat-qc/beras-hasil-sosoh/'+world['kode']);assert response.status_code==200 and response.headers['x-padiflow-qc-detail-reader']=='native'
+  observe('flag_rollback_done',status=response.status_code,mode=response.headers['x-padiflow-qc-detail-reader'])
  assert await facts(pg)==before
+ observe('complete')
 
 async def test_entry_fixture_native_work_queue_has_canonical_qc_link(pg,world):
  await seed(pg,world);r=await world['c'].get('/api/halaman-bertahap/pekerjaan?tab=tindakan&jenis=qc');assert r.status_code==200,r.text[:1000]
@@ -330,3 +343,16 @@ async def test_source_guard_uses_only_files_installed_by_production_dockerfile(t
   from shutil import rmtree
   rmtree(tmp_path)
  assert not tmp_path.exists()
+
+
+@pytest.mark.parametrize('enabled',['0','1'])
+async def test_native_detail_connection_released_before_navigation_render(pg,world,monkeypatch,enabled):
+ from app.web import riwayat_qc_sosoh as route
+ from starlette.responses import HTMLResponse
+ await seed(pg,world);engine=pg.kw['bind'];seen=[]
+ async def render(*args,**context):
+  seen.append(engine.pool.checkedout());assert engine.pool.checkedout()==0,'Detail session must close before renderer acquires its own sessions'
+  assert len(context['qc_sosoh']['sampel'])==6 and context['qc_kode']==world['kode'];return HTMLResponse('Canonical detail context ready')
+ monkeypatch.setenv('PADIFLOW_RUST_QC_DETAIL',enabled);monkeypatch.setattr(route,'render_laci',render)
+ response=await world['c'].get('/riwayat-qc/beras-hasil-sosoh/'+world['kode']);assert response.status_code==200 and seen==[0]
+ assert response.headers['x-padiflow-qc-detail-reader']==('laravel-rust' if enabled=='1' else 'native')
