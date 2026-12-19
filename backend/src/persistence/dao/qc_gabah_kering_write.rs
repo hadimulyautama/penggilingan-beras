@@ -38,13 +38,17 @@ pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
    // A missing header is inserted only after all command validation succeeded.
    let r=conn.query("INSERT INTO purchase_batch_qc(purchase_batch_id,biji_hijau,densiti,input_by) VALUES($1,$2,$3,$4) RETURNING id").bind(pid).bind(c.biji.clone()).bind(c.densiti.clone()).bind(i.auth.actor).select().await?;r[0].try_get::<i32,_>("id")?
   };
-  let samples=conn.query("SELECT kadar_air_1::float8 AS a,kadar_air_2::float8 AS b FROM purchase_batch_qc_samples WHERE purchase_batch_qc_id=$1 ORDER BY id").bind(qid).select().await?;
-  let n=samples.len();let out;
+  let counts=conn.query("SELECT count(*)::int AS jumlah FROM purchase_batch_qc_samples WHERE purchase_batch_qc_id=$1").bind(qid).select().await?;
+  let n=counts[0].try_get::<i32,_>("jumlah")? as usize;let out;
   if c.aksi=="catat" {
    if n>=5{return Ok(Err(Error::Bad("QC truk ini sudah lengkap (5 dari 5 pencatatan).".into())))}
    let (a,b)=air.expect("validated catat");
-   let r=conn.query("INSERT INTO purchase_batch_qc_samples(purchase_batch_qc_id,nomor_sampel,kadar_air_1,kadar_air_2,biji_hijau,densiti,input_by) VALUES($1,$2,$3::text::numeric,$4::text::numeric,$5,$6,$7) RETURNING kadar_air_1::float8 AS a,kadar_air_2::float8 AS b").bind(qid).bind((n+1) as i32).bind(rules::native_decimal(a)).bind(rules::native_decimal(b)).bind(c.biji.clone()).bind(c.densiti.clone()).bind(i.auth.actor).select().await?;
-   let mut values=Vec::new();for s in &samples{values.push((s.try_get::<f64,_>("a")?,s.try_get::<f64,_>("b")?));}values.push((r[0].try_get("a")?,r[0].try_get("b")?));
+   conn.query("INSERT INTO purchase_batch_qc_samples(purchase_batch_qc_id,nomor_sampel,kadar_air_1,kadar_air_2,biji_hijau,densiti,input_by) VALUES($1,$2,$3::text::numeric,$4::text::numeric,$5,$6,$7)").bind(qid).bind((n+1) as i32).bind(rules::native_decimal(a)).bind(rules::native_decimal(b)).bind(c.biji.clone()).bind(c.densiti.clone()).bind(i.auth.actor).statement().await?;
+   // Native reads all stored rows AFTER insertion, without imposing ID/sample order.
+   // Keep that sequence: floating-point half-cent rounding can depend on it.
+   let samples=conn.query("SELECT kadar_air_1::float8 AS a,kadar_air_2::float8 AS b,lamur,jumlah_sak_lamur FROM purchase_batch_qc_samples WHERE purchase_batch_qc_id=$1").bind(qid).select().await?;
+   if samples.len()!=n+1{return Err(laravel::Error::msg("QC sample count changed"))}
+   let mut values=Vec::new();for s in &samples{values.push((s.try_get::<f64,_>("a")?,s.try_get::<f64,_>("b")?));}
    let rata=rules::mean(&values);
    conn.query("UPDATE purchase_batch_qc SET biji_hijau=$1,densiti=$2,input_by=$3,lamur=NULL,jumlah_sak_lamur=NULL,updated_at=now() WHERE id=$4 AND (biji_hijau IS DISTINCT FROM $1 OR densiti IS DISTINCT FROM $2 OR input_by IS DISTINCT FROM $3 OR lamur IS NOT NULL OR jumlah_sak_lamur IS NOT NULL)").bind(c.biji.clone()).bind(c.densiti.clone()).bind(i.auth.actor).bind(qid).statement().await?;
    conn.query("UPDATE purchase_batches SET kadar_air_awal_persen=$1::text::numeric,updated_at=now() WHERE id=$2 AND kadar_air_awal_persen IS DISTINCT FROM $1::text::numeric").bind(rules::native_decimal(rata)).bind(pid).statement().await?;

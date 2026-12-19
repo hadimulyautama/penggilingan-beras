@@ -339,3 +339,20 @@ async def test_webkit_stale_preview_rejected_form_editable_then_reconfirm(pg,wor
   async with page.expect_response(lambda r:CLOSE in r.url) as response:await page.get_by_role('button',name='Tutup QC dengan 2 pemeriksaan',exact=True).click()
   assert (await response.value).status==200;await page.wait_for_function("!document.querySelector('#lembar').open")
  assert await counts(pg)==[2,1,3]
+
+async def test_legacy_physical_sample_order_preserves_native_half_cent(pg,world):
+ # Heap reordering is legal DB maintenance; sample identity and values stay intact.
+ async with pg() as db:
+  user=await db.get(M.User,world['uid'])
+  for a,b in [(11.01,11.02),(11.03,11.04)]:await native.catat_qc_gabah(db,user=user,kode_batch=world['p']['kode_batch'],kadar_air_1=a,kadar_air_2=b,biji_hijau='sedikit',densiti='padat')
+  await db.execute(text('CREATE INDEX uji_qc_physical_desc ON purchase_batch_qc_samples(nomor_sampel DESC)'));await db.execute(text('CLUSTER purchase_batch_qc_samples USING uji_qc_physical_desc'));await db.execute(text('ANALYZE purchase_batch_qc_samples'));await db.commit()
+ try:
+  async with pg() as db:
+   q=await db.scalar(select(M.PurchaseBatchQc));order=(await db.execute(select(M.PurchaseBatchQcSample.nomor_sampel).where(M.PurchaseBatchQcSample.purchase_batch_qc_id==q.id))).scalars().all();assert order==[2,1]
+   _,mean,n=await native.catat_qc_gabah(db,user=await db.get(M.User,world['uid']),kode_batch=world['p']['kode_batch'],kadar_air_1=.01,kadar_air_2=.02,biji_hijau='sedikit',densiti='padat',commit=False)
+   expected=await db.scalar(select(M.PurchaseBatch.kadar_air_awal_persen).where(M.PurchaseBatch.kode_batch==world['p']['kode_batch']));await db.rollback()
+  p={**world['p'],'kadar_air_1':.01,'kadar_air_2':.02};r=await post(world,p);assert r.status_code==200,r.text
+  assert r.json()['pesan'].endswith(f'{mean:.2f}%'),dict(native=repr(mean),response=r.json())
+  async with pg() as db:assert await db.scalar(select(M.PurchaseBatch.kadar_air_awal_persen).where(M.PurchaseBatch.kode_batch==p['kode_batch']))==expected
+ finally:
+  async with pg() as db:await db.execute(text('DROP INDEX uji_qc_physical_desc'));await db.commit()
