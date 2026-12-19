@@ -1,0 +1,339 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QC Sosoh read presentation v1",
+    "version": "1.0.0",
+    "description": "Typed immutable table seeds embedded in the existing authorized HTML response. No new public JSON endpoint, writer, calculation, permission or database contract. Domain snapshot and estimates retain their existing Rust REST authority."
+  },
+  "paths": {
+    "/riwayat-qc/beras-hasil-sosoh/{referensi}": {
+      "get": {
+        "parameters": [
+          {
+            "name": "referensi",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "existingSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete canonical Native HTML, optionally mounting read tables in React. Unsupported or oversized seeds leave Native DOM intact.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "x-inline-table-seeds": [
+              {
+                "$ref": "#/components/schemas/HasilSeed"
+              },
+              {
+                "$ref": "#/components/schemas/SesiSeed"
+              },
+              {
+                "$ref": "#/components/schemas/SampelSeed"
+              }
+            ]
+          },
+          "403": {
+            "description": "Existing role or warehouse scope denied"
+          },
+          "404": {
+            "description": "Existing process/sample-not-found behavior"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "existingSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "produksi_sesi"
+      }
+    },
+    "schemas": {
+      "Hasil": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "berat",
+          "sesi"
+        ],
+        "properties": {
+          "jenis": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "berat": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "sesi": {
+            "type": "string",
+            "maxLength": 16384
+          }
+        }
+      },
+      "Sesi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "judul",
+          "waktu",
+          "teramati",
+          "durasi",
+          "berat",
+          "sampel",
+          "rata",
+          "pergantian"
+        ],
+        "properties": {
+          "judul": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "waktu": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "teramati": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "durasi": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "berat": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "sampel": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "rata": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "pergantian": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          }
+        }
+      },
+      "Sampel": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "kode_jenis",
+          "pengambil",
+          "waktu",
+          "nilai",
+          "pemetaan",
+          "alasan",
+          "hasil",
+          "pemeriksa",
+          "pemetaan_waktu",
+          "batal",
+          "lengkapi",
+          "boleh_batal",
+          "id"
+        ],
+        "properties": {
+          "jenis": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "kode_jenis": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "pengambil": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "waktu": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "nilai": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "pemetaan": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "alasan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          },
+          "hasil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          },
+          "pemeriksa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          },
+          "pemetaan_waktu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          },
+          "batal": {
+            "type": "boolean"
+          },
+          "lengkapi": {
+            "type": "boolean"
+          },
+          "boleh_batal": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "HasilSeed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "kind",
+          "kode",
+          "context",
+          "rows"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "kind": {
+            "const": "hasil"
+          },
+          "kode": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "context": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hasil"
+            }
+          }
+        }
+      },
+      "SesiSeed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "kind",
+          "kode",
+          "context",
+          "rows"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "kind": {
+            "const": "sesi"
+          },
+          "kode": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "context": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sesi"
+            }
+          }
+        }
+      },
+      "SampelSeed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contract",
+          "kind",
+          "kode",
+          "context",
+          "rows"
+        ],
+        "properties": {
+          "contract": {
+            "const": 1
+          },
+          "kind": {
+            "const": "sampel"
+          },
+          "kode": {
+            "type": "string",
+            "maxLength": 16384
+          },
+          "context": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sampel"
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-source": "Existing QC detail/estimate v1 Rust read projection; presentation formatting reuses Native rules",
+  "x-seed-limit-bytes": 2097152,
+  "x-notes": [
+    "No client-side averages, mass balance, rounding, duration or allocation decisions.",
+    "Write buttons are presentation only; existing Native controller and server Rust writer remain authoritative.",
+    "Cancelled records retain their history and are not estimated; missing is not zero.",
+    "Server session/frame context must match; no tenant/actor is accepted from the seed as authority.",
+    "Seed unavailable, malformed, context mismatch, open draft, missing module or rollback retains canonical Native UI."
+  ]
+}

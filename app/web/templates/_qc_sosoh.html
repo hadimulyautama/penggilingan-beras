@@ -24,7 +24,7 @@
 {% if qc_sosoh.hasil %}
 <section class="riwayat-detail__card">
   <h2>Total hasil timbang per jenis</h2>
-  <div class="tabel-standar"><table class="tabel-standar" data-ponsel="rincian">
+  <div class="tabel-standar"><table class="tabel-standar" data-ponsel="rincian"{% if QC_REACT_SEEDS|default(None) %} data-qc-react-kind="hasil" data-qc-react-seed="{{ QC_REACT_SEEDS.hasil|tojson|forceescape }}"{% endif %}>
     <thead><tr><th scope="col">Jenis beras</th><th scope="col">Total aktual</th><th scope="col">Sesi menurut QC</th></tr></thead>
     <tbody>{% for e in qc_sosoh.hasil %}<tr>
       <th scope="row">{{ qc_sosoh.jenis_label[e.jenis] }}</th>
@@ -37,7 +37,7 @@
 {% if qc_sosoh.sesi %}
 <section class="riwayat-detail__card">
   <h2>Estimasi waktu dan hasil tiap garapan</h2>
-  <div class="tabel-standar"><table class="tabel-standar" data-ponsel="rincian">
+  <div class="tabel-standar"><table class="tabel-standar" data-ponsel="rincian"{% if QC_REACT_SEEDS|default(None) %} data-qc-react-kind="sesi" data-qc-react-seed="{{ QC_REACT_SEEDS.sesi|tojson|forceescape }}"{% endif %}>
     <thead><tr><th scope="col">Sesi</th><th scope="col">Estimasi waktu garapan</th><th scope="col">Durasi aktif estimasi</th><th scope="col">Bobot sesi · estimasi</th><th scope="col">Sampel dan hasil QC</th></tr></thead>
     <tbody>{% for s in qc_sosoh.sesi %}<tr>
       <th scope="row">Sesi {{ s.nomor }} · {{ qc_sosoh.jenis_label[s.jenis] }}</th>
@@ -56,7 +56,7 @@
   <h2>Riwayat sampel dan hasil QC</h2>
   <p>{{ qc_sosoh.sampel|length }} sampel tercatat · {{ qc_sosoh.menunggu }} menunggu hasil QC.</p>
   <p class="bantu">Sesi otomatis mengikuti perubahan jenis pada waktu pengambilan QC. Setiap tambahan hasil dibagi menurut durasi aktif jenis yang sama dalam rentang pencatatannya, dengan asumsi laju produksi sama. Total timbang tetap aktual; bobot sesi dan sampel adalah estimasi.</p>
-  <div class="tabel-standar"><table class="tabel-standar" data-ponsel="rincian">
+  <div class="tabel-standar"><table class="tabel-standar" data-ponsel="rincian"{% if QC_REACT_SEEDS|default(None) %} data-qc-react-kind="sampel" data-qc-react-seed="{{ QC_REACT_SEEDS.sampel|tojson|forceescape }}"{% endif %}>
     <thead><tr><th scope="col">Sampel</th><th scope="col">Jenis saat diambil</th><th scope="col">Waktu pengambilan</th><th scope="col">Hasil pemeriksaan</th><th scope="col">Waktu isi lab</th><th scope="col">Pemetaan estimasi</th></tr></thead>
     <tbody>{% for r in qc_sosoh.sampel %}<tr>
       <th scope="row">#{{ r.q.id }}<br><small>{{ r.pengambil }}</small></th>

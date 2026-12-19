@@ -1,3 +1,4 @@
+import {mountQcSosoh} from "./qc-sosoh";
 import {mountJeda} from "./jeda";
 import {createElement, type ReactNode} from "react";
 import {createRoot, type Root} from "react-dom/client";
@@ -21,6 +22,10 @@ function render(item:Item,key:number):ReactNode {
 function Navigation({items}:{items:Item[]}) { return <>{items.map(render)}</>; }
 const roots=new Map<HTMLElement,Root>();
 function mount() {
+  mountQcSosoh();
+  document.documentElement.dataset.qcReactModule="1";
+  const bootstrap=document.querySelector<HTMLScriptElement>('script[data-padi-react]');
+  if(bootstrap&&bootstrap.dataset.navReact!=="1")return;
   mountJeda();
   for(const [el,root] of roots) if(!el.isConnected) {root.unmount();roots.delete(el);}
   document.querySelectorAll<HTMLElement>(".laporan-nav > .kontrol-halaman > nav.kontrol-tab,.laporan-nav > nav.laporan-nav__jenis").forEach(el=>{
