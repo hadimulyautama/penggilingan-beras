@@ -3,8 +3,8 @@ use laravel::db::{self,sqlx::Row};
 use serde_json::{json,Value};
 use crate::business::{self,Actor,Input,StatusInput,Output,Error,Facts,Kind};
 
-fn unavailable()->laravel::Error{laravel::Error::msg("Writer unavailable")}
-async fn auth(a:&Actor)->laravel::Result<bool>{
+pub(crate) fn unavailable()->laravel::Error{laravel::Error::msg("Writer unavailable")}
+pub(crate) async fn auth(a:&Actor)->laravel::Result<bool>{
  crate::pelanggan::pastikan_ruang().await?;
  let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
  let row=conn.query("SELECT a.user_id,a.token_version,a.status AS account_status,u.status AS user_status,lower(btrim(u.role)) AS master_role FROM produksi_akun a JOIN users u ON u.id=a.user_id WHERE a.id=$1 FOR SHARE OF a,u").bind(a.account_id).select().await?;
@@ -24,7 +24,7 @@ async fn auth(a:&Actor)->laravel::Result<bool>{
  for m in memberships{if m.try_get::<i32,_>("company_id")?!=company||!m.try_get::<bool,_>("aktif")?{return Ok(false)}}
  Ok(s.try_get::<bool,_>("warisan")?&&master==a.base_role&&matches!(master.as_str(),"admin"|"operator"))
 }
-async fn receipt(key:&str,a:&Actor,fingerprint:Option<&str>)->laravel::Result<Option<Result<Value,Error>>>{
+pub(crate) async fn receipt(key:&str,a:&Actor,fingerprint:Option<&str>)->laravel::Result<Option<Result<Value,Error>>>{
  let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
  let rows=conn.query("SELECT dicatat_oleh,sidik_payload,hasil::text AS hasil,dibatalkan_pada IS NOT NULL AS cancelled FROM jeda_catatan WHERE kunci_kiriman=$1").bind(key.to_owned()).select().await?;
  let Some(r)=rows.first()else{return Ok(None)};
@@ -35,7 +35,7 @@ async fn receipt(key:&str,a:&Actor,fingerprint:Option<&str>)->laravel::Result<Op
  let value=serde_json::from_str(&raw).map_err(|_|unavailable())?;
  Ok(Some(Ok(value)))
 }
-async fn scope(kind:Kind,a:&Actor,kode:&str,lock:bool)->laravel::Result<Option<(i32,String)>>{
+pub(crate) async fn scope(kind:Kind,a:&Actor,kode:&str,lock:bool)->laravel::Result<Option<(i32,String)>>{
  let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
  let sql=match kind {
  Kind::Giling=>if lock{
@@ -75,8 +75,8 @@ pub async fn status(kind:Kind,i:&StatusInput)->Result<Value,Error>{
  }).await;
  result.unwrap_or(Err(Error::Unavailable))
 }
-fn optional_text(s:&str)->Option<String>{if s.is_empty(){None}else{Some(s.to_owned())}}
-fn iso_pg(s:&str)->String{
+pub(crate) fn optional_text(s:&str)->Option<String>{if s.is_empty(){None}else{Some(s.to_owned())}}
+pub(crate) fn iso_pg(s:&str)->String{
  // PostgreSQL OF emits +07 or +07:30; Python datetime.isoformat keeps :00.
  let split=s.len()-s.rfind(['+','-']).map(|v|s.len()-v).unwrap_or(0);
  let (date,offset)=s.split_at(split);
@@ -85,7 +85,7 @@ fn iso_pg(s:&str)->String{
  let zone=if offset.len()==3{format!("{offset}:00")}else{offset.to_owned()};
  format!("{date}{zone}")
 }
-fn invalidate_committed_marker(kind:Kind){
+pub(crate) fn invalidate_committed_marker(kind:Kind){
  // Same empty, atomic inode marker used by Native after_commit. No business/session cache.
  let Some(path)=std::env::var_os("HMU_CACHE_EPOCH")else{return};
  let path=std::path::PathBuf::from(path);

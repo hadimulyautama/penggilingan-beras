@@ -2931,6 +2931,7 @@
       if(masukkanBeras && (lembar._menyimpan || risikoBeras)) return;
       if(kemasBeras && (lembar._menyimpan || risikoKemas)) return;
       if(masukkanMenir && (lembar._menyimpan || risikoMenir)) return;
+      var hentikanGiling = a.pratinjau_jeda === "hentikan" && /^giling:/.test(String(isi.proses || ""));
       var kondisiPengeringan = a.pratinjau_jeda === "kondisi" && /^pengeringan:/.test(String(isi.proses || ""));
       var sebelumSelesai = dataSelesai;
       lembar._menyimpan = true;
@@ -2941,7 +2942,7 @@
       if (tbl) { tbl.disabled = true; tbl.textContent = "Menyimpan…"; }
       try {
         var hasil = await kirim(a.post, isi);
-        if ((formKhusus || kondisiPengeringan) && (!hasil || hasil.ok !== true)) throw new TypeError("Hasil simpan belum terkonfirmasi");
+        if ((formKhusus || kondisiPengeringan || hentikanGiling) && (!hasil || hasil.ok !== true)) throw new TypeError("Hasil simpan belum terkonfirmasi");
         // Tombolnya sendiri yang menjawab: memuat → tercentang, di tempat.
         if (tbl) { tbl.textContent = "✓ Tersimpan"; }
         await new Promise(function (r) { setTimeout(r, 260); });
@@ -3056,7 +3057,7 @@
         if (kembali) kembali.disabled = false;
         if (!((selesaiGiling || bebaskanGiling || selesaiSosoh || bebaskanSosoh) && e instanceof TypeError)) kembaliKeBorang();
         if (tbl) { tbl.disabled = false; tbl.textContent = labelSimpan; }
-        var pesanGagal = e instanceof TypeError || (kondisiPengeringan && /Status penyimpanan belum dapat dipastikan/.test(String(e)))
+        var pesanGagal = e instanceof TypeError || ((kondisiPengeringan || hentikanGiling) && /Status penyimpanan belum dapat dipastikan/.test(String(e)))
           ? "Simpan belum terkonfirmasi. Periksa koneksi dan catatan terbaru sebelum mencoba lagi. Isian tetap utuh."
           : "Belum tersimpan. " + String(e);
         if (selesaiKering) {
