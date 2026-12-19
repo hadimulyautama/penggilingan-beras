@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from app.database import SessionLocal
 from app.models import PolishingProcess, SampelQcSosoh
-from app.services.qc_sosoh import data_proses
+from app.web.qc_sosoh_detail_rust import data_proses, tandai
 from app.services.cakupan_fasilitas import batas
 from app.web.portal.scope import is_customer_read
 from app.web.tampilan import render_laci
@@ -31,13 +31,13 @@ async def halaman(request, referensi=None):
                 PolishingProcess.kode_proses == referensi, lingkup))
             if proc is None:
                 raise HTTPException(404, "Catatan QC proses ini tidak ditemukan.")
-            data = await data_proses(db, proc)
+            data = await data_proses(request, db, proc)
             if not data["sampel"]:
                 raise HTTPException(404, "Catatan QC proses ini tidak ditemukan.")
-            return await render_laci(request, "qc_sosoh_riwayat.html", qc_sosoh=data,
+            return tandai(await render_laci(request, "qc_sosoh_riwayat.html", qc_sosoh=data,
                 qc_kode=proc.kode_proses, layar="riwayat_qc",
                 kembali_qc=("/riwayat-qc/beras-hasil-sosoh?"+urlencode(dict(batas=ukuran(request.query_params.get("daftar_batas")),halaman=nomor(request.query_params.get("daftar_halaman")),cari=request.query_params.get("daftar_cari", "")[:120],posisi_qc=proc.id))) if internal and request.query_params.get("daftar_halaman") is not None else None,
-                proses_href=(f"/riwayat-sosoh/{proc.id}" if proc.status == "selesai" else f"/proses-aktif/sosoh/{proc.kode_proses}"))
+                proses_href=(f"/riwayat-sosoh/{proc.id}" if proc.status == "selesai" else f"/proses-aktif/sosoh/{proc.kode_proses}")),request)
         if qc_data is not None:
             total=qc_data.total;pages=max(1,(total+size-1)//size);page=qc_data.page;rows=qc_data.hasil
         else:

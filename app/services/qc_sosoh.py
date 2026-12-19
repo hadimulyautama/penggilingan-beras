@@ -275,8 +275,14 @@ async def data_proses(db, proc):
     nama = dict((await db.execute(select(User.id, User.nama).where(User.id.in_(
         {q.pengambil_id for q in sampel} | {q.pemeriksa_id for q in sampel if q.pemeriksa_id})))).all()) if sampel else {}
     sampai = proc.waktu_selesai or now_local()
-    jeda = [(j.mulai, j.selesai or sampai) for j in (await db.scalars(select(JedaProses).where(
-        JedaProses.polishing_process_id == proc.id, JedaProses.dibatalkan_pada.is_(None)))).all()]
+    pauses = list((await db.scalars(select(JedaProses).where(
+        JedaProses.polishing_process_id == proc.id, JedaProses.dibatalkan_pada.is_(None)))).all())
+    return proyeksi_data(proc, labels, sampel, hasil, nama, pauses, sampai=sampai)
+
+
+def proyeksi_data(proc, labels, sampel, hasil, nama, pauses, *, sampai):
+    """Existing exact Native estimate/format, shared by Native and read-only Rust input."""
+    jeda = [(j.mulai, j.selesai or sampai) for j in pauses]
     aktif = [q for q in sampel if not q.dibatalkan_pada]
     data = petakan(aktif, hasil, mulai=proc.waktu_mulai, sampai=sampai, jeda=jeda)
     sesi_sampel = {q.id: s['nomor'] for s in data['sesi'] for q in s['sampel']}
@@ -290,6 +296,7 @@ async def data_proses(db, proc):
                 komponen=[dict(nama=k, label=label_komponen(k)) for k in ANGKA],
                 menunggu=sum(q.hasil_pada is None for q in aktif))
     return data
+
 
 
 async def rekap_proses(db, proses_ids):
