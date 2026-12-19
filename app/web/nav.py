@@ -429,7 +429,7 @@ async def jumlah_keputusan(user: User | None) -> int:
         return 0
 
 
-async def lencana(user: User | None) -> dict:
+async def lencana(user: User | None, *, qc_detail: bool = False) -> dict:
     """Kedua lencana laci dari SATU kueri.
 
     Dipakai layar yang tak punya daftar `Berjalan` di tangannya. Yang sudah
@@ -449,7 +449,15 @@ async def lencana(user: User | None) -> dict:
         try:
             from app.services import berjalan
             async with SessionLocal() as db:
-                b = await berjalan.untuk(db, user)
+                # Detail QC telah melepaskan sesi datanya. Pemeriksaan gudang
+                # dalam lencana memakai sesi baca yang sama agar tidak saling
+                # menunggu koneksi; predicate dan kuerinya tetap Native.
+                import os
+                from contextlib import nullcontext
+                from app.web.qc_navigasi_sesi import pinjam
+                with (pinjam(db, user) if qc_detail and os.environ.get(
+                        'PADIFLOW_QC_DETAIL_NAV_SESSION', '1') == '1' else nullcontext()):
+                    b = await berjalan.untuk(db, user)
             # Angkanya disusun `Berjalan.lencana()` — satu tempat untuk keempatnya,
             # supaya layar yang memakai jalur ini dan layar yang memegang daftarnya
             # sendiri tak pernah menggambar laci yang berbeda. Operator tak perlu

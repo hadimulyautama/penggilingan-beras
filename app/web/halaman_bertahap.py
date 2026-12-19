@@ -105,13 +105,16 @@ async def konteks_kerangka(request: Request, akun):
 
     # Gunakan struktur menu native tanpa membaca koleksi pekerjaan. Daftar
     # kosong hanya menyediakan bentuk; jumlah tab tetap ditandai belum dibaca.
+    from contextlib import nullcontext
+    from app.web.qc_navigasi_sesi import pinjam, untuk_detail
     async with SessionLocal() as db:
-        navigasi = Berjalan(mutu_aktif=await fitur_mutu(db))
-        navigasi.pintu_produk = not (await _is_g1_operator(akun.user)
-                                      and not can_see_financials(akun.user))
-        navigasi.boleh_riwayat_sosoh = await boleh_jenis(db, akun.user, 'penyosohan')
-        navigasi.boleh_riwayat_g1 = (await boleh_jenis(db, akun.user, 'penggilingan')
-                                   or await boleh_jenis(db, akun.user, 'pengeringan'))
+        with pinjam(db, akun.user) if untuk_detail(request) else nullcontext():
+            navigasi = Berjalan(mutu_aktif=await fitur_mutu(db))
+            navigasi.pintu_produk = not (await _is_g1_operator(akun.user)
+                                          and not can_see_financials(akun.user))
+            navigasi.boleh_riwayat_sosoh = await boleh_jenis(db, akun.user, 'penyosohan')
+            navigasi.boleh_riwayat_g1 = (await boleh_jenis(db, akun.user, 'penggilingan')
+                                       or await boleh_jenis(db, akun.user, 'pengeringan'))
     konteks = navigasi.lencana()
     if getattr(request.state, 'view', 'tamu') == 'tamu':
         from hmu_identitas import peran as P
