@@ -189,7 +189,7 @@
         if (window.PINDAH && !lembarSedangTerbuka()) { PINDAH.lupakan(); PINDAH.segarkan(); }
       }
       if(url === "/api/actions/masukkan-broken-silo" && r.status >= 500) throw new TypeError("Hasil pemindahan broken belum terkonfirmasi");
-      if (/^\/api\/actions\/(?:qc-sosoh|status-qc-sosoh|sampel-qc-sosoh|status-sampel-qc-sosoh|batalkan-sampel-qc-sosoh|status-batalkan-sampel-qc-sosoh|qc-gabah\/kering|tutup-qc-gabah|status-qc-gabah\/(?:catat|tutup))(?:[?]|$)/.test(url)) {
+      if (/^\/api\/actions\/(?:qc-pk-luar|status-qc-pk-luar|qc-sosoh|status-qc-sosoh|sampel-qc-sosoh|status-sampel-qc-sosoh|batalkan-sampel-qc-sosoh|status-batalkan-sampel-qc-sosoh|qc-gabah\/kering|tutup-qc-gabah|status-qc-gabah\/(?:catat|tutup))(?:[?]|$)/.test(url)) {
         var qcError = Error(String(j.detail || ("Gagal disimpan (HTTP " + r.status + ")")));
         qcError.status = r.status;
         qcError.toString = function () { return this.message; };
@@ -2916,7 +2916,7 @@
 
     // Konfirmasi menyembunyikan formulir asli, bukan membongkarnya. Semua
     // baris tambahan, koma desimal, dan pilihan asinkron tetap milik operator.
-    var qcSampleKey = ['sampel_qc_sosoh','qc_gabah_kering','qc_gabah_tutup'].indexOf(a.id)!==-1 ? 'qc-sampel-web-'+Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(n){return n.toString(16).padStart(2,'0');}).join('') : '';
+    var qcSampleKey = ['sampel_qc_sosoh','qc_gabah_kering','qc_gabah_tutup','qc_pk_luar'].indexOf(a.id)!==-1 ? 'qc-sampel-web-'+Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),function(n){return n.toString(16).padStart(2,'0');}).join('') : '';
     var qcPendingBody = null;
     var borangAsli = null;
     function kembaliKeBorang() {
@@ -2942,8 +2942,9 @@
       var qcSampel = a.id === "sampel_qc_sosoh";
       var qcBatal = a.id === "batalkan_sampel_qc_sosoh";
       var qcGabah = a.id === "qc_gabah_kering" || a.id === "qc_gabah_tutup";
-      var qcSosoh = a.id === "qc_sosoh" || qcSampel || qcBatal || qcGabah;
-      if(qcSampel || qcGabah) isi.kunci_kiriman=qcSampleKey;
+      var qcPkLuar = a.id === "qc_pk_luar";
+      var qcSosoh = a.id === "qc_sosoh" || qcSampel || qcBatal || qcGabah || qcPkLuar;
+      if(qcSampel || qcGabah || qcPkLuar) isi.kunci_kiriman=qcSampleKey;
       if(qcSampel && isi.waktu_sampel === "") isi.waktu_sampel=null;
       var qcReplay = qcSosoh && !!qcPendingBody;
       var qcReplayAbsent = false;
@@ -2965,14 +2966,14 @@
       try {
         var hasil;
         if(qcReplay){
-          var statusQc=await kirim(qcGabah?"/api/actions/status-qc-gabah/"+(a.id==="qc_gabah_tutup"?"tutup":"catat"):qcSampel?"/api/actions/status-sampel-qc-sosoh":qcBatal?"/api/actions/status-batalkan-sampel-qc-sosoh":"/api/actions/status-qc-sosoh",isi);
+          var statusQc=await kirim(qcPkLuar?"/api/actions/status-qc-pk-luar":qcGabah?"/api/actions/status-qc-gabah/"+(a.id==="qc_gabah_tutup"?"tutup":"catat"):qcSampel?"/api/actions/status-sampel-qc-sosoh":qcBatal?"/api/actions/status-batalkan-sampel-qc-sosoh":"/api/actions/status-qc-sosoh",isi);
           if(statusQc.state==="saved") hasil=statusQc.hasil;
           else if(statusQc.state==="absent") qcReplayAbsent=true;
           else throw new TypeError("Status hasil QC belum pasti");
         }
         if(!hasil){
           if(qcSosoh) qcPendingBody=JSON.parse(JSON.stringify(isi));
-          hasil=await kirim(a.post+(qcReplay&&!qcGabah?(qcSampel?"?ulang_sampel=1":qcBatal?"?ulang_batal=1":"?ulang_hasil=1"):""),isi);
+          hasil=await kirim(a.post+(qcReplay&&!qcGabah&&!qcPkLuar?(qcSampel?"?ulang_sampel=1":qcBatal?"?ulang_batal=1":"?ulang_hasil=1"):""),isi);
         }
         if(qcSosoh&&(!hasil||hasil.ok!==true)) throw new TypeError("Hasil QC belum terkonfirmasi");
         if(qcSosoh) qcPendingBody=null;
@@ -3070,7 +3071,7 @@
         }
       } catch (e) {
         lembar._menyimpan = false;
-        if(qcSosoh && (!qcReplay || (qcGabah && qcReplayAbsent && e.status===400)) && e.status>=400 && e.status<500) qcPendingBody=null;
+        if(qcSosoh && (!qcReplay || ((qcGabah || qcPkLuar) && qcReplayAbsent && e.status===400)) && e.status>=400 && e.status<500) qcPendingBody=null;
         if (idempotenSamping && e instanceof TypeError &&
             (!window.SESIFORM || SESIFORM.periksa())) {
           // Respons bisa hilang setelah server commit. Isian dan kuncinya

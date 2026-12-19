@@ -1,0 +1,353 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow QC PK Luar atomic write",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/qc-pk-luar/simpan": {
+      "post": {
+        "summary": "simpan",
+        "description": "Private loopback writer for existing QC PK Luar form. Trusted server session proof binds company, room, actor, expiry, purpose and payload. Fresh account/session/product/company grants rechecked in transaction. Admin financial gate retained; no warehouse restriction added. New write checks fitur_mutu then active batch under parent lock. Per-key advisory lock, QC log, QC-only verification snapshot, audit and receipt commit atomically. Replay returns original round response; changed actor/payload conflicts 409. New key means legitimate new round. Status recovers saved/absent even if feature subsequently disabled or batch cancelled, without writing. Numeric5,2 uses exact Decimal(float), SQL numeric averages; qualitative ties choose dirtier category. Latest nonempty note; legacy price, weight, stock and physical weighing unchanged. Native/old-binary/source fallback only before dispatch with same durable receipt; no second writer after ambiguous commit. Old no-key requests stay Native. Schema0138 retained for flag rollback. Proof ability qc-pk-luar-write:simpan; path /qc-pk-luar/write#simpan-v1:SHA256(base64url input).",
+        "responses": {
+          "200": {
+            "description": "Original operation result, or saved/absent status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Domain validation, no write"
+          },
+          "403": {
+            "description": "Denied identity/scope/role"
+          },
+          "409": {
+            "description": "Retry key bound to different actor or payload"
+          },
+          "503": {
+            "description": "Unknown commit; recover status using same key, never Native fallback"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Envelope"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-reader-proof",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-reader-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/qc-pk-luar/status": {
+      "post": {
+        "summary": "status",
+        "description": "Private loopback writer for existing QC PK Luar form. Trusted server session proof binds company, room, actor, expiry, purpose and payload. Fresh account/session/product/company grants rechecked in transaction. Admin financial gate retained; no warehouse restriction added. New write checks fitur_mutu then active batch under parent lock. Per-key advisory lock, QC log, QC-only verification snapshot, audit and receipt commit atomically. Replay returns original round response; changed actor/payload conflicts 409. New key means legitimate new round. Status recovers saved/absent even if feature subsequently disabled or batch cancelled, without writing. Numeric5,2 uses exact Decimal(float), SQL numeric averages; qualitative ties choose dirtier category. Latest nonempty note; legacy price, weight, stock and physical weighing unchanged. Native/old-binary/source fallback only before dispatch with same durable receipt; no second writer after ambiguous commit. Old no-key requests stay Native. Schema0138 retained for flag rollback. Proof ability qc-pk-luar-write:status; path /qc-pk-luar/write#status-v1:SHA256(base64url input).",
+        "responses": {
+          "200": {
+            "description": "Original operation result, or saved/absent status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Domain validation, no write"
+          },
+          "403": {
+            "description": "Denied identity/scope/role"
+          },
+          "409": {
+            "description": "Retry key bound to different actor or payload"
+          },
+          "503": {
+            "description": "Unknown commit; recover status using same key, never Native fallback"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Envelope"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-reader-proof",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-reader-signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Command": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "kode",
+          "angka",
+          "kualitatif",
+          "catatan"
+        ],
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "kode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "angka": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "kualitatif": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "enum": [
+                "bersih",
+                "sedikit",
+                "sedang",
+                "banyak",
+                "parah"
+              ]
+            }
+          },
+          "catatan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255
+          }
+        }
+      },
+      "Envelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "payload"
+        ],
+        "properties": {
+          "payload": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Base64url JSON Input; exact encoded bytes are bound by the server proof."
+          }
+        }
+      },
+      "Actor": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actor",
+          "account_id",
+          "session_version",
+          "base_role",
+          "admin",
+          "warehouse",
+          "warehouse_filter"
+        ],
+        "properties": {
+          "actor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "account_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "session_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "base_role": {
+            "enum": [
+              "admin",
+              "superadmin",
+              "operator"
+            ]
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "warehouse": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "warehouse_filter": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "description": "Constructed from the authenticated server session, never browser fields. Revalidated against account, current membership, product and company room within the write transaction."
+      },
+      "Input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "auth",
+          "kunci",
+          "permintaan",
+          "source"
+        ],
+        "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "kunci": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "permintaan": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "contentSchema": {
+              "$ref": "#/components/schemas/Command"
+            },
+            "description": "Sorted compact UTF-8 JSON command; numeric strings preserve Python float repr. Each same-key replay binds actor and exact command bytes. Numeric5,2 storage matches exact Decimal(float); snapshot averages use stored rows, missing is not zero."
+          },
+          "source": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Canonical writer source token, matched by Rust; bridge checks complete pinned source set before dispatch."
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kode",
+          "jumlah",
+          "angka",
+          "kualitatif"
+        ],
+        "properties": {
+          "kode": {
+            "type": "string"
+          },
+          "jumlah": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "angka": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "kualitatif": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "enum": [
+                "bersih",
+                "sedikit",
+                "sedang",
+                "banyak",
+                "parah"
+              ]
+            }
+          }
+        }
+      },
+      "Status": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "const": "absent"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "hasil"
+            ],
+            "properties": {
+              "state": {
+                "const": "saved"
+              },
+              "hasil": {
+                "$ref": "#/components/schemas/Result"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

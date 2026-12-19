@@ -4205,9 +4205,10 @@ class QcPkLuarReq(BaseModel):
     merang: str | None = None
     catatan_lab: str | None = None
 
+    kunci_kiriman: str | None = None
 
 @router.post("/actions/qc-pk-luar")
-async def act_qc_pk_luar(req: QcPkLuarReq, user: User = Depends(pengguna_aksi)) -> dict:
+async def act_qc_pk_luar(req: QcPkLuarReq, request: Request, user: User = Depends(pengguna_aksi)) -> dict:
     """Input kualitas PK luar (properti batch) — bukan keputusan terima/tolak.
 
     ⚠ POTONGAN BOBOT DIHAPUS 4 Oktober 2026 (keputusan pemilik): basis data
@@ -4226,6 +4227,9 @@ async def act_qc_pk_luar(req: QcPkLuarReq, user: User = Depends(pengguna_aksi)) 
             and not (req.butir_kuning or req.gabah or req.merang or req.catatan_lab):
         raise HTTPException(400, "Isi minimal salah satu: kadar air / broken / "
                                  "penyusutan / butir kuning / gabah / merang / catatan.")
+    from app.web.qc_pk_luar_write import execute
+    migrated=await execute(request,user,req)
+    if migrated is not None:return migrated
     from app.penggilingan.gudang2.service import log_pk_qc, Gudang2Error
     async with SessionLocal() as db:
         u = user
@@ -4250,6 +4254,13 @@ async def act_qc_pk_luar(req: QcPkLuarReq, user: User = Depends(pengguna_aksi)) 
     bk = f" · {kual}" if kual else ""
     pesan = f"✓ QC *{req.kode_batch}* putaran {r.qc_count} tercatat: {det or '—'}{bk}."
     return {"ok": True, "pesan": pesan}
+
+
+@router.post('/actions/status-qc-pk-luar')
+async def status_qc_pk_luar(req:QcPkLuarReq,request:Request,user:User=Depends(pengguna_aksi)):
+    _require(can_see_financials(user))
+    from app.web.qc_pk_luar_write import execute
+    return await execute(request,user,req,status=True)
 
 
 @router.get('/actions/pratinjau-unit-transfer-pk/{tahap}')

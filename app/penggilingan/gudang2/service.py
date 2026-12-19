@@ -1209,7 +1209,7 @@ async def log_pk_qc(
     kadar_air: float | None = None, broken: float | None = None,
     penyusutan_persen: float | None = None, butir_kuning: str | None = None,
     gabah: str | None = None, merang: str | None = None,
-    catatan_lab: str | None = None,
+    catatan_lab: str | None = None, commit: bool = True,
 ) -> PkQcResult:
     """Input KUALITAS PK luar (uji lab) sebagai PROPERTI batch — bukan keputusan.
 
@@ -1255,7 +1255,8 @@ async def log_pk_qc(
         new_value=(f"ka={kadar_air} broken={broken} susut={penyusutan_persen} "
                   f"bk={butir_kuning} gabah={gabah} merang={merang}"),
     )
-    await db.commit()
+    if commit:
+        await db.commit()
     await db.refresh(batch)
     return PkQcResult(batch=batch, kadar_air=kadar_air, broken=broken,
                       penyusutan=penyusutan_persen, butir_kuning=butir_kuning,
