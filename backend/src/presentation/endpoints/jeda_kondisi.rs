@@ -25,6 +25,7 @@ fn actor(request:&Request)->Option<i64>{
 }
 pub async fn simpan(request:Request)->Response{write(request,Kind::Giling).await}
 pub async fn simpan_penyosohan(request:Request)->Response{write(request,Kind::Penyosohan).await}
+pub async fn simpan_pengeringan(request:Request)->Response{write(request,Kind::Pengeringan).await}
 async fn write(request:Request,kind:Kind)->Response{
  let Some(raw)=payload(&request,"simpan-v1",kind)else{return failed(Error::Forbidden)};
  let Ok(input)=serde_json::from_slice::<Input>(&raw)else{return failed(Error::Forbidden)};
@@ -36,6 +37,7 @@ async fn write(request:Request,kind:Kind)->Response{
 }
 pub async fn status(request:Request)->Response{read_status(request,Kind::Giling).await}
 pub async fn status_penyosohan(request:Request)->Response{read_status(request,Kind::Penyosohan).await}
+pub async fn status_pengeringan(request:Request)->Response{read_status(request,Kind::Pengeringan).await}
 async fn read_status(request:Request,kind:Kind)->Response{
  let Some(raw)=payload(&request,"status-v1",kind)else{return failed(Error::Forbidden)};
  let Ok(input)=serde_json::from_slice::<StatusInput>(&raw)else{return failed(Error::Forbidden)};
@@ -50,5 +52,5 @@ pub async fn readiness(request:Request)->Response{
   if row.as_deref()!=Some("off"){return Err(laravel::Error::msg("Writer pool is not writable"))}
   Ok(())
  }).await;
- match result{Ok(_)=>answer(StatusCode::OK,serde_json::json!({"instance":request.header("x-reader-instance"),"database":"write-ready","framework":"laravel-rust/0.2.0","contract":"jeda-kondisi-v1","kondisi_jenis":["giling","penyosohan"]})),Err(_)=>failed(Error::Unavailable)}
+ match result{Ok(_)=>answer(StatusCode::OK,serde_json::json!({"instance":request.header("x-reader-instance"),"database":"write-ready","framework":"laravel-rust/0.2.0","contract":"jeda-kondisi-v1","kondisi_jenis":["giling","penyosohan","pengeringan"]})),Err(_)=>failed(Error::Unavailable)}
 }

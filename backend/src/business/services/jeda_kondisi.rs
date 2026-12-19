@@ -4,11 +4,12 @@ use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
 
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub enum Kind {Giling,Penyosohan}
+pub enum Kind {Giling,Penyosohan,Pengeringan}
 impl Kind {
- pub fn wire(self)->&'static str {match self{Self::Giling=>"giling",Self::Penyosohan=>"penyosohan"}}
- pub fn title(self)->&'static str {match self{Self::Giling=>"Giling",Self::Penyosohan=>"Penyosohan"}}
- pub fn warehouse(self)->&'static str {match self{Self::Giling=>"g1",Self::Penyosohan=>"g2"}}
+ pub fn wire(self)->&'static str {match self{Self::Giling=>"giling",Self::Penyosohan=>"penyosohan",Self::Pengeringan=>"pengeringan"}}
+ pub fn title(self)->&'static str {match self{Self::Giling=>"Giling",Self::Penyosohan=>"Penyosohan",Self::Pengeringan=>"Pengeringan"}}
+ pub fn closed(self,kode:&str)->String {match self{Self::Pengeringan=>format!("Pengeringan {kode} sudah tidak berjalan."),_=>format!("{} {kode} sudah ditutup.",self.title())}}
+ pub fn warehouse(self)->&'static str {match self{Self::Giling|Self::Pengeringan=>"g1",Self::Penyosohan=>"g2"}}
 }
 
 #[derive(Clone,Deserialize)]
@@ -85,6 +86,7 @@ pub fn defaults()->Vec<String>{["Mesin giling rusak","Mesin pendukung rusak","Li
 
 pub fn defaults_for(kind:Kind)->Vec<String>{match kind {
  Kind::Giling=>defaults(),
+ Kind::Pengeringan=>["Listrik padam","Mesin dryer rusak","Mesin pendukung rusak","Bahan bakar habis","Jam kerja habis"].into_iter().map(str::to_owned).collect(),
  Kind::Penyosohan=>["Mesin sosoh rusak","Mesin pendukung rusak","Listrik padam","Jam kerja habis"].into_iter().map(str::to_owned).collect(),
 }}
 
