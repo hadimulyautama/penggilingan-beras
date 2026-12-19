@@ -52,5 +52,5 @@ pub async fn readiness(request:Request)->Response{
   if row.as_deref()!=Some("off"){return Err(laravel::Error::msg("Writer pool is not writable"))}
   Ok(())
  }).await;
- match result{Ok(_)=>answer(StatusCode::OK,serde_json::json!({"instance":request.header("x-reader-instance"),"database":"write-ready","framework":"laravel-rust/0.2.0","contract":"jeda-kondisi-v1","kondisi_jenis":["giling","penyosohan","pengeringan"],"hentikan_jenis":["giling"]})),Err(_)=>failed(Error::Unavailable)}
+ match result{Ok(_)=>answer(StatusCode::OK,serde_json::json!({"instance":request.header("x-reader-instance"),"database":"write-ready","framework":"laravel-rust/0.2.0","contract":"jeda-kondisi-v1","kondisi_jenis":["giling","penyosohan","pengeringan"],"hentikan_jenis":["giling"],"lanjutkan_jenis":["giling"]})),Err(_)=>failed(Error::Unavailable)}
 }

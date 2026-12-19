@@ -3529,13 +3529,18 @@ async def status_hentikan_giling(req:HentikanReq,request:Request,user:User=Depen
 
 
 @router.post("/actions/lanjutkan-proses")
-async def act_lanjutkan_proses(req: LanjutkanReq,
+async def act_lanjutkan_proses(req: LanjutkanReq, request: Request,
                                user: User = Depends(pengguna_aksi)) -> dict:
     from app.penggilingan.gudang1.services.jeda import JedaError, lanjutkan
     jenis, kode = _urai_proses(req.proses)
     _require(await _is_proses_operator(user,jenis,kode))
     if not kode:
         raise HTTPException(400, "Pilih proses yang mau dilanjutkan dulu.")
+    if jenis == 'giling':
+        from app.web import jeda_lanjutkan_giling_rust
+        result=await jeda_lanjutkan_giling_rust.simpan(request,user,req,_waktu_jeda(req))
+        if result is not None:
+            return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;jeda-lanjutkan-giling-v1"})
     async with SessionLocal() as db:
         u = user
         try:
@@ -3546,6 +3551,15 @@ async def act_lanjutkan_proses(req: LanjutkanReq,
     pesan = (f"▶️ *{r.kode}* dilanjutkan — tertahan {jam:.1f} jam "
              f"({r.sebab}).")
     return {"ok": True, "pesan": pesan}
+
+
+@router.post("/actions/status-lanjutkan-giling")
+async def status_lanjutkan_giling(req:LanjutkanReq,request:Request,user:User=Depends(pengguna_aksi)):
+    jenis,kode=_urai_proses(req.proses)
+    _require(jenis=='giling' and await _is_proses_operator(user,jenis,kode))
+    from app.web import jeda_lanjutkan_giling_rust
+    result=await jeda_lanjutkan_giling_rust.status(request,user,req,_waktu_jeda(req))
+    return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
 
 
 @router.get("/actions/acuan-jeda")

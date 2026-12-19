@@ -1,0 +1,326 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow private Giling resume writer",
+    "version": "1.0.0",
+    "description": "Close only the current pause interval and append one resume event/audit atomically. Server clock after the process lock; Native elapsed-seconds semantics, legacy initial event compatibility, historical rows/results/stock unchanged. Public resume fields sebab/sebab_lain/catatan are ignored as before and canonical internal values are empty/null/empty."
+  },
+  "paths": {
+    "/api/v1/jeda-lanjutkan/giling": {
+      "post": {
+        "operationId": "simpanLanjutkanGilingV1",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "description": "Trusted loopback only; server-selected identity/permission proof in action-specific jeda-lanjutkan namespace. Status is read-only and bound to the identical resume intent.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "Base64url UTF-8 Input. HMAC proof binds exact payload, company/room, actor, purpose, version and expiry."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical committed/replayed result or canonical status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ok",
+                    "pesan",
+                    "hasil"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "pesan": {
+                      "type": "string"
+                    },
+                    "hasil": {
+                      "$ref": "#/components/schemas/Result"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session/company/permission/proof rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis, invalid state or intent/key conflict; no write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Outcome uncertain or dependency unavailable; never retry via another writer. Read status/replay the identical key and payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jeda-lanjutkan/status-giling": {
+      "post": {
+        "operationId": "statusLanjutkanGilingV1",
+        "security": [
+          {
+            "proof": [],
+            "signature": []
+          }
+        ],
+        "description": "Trusted loopback only; server-selected identity/permission proof in action-specific jeda-lanjutkan namespace. Status is read-only and bound to the identical resume intent.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "payload"
+                ],
+                "properties": {
+                  "payload": {
+                    "type": "string",
+                    "description": "Base64url UTF-8 Input. HMAC proof binds exact payload, company/room, actor, purpose, version and expiry."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical committed/replayed result or canonical status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "state"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "absent"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "state",
+                        "hasil"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "saved"
+                        },
+                        "hasil": {
+                          "$ref": "#/components/schemas/Result"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session/company/permission/proof rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale basis, invalid state or intent/key conflict; no write",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Outcome uncertain or dependency unavailable; never retry via another writer. Read status/replay the identical key and payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "detail"
+                  ],
+                  "properties": {
+                    "detail": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "proof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof"
+      },
+      "signature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "Result": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jenis",
+          "kode",
+          "sebab",
+          "kali",
+          "tertahan_detik"
+        ],
+        "properties": {
+          "jenis": {
+            "const": "giling"
+          },
+          "kode": {
+            "type": "string"
+          },
+          "sebab": {
+            "type": "string"
+          },
+          "kali": {
+            "type": "integer"
+          },
+          "tertahan_detik": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  },
+  "x-public-entrypoints": {
+    "save": "POST /api/actions/lanjutkan-proses (only giling migrates)",
+    "status": "POST /api/actions/status-lanjutkan-giling",
+    "auth": "Unchanged canonical session/CSRF/process/facility guards; current grant checked again in writer",
+    "response": "Existing {ok,pesan}; exact native resume message",
+    "unkeyed_legacy": "Existing public HTTP validation rejects empty/missing basis or key with409 before any writer/RPC; no generated key or implicit matching."
+  },
+  "x-clock-and-history": {
+    "now": "clock_timestamp() read after same process row lock; browser clock ignored in sekarang mode",
+    "actual": "Existing operator time interpreted in configured zone; lateness reason mandatory; future/pre-start/after-finish/before-last-event rejected",
+    "fingerprint": "Native json.dumps ASCII of [giling,kode,lanjutkan,empty string,null,raw waktu or null,alasan,empty string]; basis/auth/key excluded",
+    "pause": "Update selesai of only the current pause; preserve its identity/start/cause/created_at and all earlier intervals",
+    "audit": "One JedaCatatan lanjutkan + one ActivityLog jeda_lanjutkan/g1 atomically; initial asal_lama event only where Native requires it"
+  },
+  "x-capability": {
+    "readiness": "/api/jeda-kondisi/readiness",
+    "field": "lanjutkan_jenis",
+    "required": "giling",
+    "absent": "Native NOT_SENT fallback only",
+    "flag": "PADIFLOW_JEDA_LANJUTKAN_GILING_RUST",
+    "default_active": true,
+    "shared_pool": "Existing one writer process and one connection per app worker"
+  },
+  "x-recovery": "No schema change. Same retry key/payload replays canonical result. Flag-off and old binary use Native before send; no fallback after any ambiguous RPC. Read-only status also works with flag off. Manual form/appearance unchanged."
+}
