@@ -3492,7 +3492,7 @@ def _urai_proses(nilai: str) -> tuple[str, str]:
 
 
 @router.post("/actions/hentikan-proses")
-async def act_hentikan_proses(req: HentikanReq,
+async def act_hentikan_proses(req: HentikanReq, request: Request,
                               user: User = Depends(pengguna_aksi)) -> dict:
     from app.penggilingan.gudang1.services.jeda import JedaError, hentikan
     jenis, kode = _urai_proses(req.proses)
@@ -3500,6 +3500,11 @@ async def act_hentikan_proses(req: HentikanReq,
     _require(await _is_proses_operator(user,jenis,kode))
     if not kode:
         raise HTTPException(400, "Pilih proses yang mau dihentikan dulu.")
+    if jenis == 'giling':
+        from app.web import jeda_hentikan_giling_rust
+        result=await jeda_hentikan_giling_rust.simpan(request,user,req,_waktu_jeda(req))
+        if result is not None:
+            return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;jeda-hentikan-giling-v1"})
     async with SessionLocal() as db:
         u = user
         try:
@@ -3512,6 +3517,15 @@ async def act_hentikan_proses(req: HentikanReq,
              f"Prosesnya tidak ditutup; bahan & catatannya tetap. "
              f"Berhenti ke-{r.kali} untuk proses ini.")
     return {"ok": True, "pesan": pesan}
+
+
+@router.post("/actions/status-hentikan-giling")
+async def status_hentikan_giling(req:HentikanReq,request:Request,user:User=Depends(pengguna_aksi)):
+    jenis,kode=_urai_proses(req.proses)
+    _require(jenis=='giling' and await _is_proses_operator(user,jenis,kode))
+    from app.web import jeda_hentikan_giling_rust
+    result=await jeda_hentikan_giling_rust.status(request,user,req,_waktu_jeda(req))
+    return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
 
 
 @router.post("/actions/lanjutkan-proses")

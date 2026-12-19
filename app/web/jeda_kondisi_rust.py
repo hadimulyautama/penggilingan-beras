@@ -9,6 +9,7 @@ log=logging.getLogger(__name__)
 _PROSES=_KLIEN=_KUNCI=_INSTANCE=None
 _READY=False
 _CAPABILITIES=set()
+_HALT_CAPABILITIES=set()
 def aktif(jenis='giling'):
     flag={'giling':'PADIFLOW_JEDA_KONDISI_RUST','penyosohan':'PADIFLOW_JEDA_KONDISI_SOSOH_RUST','pengeringan':'PADIFLOW_JEDA_KONDISI_PENGERINGAN_RUST'}.get(jenis)
     return bool(flag and os.environ.get(flag,'1')=='1')
@@ -18,9 +19,11 @@ def _kind(req):
     return jenis
 def _b64(value):return base64.urlsafe_b64encode(value).decode().rstrip('=')
 def siap(jenis='giling'):return bool(aktif(jenis) and jenis in _CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
+def siap_hentikan_giling():
+    return bool(os.environ.get("PADIFLOW_JEDA_HENTIKAN_GILING_RUST","1")=="1" and "giling" in _HALT_CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 async def mulai():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES
-    if not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) or _PROSES is not None:return
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES
+    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1') or _PROSES is not None:return
     from app.config import settings
     from app.web.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -49,18 +52,22 @@ async def mulai():
                     kinds=d.get('kondisi_jenis',['giling'])
                     if not isinstance(kinds,list) or any(not isinstance(k,str) for k in kinds):raise ValueError('Writer capabilities invalid')
                     _CAPABILITIES=set(kinds) & {'giling','penyosohan','pengeringan'}
+                    halts=d.get('hentikan_jenis',[])
+                    if not isinstance(halts,list) or any(not isinstance(k,str) for k in halts):raise ValueError('Writer halt capabilities invalid')
+                    _HALT_CAPABILITIES=set(halts) & {'giling'}
                     _READY=True
                     for jenis in ('giling','penyosohan','pengeringan'):
                         if siap(jenis):log.info('Jeda kondisi %s: writer Rust siap',jenis)
+                    if siap_hentikan_giling():log.info('Jeda hentikan giling: writer Rust siap')
                     return
             except (httpx.HTTPError,ValueError):pass
             await asyncio.sleep(.1)
     except (OSError,ValueError):pass
     await tutup()
 async def tutup():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES
     p,c=_PROSES,_KLIEN
-    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set()
+    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set();_HALT_CAPABILITIES=set()
     if c is not None:await c.aclose()
     if p is not None and p.returncode is None:
         with suppress(ProcessLookupError):p.terminate()
