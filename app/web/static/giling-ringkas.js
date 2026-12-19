@@ -40,8 +40,14 @@ async function recoverCondition(){
 async function recoverHalt(){
  const receipt=await call('/api/actions/status-hentikan-giling',last.payload);
  if(receipt.state==='absent'){
-  const out=await call('/api/actions/hentikan-proses',last.payload);
-  if(out.ok!==true)throw Error('Hasil kiriman ulang belum lengkap.');
+  try{
+   const out=await call('/api/actions/hentikan-proses',last.payload);
+   if(out.ok!==true)throw Error('Hasil kiriman ulang belum lengkap.');
+  }catch(e){
+   if(e.status!==409&&e.status!==422)throw e;
+   last=null;review=null;uncertain=false;persist();
+   return 'Kiriman ulang ditolak: '+e.message+' Isian tetap tersedia; periksa data terbaru sebelum konfirmasi kembali.';
+  }
  }else if(receipt.state!=='saved')throw Error('Status kiriman belum dapat dipastikan.');
  delete forms[last.key];action=null;review=null;last=null;uncertain=false;
  return 'Penghentian sementara telah terkonfirmasi. Tidak dibuat catatan ganda.';

@@ -60,3 +60,41 @@ async def test_operator_menu_halt_history_and_recovery(pg,world,monkeypatch,widt
    (out/f'proof-{width}-{fault}.json').write_text(json.dumps({'viewport':width,'role':role,'fault':fault,'entry':'Pekerjaan → Berjalan → Giling → Jeda mesin → Konfirmasi → Riwayat','actual_rust':True,'same_intent_receipt_recovery':fault!='none','pause_events':1,'audits':1,'other_tables_unchanged':True,'real_data':False},indent=2)+'\n')
  finally:
   if c is not world['c']:await c.aclose()
+
+@pytest.mark.parametrize('width,external',[(390,'active'),(1280,'resumed')])
+async def test_offline_stale_replay_retains_draft_and_unlocks(pg,world,monkeypatch,width,external):
+ """Offline intent gets definitive 409 after another valid operator event; no recovery loop."""
+ from datetime import timedelta
+ from sqlalchemy import select
+ from app.database import now_local
+ from app.models import User,JedaCatatan
+ before=await snapshot(pg);posts=[];reads=[];note='Draf luring tetap tersedia';out=Path(os.environ['BUKTI_JEDA_WRITER'])
+ async with browser(world['c'],width) as page:
+  page.on('request',lambda req:posts.append(req.post_data_json) if req.url.endswith('/api/actions/hentikan-proses') and req.method=='POST' else reads.append(req.url) if '/api/actions/giling-ringkas/' in req.url and req.method=='GET' else None)
+  await page.goto(page.fixture_base+'/pekerjaan');await page.locator('section[aria-label="Pekerjaan"] a[href*="tab=berjalan"]').first.click();await page.locator('a[href^="/proses-aktif/giling/'+world['kode']+'"]').first.click()
+  root=page.locator('[data-giling-ringkas]');await expect(root).to_have_attribute('data-desain-siap','1');await root.get_by_role('button',name='Jeda mesin',exact=True).click();await root.get_by_label('Sebab berhenti',exact=True).select_option('Mesin giling rusak');await root.get_by_label('Catatan kondisi (opsional)',exact=True).fill(note);await root.get_by_role('button',name='Periksa sebelum simpan',exact=True).click()
+  await page.context.set_offline(True);await root.get_by_role('button',name='Konfirmasi pencatatan',exact=True).click();await expect(root.locator('[data-galat]')).to_contain_text('Status penyimpanan belum dapat dipastikan');assert await counts(pg)==[0,0,0]
+  async with pg() as db:
+   user=await db.get(User,world['uid']);t=now_local()-timedelta(hours=1)
+   await native.hentikan(db,user=user,jenis='giling',kode=world['kode'],sebab='Listrik padam',waktu_kejadian=t,alasan_terlambat='Skenario operator kedua',kunci_kiriman='other-halt')
+   if external=='resumed':await native.lanjutkan(db,user=user,jenis='giling',kode=world['kode'],waktu_kejadian=t+timedelta(minutes=10),alasan_terlambat='Operator kedua selesai',kunci_kiriman='other-resume')
+  assert await counts(pg)==[1,1,1];await page.context.set_offline(False)
+  async def no_native(*a,**kw):raise AssertionError('No fallback after recovery replay RPC')
+  with monkeypatch.context() as m:
+   m.setattr(native,'hentikan',no_native);await root.get_by_role('button',name='Baca status terbaru',exact=True).click();await expect(root.locator('[data-pesan]')).to_contain_text('Kiriman ulang ditolak:')
+  await expect(root.get_by_label('Catatan kondisi (opsional)',exact=True)).to_have_value(note);await expect(root.get_by_label('Catatan kondisi (opsional)',exact=True)).to_be_enabled();assert len(posts)==2 and posts[0]==posts[1] and reads
+  state=await root.evaluate('(e)=>e.pfGilingPresentationState');assert not state['uncertain'] and not state['stale'] and not state['review'];assert await counts(pg)==[1,1,1]
+  rejected=dict(posts[-1]);status=await world['c'].post('/api/actions/status-hentikan-giling',json=rejected);assert status.status_code==200 and status.json()['state']=='absent'
+  await page.reload();await expect(root.get_by_label('Catatan kondisi (opsional)',exact=True)).to_have_value(note);await expect(root.get_by_label('Catatan kondisi (opsional)',exact=True)).to_be_enabled();assert len(posts)==2
+  if external=='active':
+   await expect(root.get_by_role('button',name='Lanjutkan proses',exact=True)).to_be_enabled();await root.get_by_role('button',name='Tutup formulir',exact=True).click();assert await counts(pg)==[1,1,1]
+  else:
+   await root.get_by_role('button',name='Periksa sebelum simpan',exact=True).click();await expect(root.locator('[data-review]')).to_be_visible();assert len(posts)==2
+   with monkeypatch.context() as m:
+    m.setattr(native,'hentikan',no_native);await root.get_by_role('button',name='Konfirmasi pencatatan',exact=True).click();await expect(root.get_by_role('button',name='Lanjutkan proses',exact=True)).to_be_visible()
+   assert await counts(pg)==[2,2,2] and len(posts)==3 and posts[-1]['kunci_kiriman']==rejected['kunci_kiriman'] and posts[-1]['dasar']!=rejected['dasar']
+  assert await snapshot(pg)==before and not await page.evaluate('document.documentElement.scrollWidth>innerWidth')
+  async with pg() as db:
+   rows=(await db.scalars(select(JedaCatatan).where(JedaCatatan.kunci_kiriman==rejected['kunci_kiriman']))).all();assert len(rows)==(1 if external=='resumed' else 0)
+  await page.screenshot(path=str(out/f'recovery-stale-{width}-{external}.png'),full_page=True)
+  (out/f'proof-stale-{width}-{external}.json').write_text(json.dumps({'viewport':width,'external':external,'canonical_rejection':409,'draft_retained':True,'unlocked':True,'reloaded_without_replay':True,'explicit_reinspection_required':True,'unrelated_tables_unchanged':True,'synthetic_only':True},indent=2)+'\n')
