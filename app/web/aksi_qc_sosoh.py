@@ -3,7 +3,8 @@ from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
@@ -132,14 +133,33 @@ async def catat_sampel(req: SampelReq, user: User = Depends(pengguna_aksi)):
 
 
 @router.post("/qc-sosoh")
-async def catat_hasil(req: HasilReq, user: User = Depends(pengguna_aksi)):
+async def catat_hasil(req: HasilReq, request: Request, user: User = Depends(pengguna_aksi)):
     await _izin(user)
+    from app.web import qc_sosoh_hasil_rust as writer
+    result=await writer.simpan(request,user,req)
+    if result is not None:
+        return JSONResponse(_hasil(result['sampel_id'],result['jenis']),headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;qc-sosoh-hasil-v1"})
+    if request.query_params.get('ulang_hasil')=='1':
+        from app.web.jeda_kondisi_rust import _uncertain
+        raise _uncertain()  # Never switch writer after an uncertain result, even on flag rollback.
     try:
         async with SessionLocal() as db:
             q = await svc.isi_hasil(db, user=user, **req.model_dump())
     except svc.QcSosohError as e:
         raise HTTPException(400, str(e)) from e
     return dict(ok=True, sampel_id=q.id, pesan=f"QC sampel #{q.id} tersimpan sebagai {svc.label_jenis(q.jenis)} sesuai pengambilan awal.")
+
+
+def _hasil(id_,jenis):
+    return dict(ok=True,sampel_id=id_,pesan=f"QC sampel #{id_} tersimpan sebagai {svc.label_jenis(jenis)} sesuai pengambilan awal.")
+
+@router.post("/status-qc-sosoh")
+async def status_hasil(req:HasilReq,request:Request,user:User=Depends(pengguna_aksi)):
+    await _izin(user)
+    from app.web import qc_sosoh_hasil_rust as writer
+    result=await writer.status(request,user,req)
+    if result['state']=='saved':result['hasil']=_hasil(result['hasil']['sampel_id'],result['hasil']['jenis'])
+    return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
 
 
 @router.post("/batalkan-sampel-qc-sosoh")

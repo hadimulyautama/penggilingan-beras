@@ -73,6 +73,16 @@ pub mod drying_resume_persistence;
 pub mod drying_resume_presentation;
 
 #[cfg(feature="laravel-http")]
+#[path="../business/services/qc_sosoh_hasil.rs"]
+pub mod qc_result_business;
+#[cfg(feature="laravel-http")]
+#[path="../persistence/dao/qc_sosoh_hasil.rs"]
+pub mod qc_result_persistence;
+#[cfg(feature="laravel-http")]
+#[path="../presentation/endpoints/qc_sosoh_hasil.rs"]
+pub mod qc_result_presentation;
+
+#[cfg(feature="laravel-http")]
 pub fn configure() -> laravel::foundation::ApplicationBuilder {
  use laravel::{prelude::*,config::database::{ConnectionConfig,Database},db::sqlx::postgres::PgConnectOptions};
  use std::str::FromStr;
@@ -103,6 +113,8 @@ pub fn configure() -> laravel::foundation::ApplicationBuilder {
    route.post("/v1/jeda-hentikan/status-pengeringan",drying_halt_presentation::status);
    route.post("/v1/jeda-lanjutkan/pengeringan",drying_resume_presentation::simpan);
    route.post("/v1/jeda-lanjutkan/status-pengeringan",drying_resume_presentation::status);
+   route.post("/v1/qc-sosoh/hasil",qc_result_presentation::simpan);
+   route.post("/v1/qc-sosoh/status-hasil",qc_result_presentation::status);
    route.get("/jeda-kondisi/readiness",presentation::readiness);
   });
   router.health("/up");
