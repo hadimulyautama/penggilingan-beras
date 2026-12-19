@@ -356,3 +356,19 @@ async def test_native_detail_connection_released_before_navigation_render(pg,wor
  monkeypatch.setenv('PADIFLOW_RUST_QC_DETAIL',enabled);monkeypatch.setattr(route,'render_laci',render)
  response=await world['c'].get('/riwayat-qc/beras-hasil-sosoh/'+world['kode']);assert response.status_code==200 and seen==[0]
  assert response.headers['x-padiflow-qc-detail-reader']==('laravel-rust' if enabled=='1' else 'native')
+
+
+async def test_operator_scope_reuses_detail_connection(pg,world,monkeypatch):
+ from sqlalchemy.ext.asyncio import create_async_engine,async_sessionmaker
+ from app import database
+ await seed(pg,world);before=await facts(pg);c=await _client(pg,'operator','Gudang 2');request=await request_for(c)
+ engine=create_async_engine(pg.kw['bind'].url,pool_size=1,max_overflow=0,pool_timeout=.25);sessions=async_sessionmaker(engine,expire_on_commit=False)
+ from app.web import api
+ monkeypatch.setattr(database,'SessionLocal',sessions);monkeypatch.setattr(api,'SessionLocal',sessions)
+ try:
+  async with sessions() as db:
+   proc=await db.get(M.PolishingProcess,world['pid'])
+   data=await bridge.data_proses(request,db,proc)
+   assert data is not None and len(data['sampel'])==6 and request.state.qc_sosoh_detail_reader=='laravel-rust'
+  assert await facts(pg)==before
+ finally:await c.aclose();await engine.dispose()

@@ -48,18 +48,30 @@ def decode(data,proc):
     if result['menunggu']!=data['waiting'] or result['sementara']!=data['provisional']:raise ValueError('QC projection')
     return result
 
-async def baca(request,proc):
+async def baca(request,proc,*,db=None):
     from app.web.portal.scope import is_customer_read
     from app.web.qc_bertahap import boleh
     from hmu_identitas.ruang_data import klaim_sesi
     if is_customer_read(request) or os.environ.get('PADIFLOW_RUST_QC_DETAIL','1')!='1' or not source_ok() or not reader._aktif() or reader._KLIEN is None or reader._KUNCI is None or reader._PROSES is None or reader._PROSES.returncode is not None:return None
     account=getattr(request.state,'akun',None);claims=klaim_sesi()
-    if account is None or not claims or not await boleh(account.user,'beras-hasil-sosoh'):return None
+    if account is None or not claims:return None
+    if db is not None:
+        # Identical Native predicate used by qc_bertahap.boleh for this kind.
+        from app.services.cakupan_fasilitas import boleh_jenis
+        permitted=await boleh_jenis(db,account.user,'penyosohan')
+    else:permitted=await boleh(account.user,'beras-hasil-sosoh')
+    if not permitted:return None
     from app.database import SessionLocal
     try:
-        async with SessionLocal() as db:
+        # The authorized caller already holds its detail read connection.
+        # Reuse it for scope reads instead of waiting for another pool slot.
+        if db is not None:
             if db.get_bind().dialect.name!='postgresql':return None
             all_,warehouses=await qc_rust.warehouse_scope(db,account.user)
+        else:
+            async with SessionLocal() as scope_db:
+                if scope_db.get_bind().dialect.name!='postgresql':return None
+                all_,warehouses=await qc_rust.warehouse_scope(scope_db,account.user)
         p=dict(id=proc.id,kode=proc.kode_proses,all=all_,warehouses=warehouses,source=SOURCE)
         raw=b64(json.dumps(p,separators=(',',':')).encode())
         path='/qc-sosoh/detail?baca='+hashlib.sha256(raw.encode()).hexdigest()
@@ -71,7 +83,7 @@ async def baca(request,proc):
     except (httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError,AttributeError,ArithmeticError):return None
 
 async def data_proses(request,db,proc):
-    data=await baca(request,proc)
+    data=await baca(request,proc,db=db)
     request.state.qc_sosoh_detail_reader='laravel-rust' if data is not None else 'native'
     return data if data is not None else await native.data_proses(db,proc)
 
