@@ -7,7 +7,8 @@ from starlette.staticfiles import StaticFiles
 def pasang(app):
     navigation=os.environ.get("PADIFLOW_RIWAYAT_REACT","0")=="1"
     from app.web.qc_sosoh_react import aktif as qc_aktif
-    if not navigation and not qc_aktif():return
+    from app.web.qc_gabah_kering_react import aktif as dry_aktif
+    if not navigation and not qc_aktif() and not dry_aktif():return
     from app.web.tampilan import templates
     dist=Path(os.environ.get("PADIFLOW_RIWAYAT_REACT_DIST",str(Path(__file__).resolve().parents[2]/"frontend/riwayat-navigasi/dist")))
     asset=dist/"riwayat-nav.js"

@@ -798,6 +798,11 @@ async def halaman_riwayat_qc(request: Request, jenis: str,
 
     from app.web import qc_rust
     qc_data = await qc_rust.baca(request,jenis) if referensi is None and not is_customer_read(request) else None
+    if jenis == 'gabah-kering' and referensi is not None and not is_customer_read(request):
+        from app.web import qc_gabah_kering_detail_rust as dry_detail
+        dry_data = await dry_detail.baca(request, referensi)
+        if dry_data is not None:
+            return await dry_detail.render(request, dry_data)
     grouped: dict[str, dict] = {}
     qc_detail = {}
     paged=jenis in ('gabah-basah','gabah-kering','pk-hasil-giling','pk-luar') and referensi is None and not is_customer_read(request)

@@ -41,7 +41,8 @@
   button.disabled=false;button.removeAttribute('aria-describedby');nextPicker.querySelector('button').replaceWith(button);
   for(const a of [...picker.attributes])picker.removeAttribute(a.name);for(const a of nextPicker.attributes)picker.setAttribute(a.name,a.value);picker.replaceChildren(...nextPicker.childNodes);nextPicker.replaceWith(picker);
   pager.replaceChildren(...nextPager.childNodes);nextPager.replaceWith(pager);
-  panels.forEach((panel,i)=>panel.replaceChildren(...freshPanels[i].childNodes));
+  panels.forEach((panel,i)=>{panel.replaceChildren(...freshPanels[i].childNodes);const part=freshPanels[i].getAttribute('data-qc-dry-part');if(part!==null)panel.setAttribute('data-qc-dry-part',part);else panel.removeAttribute('data-qc-dry-part');});
+  const drySeed=next.getAttribute('data-qc-dry-seed');if(drySeed!==null)root.setAttribute('data-qc-dry-seed',drySeed);else root.removeAttribute('data-qc-dry-seed');
   nav?.querySelectorAll('[data-lk-cetak]').forEach((b,i)=>{const nextButton=freshNav.querySelectorAll('[data-lk-cetak]')[i];if(nextButton&&!nextButton.disabled){b.disabled=false;b.removeAttribute('aria-describedby');}});
   root.querySelector('[data-qc-detail-state]').remove();done=true;observer.disconnect();events.abort();root.removeAttribute('data-qc-detail-shell');root.setAttribute('data-riwayat-qc','');root.dataset.halamanIsi='qc-detail-'+root.dataset.qcKind;
   // Jalankan hanya controller native yang sudah dipin bersama kerangka,
