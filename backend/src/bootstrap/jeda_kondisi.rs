@@ -27,6 +27,8 @@ pub fn configure() -> laravel::foundation::ApplicationBuilder {
   router.api(|route|{
    route.post("/v1/jeda-kondisi/giling",presentation::simpan);
    route.post("/v1/jeda-kondisi/status",presentation::status);
+   route.post("/v1/jeda-kondisi/penyosohan",presentation::simpan_penyosohan);
+   route.post("/v1/jeda-kondisi/status-penyosohan",presentation::status_penyosohan);
    route.get("/jeda-kondisi/readiness",presentation::readiness);
   });
   router.health("/up");
