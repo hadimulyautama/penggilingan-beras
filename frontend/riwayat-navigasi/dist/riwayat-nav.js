@@ -9076,13 +9076,15 @@ function v(e, t, n = 0) {
 	};
 }
 function y(e, t) {
-	return typeof e == "string" ? e : e.tag === "br" ? (0, d.createElement)(e.tag, {
+	if (typeof e == "string") return e;
+	let n = typeof e.attrs.style == "object" && Object.keys(e.attrs.style).length === 0, r = {
 		...e.attrs,
-		key: t
-	}) : (0, d.createElement)(e.tag, {
-		...e.attrs,
-		key: t
-	}, e.children.map(y));
+		key: t,
+		...n ? { ref: (e) => {
+			e && e.setAttribute("style", "");
+		} } : {}
+	};
+	return e.tag === "br" ? (0, d.createElement)(e.tag, r) : (0, d.createElement)(e.tag, r, e.children.map(y));
 }
 function b({ items: e }) {
 	return /* @__PURE__ */ (0, m.jsx)(m.Fragment, { children: e.map(y) });
@@ -9094,7 +9096,7 @@ function te() {
 		t.unmount(), e.replaceChildren(...n), ee.delete(e), delete e.dataset.qcGilingReact;
 	}
 	let e = document.querySelector(".bingkai")?.dataset.pindahKonteks;
-	for (let t of document.querySelectorAll("[data-riwayat-qc][data-qc-kind=\"pk-hasil-giling\"][data-qc-giling-context],[data-riwayat-qc][data-qc-kind=\"pk-luar\"][data-qc-giling-context]")) if (e && t.dataset.qcGilingContext === e) for (let e of t.querySelectorAll("[data-qc-giling-part]")) {
+	for (let t of document.querySelectorAll("[data-riwayat-qc][data-qc-kind=\"pk-hasil-giling\"][data-qc-giling-context],[data-riwayat-qc][data-qc-kind=\"pk-luar\"][data-qc-giling-context],[data-qc-pk-list][data-qc-giling-context]")) if (e && t.dataset.qcGilingContext === e) for (let e of t.querySelectorAll("[data-qc-giling-part]")) {
 		if (ee.has(e) || e.dataset.qcGilingReact || e.contains(document.activeElement)) continue;
 		let t = Array.from(e.childNodes), n;
 		try {

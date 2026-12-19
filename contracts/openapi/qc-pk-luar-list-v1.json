@@ -1,0 +1,138 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow internal QC PK luar list and picker",
+    "version": "1.0.0",
+    "description": "Trusted server session only; whole canonical fallback. No writes or stock/weighing changes."
+  },
+  "paths": {
+    "/api/v1/qc-pk-luar-list": {
+      "get": {
+        "security": [
+          {
+            "serverProof": [],
+            "serverSignature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-reader-params",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "description": "Base64url of server-derived Parameter. No tenant/actor accepted from public input. Picker fixes page1/size20/cari empty internally; this is not truncation."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete authorized existing list DTO plus one canonical Rust Score per selected parent, no truncated child history"
+          },
+          "403": {
+            "description": "Invalid signed scope/source/parameters"
+          },
+          "503": {
+            "description": "Use complete Native fallback"
+          }
+        }
+      }
+    },
+    "/api/v1/qc-pk-luar-picker": {
+      "get": {
+        "security": [
+          {
+            "serverProof": [],
+            "serverSignature": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-reader-params",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 16384
+            },
+            "description": "Base64url of server-derived Parameter. No tenant/actor accepted from public input. Picker fixes page1/size20/cari empty internally; this is not truncation."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete authorized eligible ordered batch rows, QC counts and canonical weight state; public bridge returns unchanged value/label JSON"
+          },
+          "403": {
+            "description": "Invalid signed scope/source/parameters"
+          },
+          "503": {
+            "description": "Use complete Native fallback"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serverProof": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-proof"
+      },
+      "serverSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-reader-signature"
+      }
+    },
+    "schemas": {
+      "Parameter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "size",
+          "cari",
+          "all",
+          "warehouses",
+          "source"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "size": {
+            "enum": [
+              10,
+              20,
+              50,
+              100
+            ]
+          },
+          "cari": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "all": {
+            "type": "boolean"
+          },
+          "warehouses": {
+            "type": "array",
+            "maxItems": 1024,
+            "uniqueItems": true,
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "source": {
+            "const": "b4b42151a2f48ebb5ee1fe9d54f7a8e31e04547bcf29d1cb41607e5af0ee415b"
+          }
+        }
+      }
+    }
+  }
+}

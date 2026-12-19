@@ -102,6 +102,8 @@ app.add_middleware(MonitoringHTTP,pengumpul=monitoring_web.pengumpul,pelaku=moni
 app.include_router(monitoring_web.router)
 from app.web.pemulihan import router as pemulihan_router
 app.include_router(pemulihan_router)
+from app.web.qc_pk_luar_list import router as qc_pk_luar_list_router
+app.include_router(qc_pk_luar_list_router)
 app.include_router(api_router)
 # Service worker + halaman /luring (Tahap A rasa native) — dari paket tampilan.
 app.include_router(hmu_tampilan.router_pwa(render))

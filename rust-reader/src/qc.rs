@@ -8,9 +8,9 @@ use std::collections::HashSet;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Parameter {jenis:String,page:i64,size:i64,cari:String,all:bool,warehouses:Vec<i32>,source:String}
+pub(crate) struct Parameter {jenis:String,page:i64,size:i64,cari:String,all:bool,warehouses:Vec<i32>,source:String}
 #[derive(Serialize)]
-struct Data {contract:u8,jenis:String,page:i64,size:i64,total:i64,identities:Vec<Value>,rows:Vec<Value>,owners:Vec<Value>,direct:Vec<Value>,lots:Vec<Value>}
+pub(crate) struct Data {contract:u8,jenis:String,page:i64,size:i64,total:i64,identities:Vec<Value>,rows:Vec<Value>,owners:Vec<Value>,direct:Vec<Value>,lots:Vec<Value>}
 fn error()->laravel::Error {laravel::Error::msg("Kontrak daftar QC tidak sesuai")}
 fn definition()->Value {serde_json::from_str(include_str!("qc_sql.json")).expect("SQL build wajib valid")}
 fn validate(p:&Parameter,defs:&Value)->bool {
@@ -25,7 +25,7 @@ async fn simple(sql:&str,ids:&[i32])->laravel::Result<Vec<Value>> {
     conn.query(sqlx::AssertSqlSafe(sql.to_owned())).bind(ids.to_vec()).select().await?
         .into_iter().map(|r|r.try_get("data").map_err(Into::into)).collect()
 }
-async fn read(p:Parameter)->laravel::Result<Data> {
+pub(crate) async fn read(p:Parameter)->laravel::Result<Data> {
     let defs=definition();if !validate(&p,&defs){return Err(error());}
     let queries=defs["kinds"][&p.jenis].clone();
     db::transaction(async |_| {

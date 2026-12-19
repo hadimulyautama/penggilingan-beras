@@ -277,7 +277,11 @@ async def _isi(request: Request, akun, jenis: str):
         response = await halaman_jasa(native, akun)
     elif jenis in QC_TUJUAN:
         from app.web.layar_riwayat import halaman_riwayat_qc
-        response = await halaman_riwayat_qc(native,jenis=QC_TUJUAN[jenis]['jenis'],akun=akun,referensi=None)
+        if jenis=='qc-pk-luar':
+            from app.web.qc_pk_luar_list import halaman as pk_list
+            response=await pk_list(native,akun)
+        else:
+            response = await halaman_riwayat_qc(native,jenis=QC_TUJUAN[jenis]['jenis'],akun=akun,referensi=None)
     elif jenis in RIWAYAT_TUJUAN:
         if jenis == 'riwayat-sosoh':
             from app.web.layar_sosoh import halaman_riwayat_sosoh

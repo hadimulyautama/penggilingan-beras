@@ -29,13 +29,20 @@ function read(node:Node,budget:{n:number},depth=0):Item{
  }
  return {tag:node.tagName.toLowerCase(),attrs,children:Array.from(node.childNodes,n=>read(n,budget,depth+1))};
 }
-function render(item:Item,key:number):ReactNode{return typeof item==="string"?item:item.tag==="br"?createElement(item.tag,{...item.attrs,key}):createElement(item.tag,{...item.attrs,key},item.children.map(render));}
+function render(item:Item,key:number):ReactNode{
+ if(typeof item==="string")return item;
+ // Native deliberately emits style="" for uncoloured numeric values.
+ // React omits an empty style object; retain that exact DOM attribute too.
+ const emptyStyle=typeof item.attrs.style==="object"&&Object.keys(item.attrs.style).length===0;
+ const props={...item.attrs,key,...(emptyStyle?{ref:(el:HTMLElement|null)=>{if(el)el.setAttribute("style","");}}:{})};
+ return item.tag==="br"?createElement(item.tag,props):createElement(item.tag,props,item.children.map(render));
+}
 function Content({items}:{items:Item[]}){return <>{items.map(render)}</>;}
 const roots=new Map<HTMLElement,Root>();
 export function mountQcGiling(){
  for(const [el,root]of roots)if(!el.isConnected){const nodes=Array.from(el.childNodes);root.unmount();el.replaceChildren(...nodes);roots.delete(el);delete el.dataset.qcGilingReact;}
  const current=document.querySelector<HTMLElement>(".bingkai")?.dataset.pindahKonteks;
- for(const host of document.querySelectorAll<HTMLElement>('[data-riwayat-qc][data-qc-kind="pk-hasil-giling"][data-qc-giling-context],[data-riwayat-qc][data-qc-kind="pk-luar"][data-qc-giling-context]')){
+ for(const host of document.querySelectorAll<HTMLElement>('[data-riwayat-qc][data-qc-kind="pk-hasil-giling"][data-qc-giling-context],[data-riwayat-qc][data-qc-kind="pk-luar"][data-qc-giling-context],[data-qc-pk-list][data-qc-giling-context]')){
   if(!current||host.dataset.qcGilingContext!==current)continue;
   for(const el of host.querySelectorAll<HTMLElement>("[data-qc-giling-part]")){
    if(roots.has(el)||el.dataset.qcGilingReact||el.contains(document.activeElement))continue;
