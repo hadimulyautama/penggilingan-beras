@@ -1,4 +1,5 @@
 """Penerbitan draf jasa atomik, tanpa mengubah stok, dan tetap milik pelanggan."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import asyncio
 import re
 from uuid import uuid4
@@ -143,7 +144,7 @@ async def test_pengambilan_lintas_pesanan_sepemilik_tetap_terpisah_per_baris(pg,
     # Kekurangan ditutup berdasarkan aktual, bukan menjalankan Muat semua.
     async with pg() as db:
         await bk.selesai_muat(db,user=await db.get(User,gudang['op']),rec_id=rec.id,sebab='Sisa tetap dititipkan')
-        await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=rec.id)
+        await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=rec.id)
     async with await _klien(pg,gudang['adm'],'lintas-pesanan-riwayat') as c:
         page=await c.get(f'/barang-keluar/{rec.id}/perbaikan')
         assert page.status_code==200 and 'Barang jasa' in page.text and 'Retur barang Pemilik A' in page.text

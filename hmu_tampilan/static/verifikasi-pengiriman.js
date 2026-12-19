@@ -65,7 +65,7 @@
   function tiket(d) {
     var box=el('section');box.append(el('h3','Hasil timbang satu armada'));
     var t=d.tiket;
-    if(!t) { box.append(el('p','Tidak ada hasil tiket untuk dibandingkan. Verifikasi tanpa tiket mengikuti alur lama yang diizinkan.','cm-bantu'));return box; }
+    if(!t) { box.append(el('p','Tidak ada hasil tiket untuk dibandingkan. Tiket timbang keluar wajib mulai total muatan normatif 1.000 kg; di bawahnya opsional.','cm-bantu'));return box; }
     pair(box,'Timbang pertama',kg(t.timbang1_kg));pair(box,'Timbang kedua',kg(t.timbang2_kg));
     pair(box,'Kendaraan kosong',kg(t.berat_kosong_kg));pair(box,'Kendaraan bermuatan',kg(t.berat_bermuatan_kg));
     pair(box,'Netto jembatan timbang',kg(t.netto_timbangan_kg));

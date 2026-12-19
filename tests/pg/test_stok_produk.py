@@ -11,6 +11,7 @@ Keputusan pemilik: halaman "Stok Produk" sendiri, dan kartu hasil sosoh di
 situ. Aksesnya semua orang KECUALI operator Gudang 1.
 """
 from __future__ import annotations
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 
 from tests.pg.kontak import pelanggan_kledo
 
@@ -64,7 +65,7 @@ async def _keluarkan(pg, uid_admin, uid_op, *, sku_id, std_id, karung,
     async with pg() as db:
         await bk.muat_semua(db, user=await db.get(User, uid_op), rec_id=r.rec.id)
     async with pg() as db:
-        await bk.verifikasi(db, user=await db.get(User, uid_admin), rec_id=r.rec.id)
+        await verifikasi_fixture(pg,db, user=await db.get(User, uid_admin), rec_id=r.rec.id)
     return r.rec
 
 

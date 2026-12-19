@@ -1,4 +1,5 @@
 """Satu timbang total; preview, sebab manual, sumber, audit dan akses lama."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import asyncio
 from decimal import Decimal
 import pytest
@@ -178,7 +179,7 @@ async def test_audit_gagal_tidak_meninggalkan_pelanggan_terverifikasi_sebagian(p
         return await old(*args,**kw)
     monkeypatch.setattr(bk,'_jejak',gagal_kedua)
     async with pg() as db:
-        with pytest.raises(RuntimeError):await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=rs[0].rec.id,dasar=body['dasar'])
+        with pytest.raises(RuntimeError):await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=rs[0].rec.id,dasar=body['dasar'])
         await db.commit()
     async with pg() as db:
         assert all(r.status=='dimuat' for r in (await db.scalars(select(OutgoingRecord))).all())

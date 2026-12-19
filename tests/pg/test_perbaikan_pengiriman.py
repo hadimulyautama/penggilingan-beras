@@ -1,4 +1,5 @@
 """Pintu perbaikan tetap memakai rantai stok, audit, dan izin lama."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import asyncio
 from datetime import timedelta
 
@@ -20,7 +21,7 @@ async def selesai(pg, g):
     h = await _perintah(pg, g, karung=4)
     async with pg() as db:
         await bk.muat_semua(db, user=await db.get(User, g['op']), rec_id=h.rec.id)
-        await bk.verifikasi(db, user=await db.get(User, g['adm']), rec_id=h.rec.id)
+        await verifikasi_fixture(pg,db, user=await db.get(User, g['adm']), rec_id=h.rec.id)
     return h.rec.id
 
 

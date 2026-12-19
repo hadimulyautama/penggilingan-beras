@@ -1,4 +1,5 @@
 """Riwayat penjualan dan titipan tetap terpisah; GET tidak membuat mutasi."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import json
 import os
 from pathlib import Path
@@ -100,7 +101,7 @@ async def scenario(pg, gudang):
                             sebab=f'BATAL UJI {kind} pelanggan {owner}')
                     else:
                         await bk.muat_semua(db, user=await db.get(User, gudang['op']), rec_id=rid)
-                        await bk.verifikasi(db, user=admin, rec_id=rid)
+                        await verifikasi_fixture(pg,db, user=admin, rec_id=rid)
                 if state == 'selesai':
                     req = await request(pg, rid, jumlah=bags-1)
                     _, token = await preview(pg, rid, gudang['adm'], req)

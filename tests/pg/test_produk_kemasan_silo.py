@@ -1,4 +1,5 @@
 """Setiap sumber beras dan kemasan membawa pemiliknya sendiri ke formulir."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 from html import unescape
 from pathlib import Path
 import json
@@ -41,7 +42,7 @@ async def test_tabel_kemasan_curah_dan_tombol_per_sumber_tanpa_rincian_barang_ke
                 baris=[bk.BarisPerintah(tipe='finished_goods',sku_id=sku.id,
                                         std_id=std,jumlah_karung=1)])
             await bk.muat_semua(db,user=user,rec_id=rec.rec.id)
-            await bk.verifikasi(db,user=user,rec_id=rec.rec.id)
+            await verifikasi_fixture(pg,db,user=user,rec_id=rec.rec.id)
             kode_keluar.append(rec.rec.kode)
         # Semua hasil samping mempunyai alur silo, termasuk bekatul dari master.
         from app.models import PolishingProcess

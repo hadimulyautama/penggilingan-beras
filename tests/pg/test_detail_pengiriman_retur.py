@@ -1,4 +1,5 @@
 """Panel memindahkan data; transaksi tetap layanan lama dan GET tidak menulis stok."""
+from tests.pg.tiket_verifikasi_fixture import verifikasi_fixture
 import json
 import os
 from pathlib import Path
@@ -41,7 +42,7 @@ async def test_pengiriman_semua_tab_tanpa_perubahan_stok(pg,gudang):
         assert 'buka=muat_semua' not in html.text
         assert await _stok(pg,gudang)==7500
         async with pg() as db:
-            await bk.verifikasi(db,user=await db.get(User,gudang['adm']),rec_id=r.rec.id)
+            await verifikasi_fixture(pg,db,user=await db.get(User,gudang['adm']),rec_id=r.rec.id)
         await potret(c,f'/barang-keluar/{r.rec.id}','pengiriman-selesai')
         assert await _stok(pg,gudang)==7500
     async with await _klien(pg,gudang['op'],'detail_kirim_operator') as c:
