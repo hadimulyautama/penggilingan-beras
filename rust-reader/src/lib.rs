@@ -1,3 +1,9 @@
+#[path="../../backend/src/business/services/qc_pk_luar_detail.rs"]
+mod qc_pk_luar_business;
+#[path="../../backend/src/persistence/dao/qc_pk_luar_detail.rs"]
+mod qc_pk_luar_dao;
+#[path="../../backend/src/presentation/endpoints/qc_pk_luar_detail.rs"]
+mod qc_pk_luar_presentation;
 #[path="../../backend/src/business/services/qc_giling_detail.rs"]
 mod qc_giling_business;
 #[path="../../backend/src/persistence/dao/qc_giling_detail.rs"]
@@ -60,6 +66,7 @@ pub fn configure() -> ApplicationBuilder {
                 route.get("/v1/qc", qc::index);
                 route.get("/v1/qc-gabah-kering-detail", qc_dry_presentation::index);
                 route.get("/v1/qc-giling-detail", qc_giling_presentation::index);
+                route.get("/v1/qc-pk-luar-detail", qc_pk_luar_presentation::index);
                 route.get("/v1/qc-sosoh-detail", qc_detail_presentation::index);
                 route.post("/v1/qc-sosoh-estimasi", qc_estimate_presentation::index);
                 route.get("/v1/qc/readiness", qc::readiness);

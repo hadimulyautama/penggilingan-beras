@@ -9094,7 +9094,7 @@ function te() {
 		t.unmount(), e.replaceChildren(...n), ee.delete(e), delete e.dataset.qcGilingReact;
 	}
 	let e = document.querySelector(".bingkai")?.dataset.pindahKonteks;
-	for (let t of document.querySelectorAll("[data-riwayat-qc][data-qc-kind=\"pk-hasil-giling\"][data-qc-giling-context]")) if (e && t.dataset.qcGilingContext === e) for (let e of t.querySelectorAll("[data-qc-giling-part]")) {
+	for (let t of document.querySelectorAll("[data-riwayat-qc][data-qc-kind=\"pk-hasil-giling\"][data-qc-giling-context],[data-riwayat-qc][data-qc-kind=\"pk-luar\"][data-qc-giling-context]")) if (e && t.dataset.qcGilingContext === e) for (let e of t.querySelectorAll("[data-qc-giling-part]")) {
 		if (ee.has(e) || e.dataset.qcGilingReact || e.contains(document.activeElement)) continue;
 		let t = Array.from(e.childNodes), n;
 		try {
