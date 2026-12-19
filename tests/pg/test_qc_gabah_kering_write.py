@@ -27,8 +27,9 @@ async def closing(w,k='close-1'):
  r=await w['c'].get('/api/actions/pratinjau-tutup-qc',params={'kode_batch':w['p']['kode_batch']});assert r.status_code==200,r.text
  return dict(kode_batch=w['p']['kode_batch'],dasar=r.json()['dasar'],alasan='  Selesai <uji> & 😀\u001c ',kunci_kiriman=k)
 @pytest_asyncio.fixture
-async def world(pg,pemakai,pemasok,monkeypatch):
- Path(os.environ['BUKTI_QC_REACT']).mkdir(parents=True,exist_ok=True)
+async def world(pg,pemakai,pemasok,monkeypatch,tmp_path):
+ evidence=Path(os.environ.get('BUKTI_QC_REACT') or tmp_path/'qc-react')
+ monkeypatch.setenv('BUKTI_QC_REACT',str(evidence));evidence.mkdir(parents=True,exist_ok=True)
  await seed_master()
  for kind,code in [('kering','GB-WRITE-UJI'),('kering','GB-WRITE-OTHER'),('basah','GB-WRITE-WET')]:await _buat_batch(pg,pemakai,pemasok,kind,code)
  c=await _client(pg,'operator','Gudang 1');c.headers['X-CSRF-Token']=cap_formulir(c)
@@ -356,3 +357,38 @@ async def test_legacy_physical_sample_order_preserves_native_half_cent(pg,world)
   async with pg() as db:assert await db.scalar(select(M.PurchaseBatch.kadar_air_awal_persen).where(M.PurchaseBatch.kode_batch==p['kode_batch']))==expected
  finally:
   async with pg() as db:await db.execute(text('DROP INDEX uji_qc_physical_desc'));await db.commit()
+
+@pytest.mark.parametrize('role,width',[('operator',390),('admin',1280)])
+async def test_webkit_absent_replay_validation_restores_preview(pg,world,monkeypatch,role,width):
+ assert (await post(world)).status_code==200
+ c=world['c'] if role=='operator' else await _client(pg,'admin')
+ real=shared._KLIEN.post;first=True
+ async def interrupted(*args,**kw):
+  nonlocal first
+  if args[0]=='/api/v1/qc-gabah-kering/simpan' and first:
+   first=False
+   raise httpx.ReadError('Synthetic closure lost before commit')
+  return await real(*args,**kw)
+ monkeypatch.setattr(shared._KLIEN,'post',interrupted)
+ try:
+  async with browser(c,width) as page:
+   await page.goto(page.fixture_base+'/pekerjaan?asal=mutu',wait_until='networkidle');await open_qc_action(page,'qc_gabah_tutup');await selected_batch(page)
+   await page.locator('#f_alasan').fill('Alasan tetap di draf.')
+   await page.locator('#lembar #simpan').click();await page.get_by_role('button',name='Tutup QC dengan 1 pemeriksaan',exact=True).click()
+   await page.locator('#lembar .formulir-gagal').wait_for()
+   assert await page.locator('#lembar .grup').first.evaluate('(e)=>e.inert')
+   assert await counts(pg)==[1,0,1]
+   assert (await post(world,{**world['p'],'kunci_kiriman':'new-round-during-lost-close'})).status_code==200
+   before=await material(pg)
+   async with page.expect_response(lambda r:CLOSE in r.url) as response:await page.locator('#lembar #simpan').click()
+   assert (await response.value).status==400
+   await page.wait_for_function("!document.querySelector('#lembar .grup').inert")
+   assert 'Jumlah pemeriksaan berubah' in await page.locator('#lembar .formulir-gagal').inner_text()
+   assert await page.locator('#f_alasan').input_value()=='Alasan tetap di draf.'
+   assert await counts(pg)==[2,0,2] and await material(pg)==before
+   await page.locator('#lembar #simpan').click()
+   async with page.expect_response(lambda r:CLOSE in r.url) as response:await page.get_by_role('button',name='Tutup QC dengan 2 pemeriksaan',exact=True).click()
+   assert (await response.value).status==200;await page.wait_for_function("!document.querySelector('#lembar').open")
+  assert await counts(pg)==[2,1,3] and await material(pg)==before
+ finally:
+  if c is not world['c']:await c.aclose()

@@ -2946,6 +2946,7 @@
       if(qcSampel || qcGabah) isi.kunci_kiriman=qcSampleKey;
       if(qcSampel && isi.waktu_sampel === "") isi.waktu_sampel=null;
       var qcReplay = qcSosoh && !!qcPendingBody;
+      var qcReplayAbsent = false;
       if(qcReplay) isi=JSON.parse(JSON.stringify(qcPendingBody));
       var hentikanGiling = a.pratinjau_jeda === "hentikan" && /^giling:/.test(String(isi.proses || ""));
       var hentikanSosoh = a.pratinjau_jeda === "hentikan" && /^penyosohan:/.test(String(isi.proses || ""));
@@ -2966,7 +2967,8 @@
         if(qcReplay){
           var statusQc=await kirim(qcGabah?"/api/actions/status-qc-gabah/"+(a.id==="qc_gabah_tutup"?"tutup":"catat"):qcSampel?"/api/actions/status-sampel-qc-sosoh":qcBatal?"/api/actions/status-batalkan-sampel-qc-sosoh":"/api/actions/status-qc-sosoh",isi);
           if(statusQc.state==="saved") hasil=statusQc.hasil;
-          else if(statusQc.state!=="absent") throw new TypeError("Status hasil QC belum pasti");
+          else if(statusQc.state==="absent") qcReplayAbsent=true;
+          else throw new TypeError("Status hasil QC belum pasti");
         }
         if(!hasil){
           if(qcSosoh) qcPendingBody=JSON.parse(JSON.stringify(isi));
@@ -3068,7 +3070,7 @@
         }
       } catch (e) {
         lembar._menyimpan = false;
-        if(qcSosoh && !qcReplay && e.status>=400 && e.status<500) qcPendingBody=null;
+        if(qcSosoh && (!qcReplay || (qcGabah && qcReplayAbsent && e.status===400)) && e.status>=400 && e.status<500) qcPendingBody=null;
         if (idempotenSamping && e instanceof TypeError &&
             (!window.SESIFORM || SESIFORM.periksa())) {
           // Respons bisa hilang setelah server commit. Isian dan kuncinya
