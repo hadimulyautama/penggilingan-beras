@@ -37,15 +37,23 @@ async fn receipt(key:&str,a:&Actor,fingerprint:Option<&str>)->laravel::Result<Op
 }
 async fn scope(kind:Kind,a:&Actor,kode:&str,lock:bool)->laravel::Result<Option<(i32,String)>>{
  let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
- let sql=if kind==Kind::Giling {if lock{
+ let sql=match kind {
+ Kind::Giling=>if lock{
   "SELECT m.id,m.status,COALESCE(l.warehouse_id,m.warehouse_id,s.warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='g1')) AS warehouse FROM milling_process m LEFT JOIN lini_produksi l ON l.id=m.lini_produksi_id LEFT JOIN silos s ON s.id=m.silo_id WHERE m.kode_proses=$1 FOR UPDATE OF m"
  }else{
   "SELECT m.id,m.status,COALESCE(l.warehouse_id,m.warehouse_id,s.warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='g1')) AS warehouse FROM milling_process m LEFT JOIN lini_produksi l ON l.id=m.lini_produksi_id LEFT JOIN silos s ON s.id=m.silo_id WHERE m.kode_proses=$1"
- }}else{if lock{
+ },
+ Kind::Penyosohan=>if lock{
   "SELECT m.id,m.status,COALESCE(l.warehouse_id,(SELECT min(s.warehouse_id) FROM polishing_silo_usage u JOIN silos s ON s.id=u.silo_id WHERE u.polishing_process_id=m.id HAVING count(DISTINCT s.warehouse_id)=1),(SELECT id FROM warehouses WHERE kode_fungsi='g2')) AS warehouse FROM polishing_process m LEFT JOIN lini_produksi l ON l.id=m.lini_produksi_id WHERE m.kode_proses=$1 FOR UPDATE OF m"
  }else{
   "SELECT m.id,m.status,COALESCE(l.warehouse_id,(SELECT min(s.warehouse_id) FROM polishing_silo_usage u JOIN silos s ON s.id=u.silo_id WHERE u.polishing_process_id=m.id HAVING count(DISTINCT s.warehouse_id)=1),(SELECT id FROM warehouses WHERE kode_fungsi='g2')) AS warehouse FROM polishing_process m LEFT JOIN lini_produksi l ON l.id=m.lini_produksi_id WHERE m.kode_proses=$1"
- }};
+ },
+ Kind::Pengeringan=>if lock{
+  "SELECT m.id,m.status,COALESCE(l.warehouse_id,d.warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='g1')) AS warehouse FROM drying_lots m LEFT JOIN lini_produksi l ON l.id=m.lini_produksi_id LEFT JOIN dryers d ON d.id=m.dryer_id WHERE m.kode_lot=$1 FOR UPDATE OF m"
+ }else{
+  "SELECT m.id,m.status,COALESCE(l.warehouse_id,d.warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='g1')) AS warehouse FROM drying_lots m LEFT JOIN lini_produksi l ON l.id=m.lini_produksi_id LEFT JOIN dryers d ON d.id=m.dryer_id WHERE m.kode_lot=$1"
+ },
+ };
  let rows=conn.query(sql).bind(kode.to_owned()).select().await?;
  let Some(r)=rows.first()else{return Ok(None)};
  let wh=r.try_get::<Option<i32>,_>("warehouse")?.map(i64::from);
@@ -100,21 +108,21 @@ pub async fn simpan(kind:Kind,i:&Input)->Result<Value,Error>{
   if !auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
   if let Some(old)=receipt(&i.kunci,&i.auth,Some(&fingerprint)).await?{return Ok(old)}
   let Some((pid,status))=scope(kind,&i.auth,&i.kode,false).await?else{return Ok(Err(Error::Forbidden))};
-  if status!="proses"{return Ok(Err(Error::Conflict(format!("{} {} sudah ditutup.",kind.title(),i.kode))))}
+  if status!="proses"{return Ok(Err(Error::Conflict(kind.closed(&i.kode))))}
   let Some((_,status))=scope(kind,&i.auth,&i.kode,true).await?else{return Ok(Err(Error::Forbidden))};
   if status!="proses"{return Ok(Err(Error::Conflict("Proses sudah selesai. Periksa catatan terbaru.".into())))}
   if let Some(old)=receipt(&i.kunci,&i.auth,Some(&fingerprint)).await?{return Ok(old)}
   conn.query("SELECT set_config('TimeZone',$1,true)").bind(i.zone.clone()).select().await?;
-  let process=conn.query(match kind{Kind::Giling=>"SELECT status,EXTRACT(EPOCH FROM waktu_mulai)::float8 AS start FROM milling_process WHERE id=$1",Kind::Penyosohan=>"SELECT status,EXTRACT(EPOCH FROM waktu_mulai)::float8 AS start FROM polishing_process WHERE id=$1"}).bind(pid).select().await?;
+  let process=conn.query(match kind{Kind::Giling=>"SELECT status,EXTRACT(EPOCH FROM waktu_mulai)::float8 AS start FROM milling_process WHERE id=$1",Kind::Penyosohan=>"SELECT status,EXTRACT(EPOCH FROM waktu_mulai)::float8 AS start FROM polishing_process WHERE id=$1",Kind::Pengeringan=>"SELECT status,EXTRACT(EPOCH FROM waktu_mulai_pengeringan)::float8 AS start FROM drying_lots WHERE id=$1"}).bind(pid).select().await?;
   let start:Option<f64>=process[0].try_get("start")?;
-  let rows=conn.query(match kind{Kind::Giling=>"SELECT id,EXTRACT(EPOCH FROM mulai)::float8 AS start,EXTRACT(EPOCH FROM selesai)::float8 AS end,sebab,EXTRACT(EPOCH FROM dibatalkan_pada)::float8 AS cancelled FROM jeda_proses WHERE milling_process_id=$1 ORDER BY id",Kind::Penyosohan=>"SELECT id,EXTRACT(EPOCH FROM mulai)::float8 AS start,EXTRACT(EPOCH FROM selesai)::float8 AS end,sebab,EXTRACT(EPOCH FROM dibatalkan_pada)::float8 AS cancelled FROM jeda_proses WHERE polishing_process_id=$1 ORDER BY id"}).bind(pid).select().await?;
+  let rows=conn.query(match kind{Kind::Giling=>"SELECT id,EXTRACT(EPOCH FROM mulai)::float8 AS start,EXTRACT(EPOCH FROM selesai)::float8 AS end,sebab,EXTRACT(EPOCH FROM dibatalkan_pada)::float8 AS cancelled FROM jeda_proses WHERE milling_process_id=$1 ORDER BY id",Kind::Penyosohan=>"SELECT id,EXTRACT(EPOCH FROM mulai)::float8 AS start,EXTRACT(EPOCH FROM selesai)::float8 AS end,sebab,EXTRACT(EPOCH FROM dibatalkan_pada)::float8 AS cancelled FROM jeda_proses WHERE polishing_process_id=$1 ORDER BY id",Kind::Pengeringan=>"SELECT id,EXTRACT(EPOCH FROM mulai)::float8 AS start,EXTRACT(EPOCH FROM selesai)::float8 AS end,sebab,EXTRACT(EPOCH FROM dibatalkan_pada)::float8 AS cancelled FROM jeda_proses WHERE drying_lot_id=$1 ORDER BY id"}).bind(pid).select().await?;
   let mut basis_rows=Vec::new();let mut live_count=0usize;let mut active=None;
   for r in &rows{
    let id:i32=r.try_get("id")?;let begin:Option<f64>=r.try_get("start")?;let end:Option<f64>=r.try_get("end")?;let cancelled:Option<f64>=r.try_get("cancelled")?;let cause:String=r.try_get("sebab")?;
    basis_rows.push(json!([id,begin,end,cause,cancelled]));
    if cancelled.is_none(){live_count+=1;if end.is_none(){if active.is_some(){return Ok(Err(Error::Conflict("Keadaan jeda berubah sejak diperiksa. Periksa ulang sebelum menyimpan.".into())))}active=Some((id,cause));}}
   }
-  let events=conn.query(match kind{Kind::Giling=>"SELECT e.id,EXTRACT(EPOCH FROM e.dibatalkan_pada)::float8 AS cancelled FROM jeda_catatan e JOIN jeda_proses j ON j.id=e.jeda_id WHERE j.milling_process_id=$1 ORDER BY e.id",Kind::Penyosohan=>"SELECT e.id,EXTRACT(EPOCH FROM e.dibatalkan_pada)::float8 AS cancelled FROM jeda_catatan e JOIN jeda_proses j ON j.id=e.jeda_id WHERE j.polishing_process_id=$1 ORDER BY e.id"}).bind(pid).select().await?;
+  let events=conn.query(match kind{Kind::Giling=>"SELECT e.id,EXTRACT(EPOCH FROM e.dibatalkan_pada)::float8 AS cancelled FROM jeda_catatan e JOIN jeda_proses j ON j.id=e.jeda_id WHERE j.milling_process_id=$1 ORDER BY e.id",Kind::Penyosohan=>"SELECT e.id,EXTRACT(EPOCH FROM e.dibatalkan_pada)::float8 AS cancelled FROM jeda_catatan e JOIN jeda_proses j ON j.id=e.jeda_id WHERE j.polishing_process_id=$1 ORDER BY e.id",Kind::Pengeringan=>"SELECT e.id,EXTRACT(EPOCH FROM e.dibatalkan_pada)::float8 AS cancelled FROM jeda_catatan e JOIN jeda_proses j ON j.id=e.jeda_id WHERE j.drying_lot_id=$1 ORDER BY e.id"}).bind(pid).select().await?;
   let mut basis_events=Vec::new();
   for e in events{basis_events.push(json!([e.try_get::<i32,_>("id")?,e.try_get::<Option<f64>,_>("cancelled")?]));}
   let basis=business::hash(&json!([kind.wire(),i.kode,status,start,basis_rows,basis_events]));
@@ -122,7 +130,7 @@ pub async fn simpan(kind:Kind,i:&Input)->Result<Value,Error>{
   let recorded:String=clock[0].try_get("recorded")?;
   let time=i.waktu.clone().unwrap_or_else(||recorded.clone());
   let aid=active.as_ref().map(|x|x.0);
-  let facts_rows=conn.query(match kind{Kind::Giling=>"SELECT ($1::text::timestamptz>$2::text::timestamptz) AS future,(m.waktu_mulai IS NULL OR $1::text::timestamptz<m.waktu_mulai) AS before_start,(m.waktu_selesai IS NOT NULL AND $1::text::timestamptz>m.waktu_selesai) AS after_finish,COALESCE($1::text::timestamptz<GREATEST(j.mulai,(SELECT max(e.waktu_kejadian) FROM jeda_catatan e WHERE e.jeda_id=j.id AND e.dibatalkan_pada IS NULL)),false) AS before_last FROM milling_process m LEFT JOIN jeda_proses j ON j.id=$3 WHERE m.id=$4",Kind::Penyosohan=>"SELECT ($1::text::timestamptz>$2::text::timestamptz) AS future,(m.waktu_mulai IS NULL OR $1::text::timestamptz<m.waktu_mulai) AS before_start,(m.waktu_selesai IS NOT NULL AND $1::text::timestamptz>m.waktu_selesai) AS after_finish,COALESCE($1::text::timestamptz<GREATEST(j.mulai,(SELECT max(e.waktu_kejadian) FROM jeda_catatan e WHERE e.jeda_id=j.id AND e.dibatalkan_pada IS NULL)),false) AS before_last FROM polishing_process m LEFT JOIN jeda_proses j ON j.id=$3 WHERE m.id=$4"}).bind(time.clone()).bind(recorded.clone()).bind(aid).bind(pid).select().await?;
+  let facts_rows=conn.query(match kind{Kind::Giling=>"SELECT ($1::text::timestamptz>$2::text::timestamptz) AS future,(m.waktu_mulai IS NULL OR $1::text::timestamptz<m.waktu_mulai) AS before_start,(m.waktu_selesai IS NOT NULL AND $1::text::timestamptz>m.waktu_selesai) AS after_finish,COALESCE($1::text::timestamptz<GREATEST(j.mulai,(SELECT max(e.waktu_kejadian) FROM jeda_catatan e WHERE e.jeda_id=j.id AND e.dibatalkan_pada IS NULL)),false) AS before_last FROM milling_process m LEFT JOIN jeda_proses j ON j.id=$3 WHERE m.id=$4",Kind::Penyosohan=>"SELECT ($1::text::timestamptz>$2::text::timestamptz) AS future,(m.waktu_mulai IS NULL OR $1::text::timestamptz<m.waktu_mulai) AS before_start,(m.waktu_selesai IS NOT NULL AND $1::text::timestamptz>m.waktu_selesai) AS after_finish,COALESCE($1::text::timestamptz<GREATEST(j.mulai,(SELECT max(e.waktu_kejadian) FROM jeda_catatan e WHERE e.jeda_id=j.id AND e.dibatalkan_pada IS NULL)),false) AS before_last FROM polishing_process m LEFT JOIN jeda_proses j ON j.id=$3 WHERE m.id=$4",Kind::Pengeringan=>"SELECT ($1::text::timestamptz>$2::text::timestamptz) AS future,(m.waktu_mulai_pengeringan IS NULL OR $1::text::timestamptz<m.waktu_mulai_pengeringan) AS before_start,false AS after_finish,COALESCE($1::text::timestamptz<GREATEST(j.mulai,(SELECT max(e.waktu_kejadian) FROM jeda_catatan e WHERE e.jeda_id=j.id AND e.dibatalkan_pada IS NULL)),false) AS before_last FROM drying_lots m LEFT JOIN jeda_proses j ON j.id=$3 WHERE m.id=$4"}).bind(time.clone()).bind(recorded.clone()).bind(aid).bind(pid).select().await?;
   let f=&facts_rows[0];
   let facts=Facts{future:f.try_get("future")?,before_start:f.try_get("before_start")?,after_finish:f.try_get("after_finish")?,before_last:f.try_get("before_last")?,active:active.is_some(),current_cause:active.as_ref().map(|x|x.1.clone()).unwrap_or_default(),basis};
   let configured=conn.query("SELECT nilai FROM setelan_pabrik WHERE kunci='sebab_jeda'").select().await?;

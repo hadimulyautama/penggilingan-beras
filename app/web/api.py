@@ -3564,7 +3564,7 @@ async def act_ubah_kondisi_jeda(req: HentikanReq, request: Request, user: User =
     from app.penggilingan.gudang1.services.jeda import perbarui_kondisi, JedaError
     jenis,kode = _urai_proses(req.proses)
     _require(await _is_proses_operator(user,jenis,kode))
-    if jenis in ('giling','penyosohan'):
+    if jenis in ('giling','penyosohan','pengeringan'):
         from app.web import jeda_kondisi_rust
         result=await jeda_kondisi_rust.simpan(request,user,req,_waktu_jeda(req))
         if result is not None:
@@ -3581,7 +3581,7 @@ async def act_ubah_kondisi_jeda(req: HentikanReq, request: Request, user: User =
 @router.post("/actions/status-kondisi-jeda")
 async def status_kondisi_jeda(req:HentikanReq,request:Request,user:User=Depends(pengguna_aksi)):
     jenis,kode=_urai_proses(req.proses)
-    _require(jenis in ("giling","penyosohan") and await _is_proses_operator(user,jenis,kode))
+    _require(jenis in ("giling","penyosohan","pengeringan") and await _is_proses_operator(user,jenis,kode))
     from app.web import jeda_kondisi_rust
     result=await jeda_kondisi_rust.status(request,user,req,_waktu_jeda(req))
     return JSONResponse(result,headers={"Cache-Control":"private, no-store"})

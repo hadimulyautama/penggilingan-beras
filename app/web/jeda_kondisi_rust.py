@@ -10,17 +10,17 @@ _PROSES=_KLIEN=_KUNCI=_INSTANCE=None
 _READY=False
 _CAPABILITIES=set()
 def aktif(jenis='giling'):
-    flag={'giling':'PADIFLOW_JEDA_KONDISI_RUST','penyosohan':'PADIFLOW_JEDA_KONDISI_SOSOH_RUST'}.get(jenis)
+    flag={'giling':'PADIFLOW_JEDA_KONDISI_RUST','penyosohan':'PADIFLOW_JEDA_KONDISI_SOSOH_RUST','pengeringan':'PADIFLOW_JEDA_KONDISI_PENGERINGAN_RUST'}.get(jenis)
     return bool(flag and os.environ.get(flag,'1')=='1')
 def _kind(req):
     jenis=(req.proses or '').partition(':')[0].strip()
-    if jenis not in ('giling','penyosohan'):raise HTTPException(403,'Akses tidak tersedia.')
+    if jenis not in ('giling','penyosohan','pengeringan'):raise HTTPException(403,'Akses tidak tersedia.')
     return jenis
 def _b64(value):return base64.urlsafe_b64encode(value).decode().rstrip('=')
 def siap(jenis='giling'):return bool(aktif(jenis) and jenis in _CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 async def mulai():
     global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES
-    if not any(aktif(k) for k in ('giling','penyosohan')) or _PROSES is not None:return
+    if not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) or _PROSES is not None:return
     from app.config import settings
     from app.web.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -48,9 +48,9 @@ async def mulai():
                 if r.status_code==200 and d.get('instance')==_INSTANCE and d.get('database')=='write-ready' and d.get('contract')=='jeda-kondisi-v1':
                     kinds=d.get('kondisi_jenis',['giling'])
                     if not isinstance(kinds,list) or any(not isinstance(k,str) for k in kinds):raise ValueError('Writer capabilities invalid')
-                    _CAPABILITIES=set(kinds) & {'giling','penyosohan'}
+                    _CAPABILITIES=set(kinds) & {'giling','penyosohan','pengeringan'}
                     _READY=True
-                    for jenis in ('giling','penyosohan'):
+                    for jenis in ('giling','penyosohan','pengeringan'):
                         if siap(jenis):log.info('Jeda kondisi %s: writer Rust siap',jenis)
                     return
             except (httpx.HTTPError,ValueError):pass
@@ -98,7 +98,7 @@ def _uncertain():
 async def _rpc(data,status=False,jenis='giling'):
     payload=_b64(json.dumps(data,ensure_ascii=False,separators=(',',':')).encode())
     try:
-        path=('status' if jenis=='giling' else 'status-penyosohan') if status else jenis
+        path={'giling':'status','penyosohan':'status-penyosohan','pengeringan':'status-pengeringan'}[jenis] if status else jenis
         r=await _KLIEN.post('/api/v1/jeda-kondisi/'+path,
             json={'payload':payload},headers=_headers(payload,data['auth']['actor'],status,jenis),follow_redirects=False)
         value=r.json()
