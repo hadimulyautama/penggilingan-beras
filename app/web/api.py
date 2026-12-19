@@ -3555,6 +3555,11 @@ async def act_lanjutkan_proses(req: LanjutkanReq, request: Request,
         result=await jeda_lanjutkan_giling_rust.simpan(request,user,req,_waktu_jeda(req))
         if result is not None:
             return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;jeda-lanjutkan-giling-v1"})
+    elif jenis == 'penyosohan':
+        from app.web import jeda_lanjutkan_sosoh_rust
+        result=await jeda_lanjutkan_sosoh_rust.simpan(request,user,req,_waktu_jeda(req))
+        if result is not None:
+            return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;jeda-lanjutkan-sosoh-v1"})
     async with SessionLocal() as db:
         u = user
         try:
@@ -3573,6 +3578,15 @@ async def status_lanjutkan_giling(req:LanjutkanReq,request:Request,user:User=Dep
     _require(jenis=='giling' and await _is_proses_operator(user,jenis,kode))
     from app.web import jeda_lanjutkan_giling_rust
     result=await jeda_lanjutkan_giling_rust.status(request,user,req,_waktu_jeda(req))
+    return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
+
+
+@router.post("/actions/status-lanjutkan-sosoh")
+async def status_lanjutkan_sosoh(req:LanjutkanReq,request:Request,user:User=Depends(pengguna_aksi)):
+    jenis,kode=_urai_proses(req.proses)
+    _require(jenis=='penyosohan' and await _is_proses_operator(user,jenis,kode))
+    from app.web import jeda_lanjutkan_sosoh_rust
+    result=await jeda_lanjutkan_sosoh_rust.status(request,user,req,_waktu_jeda(req))
     return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
 
 

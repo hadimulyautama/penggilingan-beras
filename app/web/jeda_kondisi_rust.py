@@ -25,9 +25,11 @@ def siap_lanjutkan_giling():
     return bool(os.environ.get("PADIFLOW_JEDA_LANJUTKAN_GILING_RUST","1")=="1" and "giling" in _RESUME_CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 def siap_hentikan_sosoh():
     return bool(os.environ.get("PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST","1")=="1" and "penyosohan" in _HALT_CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
+def siap_lanjutkan_sosoh():
+    return bool(os.environ.get("PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST","1")=="1" and "penyosohan" in _RESUME_CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 async def mulai():
     global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES
-    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST','1')!='1') or _PROSES is not None:return
+    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST','1')!='1') or _PROSES is not None:return
     from app.config import settings
     from app.web.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -61,13 +63,14 @@ async def mulai():
                     _HALT_CAPABILITIES=set(halts) & {'giling','penyosohan'}
                     resumes=d.get('lanjutkan_jenis',[])
                     if not isinstance(resumes,list) or any(not isinstance(k,str) for k in resumes):raise ValueError('Writer resume capabilities invalid')
-                    _RESUME_CAPABILITIES=set(resumes) & {'giling'}
+                    _RESUME_CAPABILITIES=set(resumes) & {'giling','penyosohan'}
                     _READY=True
                     for jenis in ('giling','penyosohan','pengeringan'):
                         if siap(jenis):log.info('Jeda kondisi %s: writer Rust siap',jenis)
                     if siap_hentikan_giling():log.info('Jeda hentikan giling: writer Rust siap')
                     if siap_hentikan_sosoh():log.info('Jeda hentikan penyosohan: writer Rust siap')
                     if siap_lanjutkan_giling():log.info('Jeda lanjutkan giling: writer Rust siap')
+                    if siap_lanjutkan_sosoh():log.info('Jeda lanjutkan penyosohan: writer Rust siap')
                     return
             except (httpx.HTTPError,ValueError):pass
             await asyncio.sleep(.1)
