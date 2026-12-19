@@ -1,4 +1,4 @@
-"""Complete read-only detail inputs; exact Native estimate remains explicit."""
+"""Complete read-only detail inputs with an all-or-Native Rust estimate."""
 import base64,hashlib,hmac,json,os,time
 from pathlib import Path
 import httpx
@@ -13,7 +13,7 @@ def source_ok():
     try:return all(hashlib.sha256((ROOT/p).read_bytes()).hexdigest()==value for p,value in SOURCES.items())
     except OSError:return False
 def b64(raw):return base64.urlsafe_b64encode(raw).decode().rstrip('=')
-def decode(data,proc):
+def _inputs(data,proc):
     if not isinstance(data,dict) or set(data)!=KEYS or type(data['contract']) is not int or data['contract']!=1 or data['source']!=SOURCE or data['read_only'] is not True or data['isolation']!='repeatable read':raise ValueError('QC detail contract')
     parent=qc_rust.model(M.PolishingProcess,data['process'])
     if parent.id!=proc.id or parent.kode_proses!=proc.kode_proses:raise ValueError('QC parent')
@@ -44,9 +44,11 @@ def decode(data,proc):
     from app.services import spesifikasi_beras as rice,jenis_hasil_samping as side
     rice._nama.set({r.kode:r.nama for r in catalog});side._katalog.set(byproducts)
     labels={r.kode:r.nama for r in catalog};labels['beras_b']='Beras B'
-    result=native.proyeksi_data(parent,labels,samples,outputs,names,pauses,sampai=parent.waktu_selesai or native.now_local())
-    if result['menunggu']!=data['waiting'] or result['sementara']!=data['provisional']:raise ValueError('QC projection')
-    return result
+    return parent,labels,samples,outputs,names,pauses
+
+def decode(data,proc):
+    parent,labels,samples,outputs,names,pauses=_inputs(data,proc)
+    return native.proyeksi_data(parent,labels,samples,outputs,names,pauses,sampai=parent.waktu_selesai or native.now_local())
 
 async def baca(request,proc,*,db=None):
     from app.web.portal.scope import is_customer_read
@@ -79,7 +81,9 @@ async def baca(request,proc,*,db=None):
         sig=b64(hmac.new(reader._KUNCI,proof.encode(),hashlib.sha256).digest())
         response=await reader._KLIEN.get('/api/v1/qc-sosoh-detail',headers={'x-reader-proof':proof,'x-reader-signature':sig,'x-reader-params':raw},follow_redirects=False)
         if response.status_code!=200 or len(response.content)>16*1024*1024:return None
-        return decode(response.json(),proc)
+        parent,labels,samples,outputs,names,pauses=_inputs(response.json(),proc)
+        from app.web.qc_sosoh_estimasi_rust import project
+        return await project(request,claims,account.user.id,parent,labels,samples,outputs,names,pauses,cutoff=parent.waktu_selesai or native.now_local())
     except (httpx.HTTPError,ValueError,TypeError,KeyError,OverflowError,AttributeError,ArithmeticError):return None
 
 async def data_proses(request,db,proc):
@@ -89,5 +93,7 @@ async def data_proses(request,db,proc):
 
 def tandai(response,request):
     from app.web.portal.scope import is_customer_read
-    if not is_customer_read(request):response.headers['X-PadiFlow-QC-Detail-Reader']=getattr(request.state,'qc_sosoh_detail_reader','native')
+    if not is_customer_read(request):
+        response.headers['X-PadiFlow-QC-Detail-Reader']=getattr(request.state,'qc_sosoh_detail_reader','native')
+        response.headers['X-PadiFlow-QC-Estimate-Reader']=getattr(request.state,'qc_sosoh_estimate_reader','native')
     return response
