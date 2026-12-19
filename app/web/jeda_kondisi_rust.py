@@ -8,12 +8,19 @@ from fastapi import HTTPException
 log=logging.getLogger(__name__)
 _PROSES=_KLIEN=_KUNCI=_INSTANCE=None
 _READY=False
-def aktif():return os.environ.get('PADIFLOW_JEDA_KONDISI_RUST','1')=='1'
+_CAPABILITIES=set()
+def aktif(jenis='giling'):
+    flag={'giling':'PADIFLOW_JEDA_KONDISI_RUST','penyosohan':'PADIFLOW_JEDA_KONDISI_SOSOH_RUST'}.get(jenis)
+    return bool(flag and os.environ.get(flag,'1')=='1')
+def _kind(req):
+    jenis=(req.proses or '').partition(':')[0].strip()
+    if jenis not in ('giling','penyosohan'):raise HTTPException(403,'Akses tidak tersedia.')
+    return jenis
 def _b64(value):return base64.urlsafe_b64encode(value).decode().rstrip('=')
-def siap():return bool(aktif() and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
+def siap(jenis='giling'):return bool(aktif(jenis) and jenis in _CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 async def mulai():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY
-    if not aktif() or _PROSES is not None:return
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES
+    if not any(aktif(k) for k in ('giling','penyosohan')) or _PROSES is not None:return
     from app.config import settings
     from app.web.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -39,15 +46,21 @@ async def mulai():
                 r=await _KLIEN.get('/api/jeda-kondisi/readiness',headers={'x-reader-instance':_INSTANCE})
                 d=r.json()
                 if r.status_code==200 and d.get('instance')==_INSTANCE and d.get('database')=='write-ready' and d.get('contract')=='jeda-kondisi-v1':
-                    _READY=True;log.info('Jeda kondisi giling: writer Rust siap');return
+                    kinds=d.get('kondisi_jenis',['giling'])
+                    if not isinstance(kinds,list) or any(not isinstance(k,str) for k in kinds):raise ValueError('Writer capabilities invalid')
+                    _CAPABILITIES=set(kinds) & {'giling','penyosohan'}
+                    _READY=True
+                    for jenis in ('giling','penyosohan'):
+                        if siap(jenis):log.info('Jeda kondisi %s: writer Rust siap',jenis)
+                    return
             except (httpx.HTTPError,ValueError):pass
             await asyncio.sleep(.1)
     except (OSError,ValueError):pass
     await tutup()
 async def tutup():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES
     p,c=_PROSES,_KLIEN
-    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False
+    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set()
     if c is not None:await c.aclose()
     if p is not None and p.returncode is None:
         with suppress(ProcessLookupError):p.terminate()
@@ -73,20 +86,21 @@ async def _input(request,user,req,timing):
         kode=code.strip(),sebab=req.sebab,sebab_lain=req.sebab_lain,
         waktu=timing['waktu_kejadian'].isoformat() if timing['waktu_kejadian'] else None,
         alasan=timing['alasan_terlambat'],catatan=req.catatan,dasar=req.dasar,kunci=req.kunci_kiriman,zone=settings.app_timezone)
-def _headers(payload,actor,status=False):
+def _headers(payload,actor,status=False,jenis='giling'):
     from hmu_identitas.ruang_data import klaim_sesi
     purpose='status-v1' if status else 'simpan-v1'
     proof=_b64(json.dumps({**klaim_sesi(),'actor':actor,'exp':int(time.time())+2,
-        'path':'/jeda-kondisi/giling#'+purpose+':'+hashlib.sha256(payload.encode()).hexdigest(),
+        'path':'/jeda-kondisi/'+jenis+'#'+purpose+':'+hashlib.sha256(payload.encode()).hexdigest(),
         'contract':1,'ability':'jeda-kondisi:status' if status else 'jeda-kondisi:simpan'},separators=(',',':')).encode())
     return {'x-reader-proof':proof,'x-reader-signature':_b64(hmac.new(_KUNCI,proof.encode(),hashlib.sha256).digest())}
 def _uncertain():
     return HTTPException(503,'Status penyimpanan belum dapat dipastikan. Baca status dengan kunci yang sama; jangan membuat kiriman pengganti.')
-async def _rpc(data,status=False):
+async def _rpc(data,status=False,jenis='giling'):
     payload=_b64(json.dumps(data,ensure_ascii=False,separators=(',',':')).encode())
     try:
-        r=await _KLIEN.post('/api/v1/jeda-kondisi/status' if status else '/api/v1/jeda-kondisi/giling',
-            json={'payload':payload},headers=_headers(payload,data['auth']['actor'],status),follow_redirects=False)
+        path=('status' if jenis=='giling' else 'status-penyosohan') if status else jenis
+        r=await _KLIEN.post('/api/v1/jeda-kondisi/'+path,
+            json={'payload':payload},headers=_headers(payload,data['auth']['actor'],status,jenis),follow_redirects=False)
         value=r.json()
         if r.status_code in (403,409) and set(value)=={'detail'} and isinstance(value['detail'],str):
             raise HTTPException(r.status_code,value['detail'])
@@ -95,30 +109,32 @@ async def _rpc(data,status=False):
     except (httpx.HTTPError,ValueError,TypeError):raise _uncertain()
 async def simpan(request,user,req,timing):
     # None is an explicit NOT_SENT decision. No exception after _rpc may mean fallback.
-    if not siap():return None
+    jenis=_kind(req)
+    if not siap(jenis):return None
     data=await _input(request,user,req,timing)
     encoded=json.dumps(data,ensure_ascii=False,separators=(',',':')).encode()
     if len(encoded)>32768:return None  # Existing long-note path, before any Rust request.
-    result=await _rpc(data)
+    result=await _rpc(data,jenis=jenis)
     if set(result)!={'ok','pesan','hasil'} or result['ok'] is not True or not isinstance(result['pesan'],str):
         raise _uncertain()
     return {'ok':True,'pesan':result['pesan']}
 async def status(request,user,req,timing):
+    jenis=_kind(req)
     data=await _input(request,user,req,timing)
-    if siap() and len(json.dumps(data,ensure_ascii=False).encode())<=32768:
-        result=await _rpc(data,status=True)
+    if siap(jenis) and len(json.dumps(data,ensure_ascii=False).encode())<=32768:
+        result=await _rpc(data,status=True,jenis=jenis)
         if result.get('state') not in ('saved','absent'):raise _uncertain()
         return result
     # Canonical read-only receipt lookup also remains available with the flag off.
     from sqlalchemy import select
     from app.database import SessionLocal
     from app.models import JedaCatatan
-    fingerprint=hashlib.sha256(json.dumps(['giling',data['kode'],'kondisi',data['sebab'],data['sebab_lain'],
+    fingerprint=hashlib.sha256(json.dumps([jenis,data['kode'],'kondisi',data['sebab'],data['sebab_lain'],
         data['waktu'],data['alasan'],data['catatan']],sort_keys=True).encode()).hexdigest()
     async with SessionLocal() as db:
         event=await db.scalar(select(JedaCatatan).where(JedaCatatan.kunci_kiriman==data['kunci']))
         if event is None:return {'state':'absent'}
         if (event.dicatat_oleh!=user.id or event.sidik_payload!=fingerprint or event.dibatalkan_pada
-                or not event.hasil or event.hasil.get('jenis')!='giling' or event.hasil.get('kode')!=data['kode']):
+                or not event.hasil or event.hasil.get('jenis')!=jenis or event.hasil.get('kode')!=data['kode']):
             raise HTTPException(409,'Kiriman ini sudah dipakai atau dibatalkan. Buka formulir baru.')
         return {'state':'saved','hasil':event.hasil}

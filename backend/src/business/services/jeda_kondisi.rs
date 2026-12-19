@@ -3,6 +3,14 @@ use serde::{Deserialize,Serialize};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
 
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub enum Kind {Giling,Penyosohan}
+impl Kind {
+ pub fn wire(self)->&'static str {match self{Self::Giling=>"giling",Self::Penyosohan=>"penyosohan"}}
+ pub fn title(self)->&'static str {match self{Self::Giling=>"Giling",Self::Penyosohan=>"Penyosohan"}}
+ pub fn warehouse(self)->&'static str {match self{Self::Giling=>"g1",Self::Penyosohan=>"g2"}}
+}
+
 #[derive(Clone,Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Actor {
@@ -38,8 +46,9 @@ pub fn legacy_json(v:&Value)->String {
  }
 }
 pub fn hash(v:&Value)->String {format!("{:x}",Sha256::digest(legacy_json(v).as_bytes()))}
-pub fn fingerprint(i:&Input)->String {
- hash(&json!(["giling",i.kode,"kondisi",i.sebab,i.sebab_lain,i.waktu,i.alasan,i.catatan]))
+pub fn fingerprint(i:&Input)->String {fingerprint_for(Kind::Giling,i)}
+pub fn fingerprint_for(kind:Kind,i:&Input)->String {
+ hash(&json!([kind.wire(),i.kode,"kondisi",i.sebab,i.sebab_lain,i.waktu,i.alasan,i.catatan]))
 }
 pub fn basic(i:&Input)->Result<(),Error>{
  if i.auth.actor<=0||i.auth.account_id<=0||i.auth.session_version<=0 {return Err(Error::Forbidden)}
@@ -73,6 +82,11 @@ pub fn decide(i:&Input,f:&Facts,configured:&[String])->Result<String,Error>{
  Ok(value)
 }
 pub fn defaults()->Vec<String>{["Mesin giling rusak","Mesin pendukung rusak","Limbah produksi penuh","Listrik padam","Jam kerja habis"].into_iter().map(str::to_owned).collect()}
+
+pub fn defaults_for(kind:Kind)->Vec<String>{match kind {
+ Kind::Giling=>defaults(),
+ Kind::Penyosohan=>["Mesin sosoh rusak","Mesin pendukung rusak","Listrik padam","Jam kerja habis"].into_iter().map(str::to_owned).collect(),
+}}
 
 #[cfg(test)]
 mod tests{
