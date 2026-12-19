@@ -3510,6 +3510,11 @@ async def act_hentikan_proses(req: HentikanReq, request: Request,
         result=await jeda_hentikan_sosoh_rust.simpan(request,user,req,_waktu_jeda(req))
         if result is not None:
             return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;jeda-hentikan-sosoh-v1"})
+    elif jenis == 'pengeringan':
+        from app.web import jeda_hentikan_pengeringan_rust
+        result=await jeda_hentikan_pengeringan_rust.simpan(request,user,req,_waktu_jeda(req))
+        if result is not None:
+            return JSONResponse(result,headers={"Cache-Control":"private, no-store","X-PadiFlow-Writer":"laravel-rust/0.2.0;jeda-hentikan-pengeringan-v1"})
     async with SessionLocal() as db:
         u = user
         try:
@@ -3539,6 +3544,15 @@ async def status_hentikan_sosoh(req:HentikanReq,request:Request,user:User=Depend
     _require(jenis=='penyosohan' and await _is_proses_operator(user,jenis,kode))
     from app.web import jeda_hentikan_sosoh_rust
     result=await jeda_hentikan_sosoh_rust.status(request,user,req,_waktu_jeda(req))
+    return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
+
+
+@router.post("/actions/status-hentikan-pengeringan")
+async def status_hentikan_pengeringan(req:HentikanReq,request:Request,user:User=Depends(pengguna_aksi)):
+    jenis,kode=_urai_proses(req.proses)
+    _require(jenis=='pengeringan' and await _is_proses_operator(user,jenis,kode))
+    from app.web import jeda_hentikan_pengeringan_rust
+    result=await jeda_hentikan_pengeringan_rust.status(request,user,req,_waktu_jeda(req))
     return JSONResponse(result,headers={"Cache-Control":"private, no-store"})
 
 
