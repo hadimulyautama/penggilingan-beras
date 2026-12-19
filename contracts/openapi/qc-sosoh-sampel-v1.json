@@ -1,0 +1,279 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow QC Sosoh sample lifecycle",
+    "version": "1.0.0",
+    "description": "Take/cancel QC sample only. Existing result writer #176, process closure, production output and stock remain unchanged. Permissions and feature gate follow Native. Actual weights are immutable; estimates continue to follow the same Native active-sample projection."
+  },
+  "paths": {
+    "/api/actions/sampel-qc-sosoh": {
+      "post": {
+        "operationId": "takeQcSampleV1",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Take"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing public success response, or canonical saved/absent read-only status"
+          },
+          "400": {
+            "description": "Native validation/duplicate/cancelled/missing sample, no partial write"
+          },
+          "403": {
+            "description": "Effective identity/company/role/session/CSRF denied"
+          },
+          "409": {
+            "description": "Cancel status belongs to a different actor or reason; no overwrite"
+          },
+          "422": {
+            "description": "Unchanged public request model rejects invalid/extra fields"
+          },
+          "503": {
+            "description": "Commit status uncertain; read canonical status, never switch to Native after dispatch"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ulang_sampel",
+            "in": "query",
+            "schema": {
+              "const": "1"
+            },
+            "description": "Recovery replay after canonical absent status; Rust unavailable must fail closed without Native fallback."
+          }
+        ]
+      }
+    },
+    "/api/actions/status-sampel-qc-sosoh": {
+      "post": {
+        "operationId": "statusQcSampleV1",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Take"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing public success response, or canonical saved/absent read-only status"
+          },
+          "400": {
+            "description": "Native validation/duplicate/cancelled/missing sample, no partial write"
+          },
+          "403": {
+            "description": "Effective identity/company/role/session/CSRF denied"
+          },
+          "409": {
+            "description": "Cancel status belongs to a different actor or reason; no overwrite"
+          },
+          "422": {
+            "description": "Unchanged public request model rejects invalid/extra fields"
+          },
+          "503": {
+            "description": "Commit status uncertain; read canonical status, never switch to Native after dispatch"
+          }
+        }
+      }
+    },
+    "/api/actions/batalkan-sampel-qc-sosoh": {
+      "post": {
+        "operationId": "cancelQcSampleV1",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cancel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing public success response, or canonical saved/absent read-only status"
+          },
+          "400": {
+            "description": "Native validation/duplicate/cancelled/missing sample, no partial write"
+          },
+          "403": {
+            "description": "Effective identity/company/role/session/CSRF denied"
+          },
+          "409": {
+            "description": "Cancel status belongs to a different actor or reason; no overwrite"
+          },
+          "422": {
+            "description": "Unchanged public request model rejects invalid/extra fields"
+          },
+          "503": {
+            "description": "Commit status uncertain; read canonical status, never switch to Native after dispatch"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ulang_batal",
+            "in": "query",
+            "schema": {
+              "const": "1"
+            },
+            "description": "Recovery replay after canonical absent status; Rust unavailable must fail closed without Native fallback."
+          }
+        ]
+      }
+    },
+    "/api/actions/status-batalkan-sampel-qc-sosoh": {
+      "post": {
+        "operationId": "statusCancelQcSampleV1",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cancel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing public success response, or canonical saved/absent read-only status"
+          },
+          "400": {
+            "description": "Native validation/duplicate/cancelled/missing sample, no partial write"
+          },
+          "403": {
+            "description": "Effective identity/company/role/session/CSRF denied"
+          },
+          "409": {
+            "description": "Cancel status belongs to a different actor or reason; no overwrite"
+          },
+          "422": {
+            "description": "Unchanged public request model rejects invalid/extra fields"
+          },
+          "503": {
+            "description": "Commit status uncertain; read canonical status, never switch to Native after dispatch"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Take": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kode_proses",
+          "jenis"
+        ],
+        "properties": {
+          "kode_proses": {
+            "type": "string"
+          },
+          "jenis": {
+            "type": "string"
+          },
+          "kunci_kiriman": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "waktu_sampel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Empty: server clock; naive datetime-local: configured app timezone. Sample time differs from recording/result time."
+          }
+        }
+      },
+      "Cancel": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sampel_id",
+          "alasan"
+        ],
+        "properties": {
+          "sampel_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "alasan": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "produksi_sesi"
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      }
+    }
+  },
+  "x-transaction-contract": {
+    "take": "Existing process row lock + unique(process_id,key) and one INSERT audit. Master advisory lock and active/historically-used type eligibility match Native. Replay keeps original sample/type/time/actor, even when supplied time changes; different allowed type for the same key is Native400. Key is not inferred from type/time/name.",
+    "cancel": "Same immutable sample row FOR UPDATE; only cancellation time, actor and trimmed reason plus one UPDATE audit. Existing lab values/history stay. Primary duplicate remains Native400.",
+    "status": "FOR SHARE waits for in-flight same-row/process writer. Take status matches process+key+type; cancel status matches sample+actor+trimmed reason. Read-only status can confirm a take already committed before its type/process was later disabled/closed.",
+    "fallback": "Only before dispatch. Current inline/modal take UI carries a stable per-intent key. Unkeyed legacy API remains Native, without inventing fuzzy retry matching. Compatible code with flags0 retains canonical status; recovery replay never falls back.",
+    "private_v1": [
+      "/api/v1/qc-sosoh/sampel",
+      "/api/v1/qc-sosoh/status-sampel",
+      "/api/v1/qc-sosoh/batal",
+      "/api/v1/qc-sosoh/status-batal"
+    ],
+    "flags": [
+      "PADIFLOW_QC_SOSOH_SAMPEL_RUST",
+      "PADIFLOW_QC_SOSOH_BATAL_RUST"
+    ],
+    "schema_change": false,
+    "result_contract": "qc-sosoh-hasil-v1.json unchanged"
+  }
+}

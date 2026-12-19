@@ -13,7 +13,7 @@
   var galat = form.querySelector('[data-qc-galat]');
   var identitas = form.querySelector('[data-qc-identitas]');
   var kabar = form.querySelector('[data-qc-kabar]');
-  var id = null, sibuk = false, kiriman = null, hasilPending = null;
+  var id = null, sibuk = false, kiriman = null, hasilPending = null, sampelPending = false;
   function pasang(target, jenis, fn) {
     if (window.PINDAH) PINDAH.pasang(target, jenis, fn);
     else target.addEventListener(jenis, fn);
@@ -86,12 +86,16 @@
       kunci_kiriman:crypto.randomUUID()};
     kunci(true);
     try {
-      var j = await kirim('/api/actions/sampel-qc-sosoh', kiriman);
+      var j;
+      if(sampelPending){var cek=await kirim('/api/actions/status-sampel-qc-sosoh',kiriman);if(cek.state==='saved')j=cek.hasil;else if(cek.state!=='absent')throw TypeError('Status sampel belum pasti');}
+      if(!j)j=await kirim('/api/actions/sampel-qc-sosoh'+(sampelPending?'?ulang_sampel=1':''),kiriman);
+      if(!j||j.ok!==true||!j.sampel_id)throw TypeError('Sampel belum terkonfirmasi');
+      sampelPending=false;
       var waktu = new Intl.DateTimeFormat('id-ID', {timeZone:'Asia/Jakarta',dateStyle:'short',timeStyle:'short'}).format(new Date(j.waktu_sampel));
       terikat(j.sampel_id, b.textContent.trim(), waktu);
       kabar.textContent = 'Sampel tersimpan. Hasil lab boleh dilengkapi nanti.';
       if (window.PINDAH) PINDAH.lupakan();
-    } catch (err) { galat.textContent = (err.name === 'AbortError' ? 'Jaringan terputus.' : err.message) + ' Tekan spesifikasi yang sama untuk mencoba kembali.'; }
+    } catch (err) { if(!(err.status>=400&&err.status<500))sampelPending=true;galat.textContent = (err.name === 'AbortError' ? 'Jaringan terputus.' : err.message) + ' Tekan spesifikasi yang sama untuk mencoba kembali.'; }
     finally { kunci(false); }
   });
   pasang(form, 'submit', async function (e) {
