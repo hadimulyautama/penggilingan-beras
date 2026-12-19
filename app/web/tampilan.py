@@ -248,6 +248,8 @@ def render(request: Request, nama: str, *, status_code: int = 200, **konteks):
         konteks.setdefault("PINDAH_KERANGKA", bool(getattr(request.state, "frame_kerangka_langsung", False)))
     from app.web.qc_sosoh_react import siapkan as siapkan_qc_react
     siapkan_qc_react(request, nama, konteks)
+    from app.web.qc_gabah_kering_react import siapkan as siapkan_qc_dry
+    siapkan_qc_dry(request, nama, konteks)
     response = templates.TemplateResponse(request, nama, konteks, status_code=status_code)
     if status_code == 200 and "PINDAH_KONTEKS" in konteks and b"<!-- isi-halaman:akhir -->" in response.body:
         request.state.dokumen_native_kerangka = True

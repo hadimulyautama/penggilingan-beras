@@ -1,0 +1,3 @@
+"""Read-only dry-paddy QC detail source v1."""
+SOURCE='0dcb2f35944bbcbce738ecc466a2ef8987a98d8f49c90fe7eedf30df2f3bcf7c'
+SOURCES={'app/services/cakupan_fasilitas.py': '4d86bc8575f4fd49253de824dc3a17dda9ae5505cbfbeb05ecd0660ec50d9271', 'app/models/cermin.py': 'e5d2bad371986c80304a639e6fd288fdd3632cff8fa09e8b697df113dda3f2a9', 'app/penggilingan/gudang1/services/qc_gabah.py': '34725070d2062e29bd5ad229aa7d89e05dcc3a2cc07ff9f5ade246716825d7e1', 'app/web/detail_qc.py': '579d333adbb80689c66d3a7208df6f86b7e110048a872c583662ae9b160a5459', 'app/web/layar_riwayat.py': 'b7d7ba0b8a3861f9f529113e088409d961f59f7f1ce55a7233bc2dabc6ee6453'}
