@@ -35,7 +35,7 @@ function pauseBody(){const f=currentForm();return {proses:'penyosohan:'+data.kod
 async function inspect(autoSave=false){if(busy||stale||uncertain||!can||!action)return;if(action.type==='hasil'){for(const h of changes())if(qty(h)===''||!Number.isFinite(Number(qty(h)))){notice('Isi total kumulatif yang valid pada jenis yang berubah.',true);return;}}
 const typ=action.type,req=request();lock(true);error.hidden=true;try{if(['pause','resume','condition'].includes(typ)){const b=pauseBody(),acuan=await call('/api/actions/acuan-jeda?proses='+encodeURIComponent(b.proses));if(acuan.dasar!==b.dasar){const e=Error('Keadaan jeda berubah. Baca status terbaru lalu periksa ulang.');e.status=409;throw e;}review={type:typ,payload:b,acuan};}else{const result=await call(base+'/'+typ+'/periksa',req);review={...result,type:typ,payload:req};}}catch(e){fail(e,false);}finally{busy=false;if(autoSave===true&&review)await save();else{render();root.querySelector('[data-review]')?.scrollIntoView({block:'nearest'});}}}
 async function save(){if(busy||!review||uncertain||stale)return;const r=review,typ=r.type,payload={...r.payload,pemeriksaan:r.pemeriksaan,konfirmasi:true};if(typ==='selesai'&&!root.querySelector('[data-confirm-finish]')?.checked){notice('Konfirmasikan seluruh bahan sudah selesai melewati mesin dan semua hasil sudah dicatat.',true);return;}
-last={type:typ,payload:['condition','pause'].includes(typ)?r.payload:payload,key:action.key,oldUsages:data.sumber.map(u=>u.id)};persist();lock(true);try{const paths={pause:'hentikan-proses',resume:'lanjutkan-proses',condition:'ubah-kondisi-jeda'};const result=await call(paths[typ]?'/api/actions/'+paths[typ]:base+'/'+typ+'/simpan',paths[typ]?r.payload:payload);if(result.ok!==true)throw Error('Hasil penyimpanan belum lengkap.');if(typ==='hasil')for(const h of r.payload.hasil)delete drafts[h.jenis];delete forms[action.key];action=null;review=null;last=null;uncertain=false;notice(result.pesan||'Perubahan tercatat.');await refresh(true);}catch(e){fail(e,true);}finally{lock(false);}}
+last={type:typ,payload:['condition','pause','resume'].includes(typ)?r.payload:payload,key:action.key,oldUsages:data.sumber.map(u=>u.id)};persist();lock(true);try{const paths={pause:'hentikan-proses',resume:'lanjutkan-proses',condition:'ubah-kondisi-jeda'};const result=await call(paths[typ]?'/api/actions/'+paths[typ]:base+'/'+typ+'/simpan',paths[typ]?r.payload:payload);if(result.ok!==true)throw Error('Hasil penyimpanan belum lengkap.');if(typ==='hasil')for(const h of r.payload.hasil)delete drafts[h.jenis];delete forms[action.key];action=null;review=null;last=null;uncertain=false;notice(result.pesan||'Perubahan tercatat.');await refresh(true);}catch(e){fail(e,true);}finally{lock(false);}}
 async function recoverCondition(){
  const receipt=await call('/api/actions/status-kondisi-jeda',last.payload);
  if(receipt.state==='absent'){
@@ -60,7 +60,22 @@ async function recoverHaltSosoh(){
  delete forms[last.key];action=null;review=null;last=null;uncertain=false;
  return 'Penghentian sementara telah terkonfirmasi. Tidak dibuat catatan ganda.';
 }
-async function refresh(saved=false,background=false){if(syncPending||busy&&!saved)return;if(background){syncPending=true;render();}else if(!saved)lock(true);let receiptMessage=null;try{if(uncertain&&last?.type==='condition')receiptMessage=await recoverCondition();if(uncertain&&last?.type==='pause')receiptMessage=await recoverHaltSosoh();const next=await call(base);if(background&&!root.isConnected)return;if(!Array.isArray(next.hasil)||!Array.isArray(next.sumber))throw Error('Data pembanding belum lengkap.');const wasUncertain=uncertain;for(const h of next.hasil)if(Object.hasOwn(drafts,h.jenis)&&qty(h)!==''&&Number(drafts[h.jenis])===(h.kg??0))delete drafts[h.jenis];
+async function recoverResumeSosoh(){
+ const receipt=await call('/api/actions/status-lanjutkan-sosoh',last.payload);
+ if(receipt.state==='absent'){
+  try{
+   const out=await call('/api/actions/lanjutkan-proses',last.payload);
+   if(out.ok!==true)throw Error('Hasil kiriman ulang belum lengkap.');
+  }catch(e){
+   if(e.status!==409&&e.status!==422)throw e;
+   last=null;review=null;uncertain=false;persist();
+   return 'Kiriman ulang ditolak: '+e.message+' Isian tetap tersedia; periksa data terbaru sebelum konfirmasi kembali.';
+  }
+ }else if(receipt.state!=='saved')throw Error('Status kiriman belum dapat dipastikan.');
+ delete forms[last.key];action=null;review=null;last=null;uncertain=false;
+ return 'Kelanjutan proses telah terkonfirmasi. Tidak dibuat catatan ganda.';
+}
+async function refresh(saved=false,background=false){if(syncPending||busy&&!saved)return;if(background){syncPending=true;render();}else if(!saved)lock(true);let receiptMessage=null;try{if(uncertain&&last?.type==='condition')receiptMessage=await recoverCondition();if(uncertain&&last?.type==='pause')receiptMessage=await recoverHaltSosoh();if(uncertain&&last?.type==='resume')receiptMessage=await recoverResumeSosoh();const next=await call(base);if(background&&!root.isConnected)return;if(!Array.isArray(next.hasil)||!Array.isArray(next.sumber))throw Error('Data pembanding belum lengkap.');const wasUncertain=uncertain;for(const h of next.hasil)if(Object.hasOwn(drafts,h.jenis)&&qty(h)!==''&&Number(drafts[h.jenis])===(h.kg??0))delete drafts[h.jenis];
 if(last){let matched=false;const f=last.payload;if(last.type==='hasil')matched=f.hasil.every(h=>next.hasil.some(x=>x.jenis===h.jenis&&x.kg===h.total));if(last.type==='bebaskan')matched=next.sumber.some(u=>u.id===f.pemakaian_id&&u.sisa===f.sisa);if(last.type==='selesai')matched=!next.aktif;if(['pause','resume','condition'].includes(last.type))matched=next.kiriman_jeda.includes(f.kunci_kiriman);if(last.type==='mix'){const norm=s=>s.toLowerCase().replace(/^silo /,'');matched=f.silos.every(s=>next.sumber.some(u=>!last.oldUsages.includes(u.id)&&norm(u.silo)===norm(s)));}if(matched){delete forms[last.key];action=null;last=null;}}
 data=next;review=null;stale=false;uncertain=false;recovery.hidden=true;error.hidden=true;if(action&&['pause','resume','condition'].includes(action.type)){const q=encodeURIComponent('penyosohan:'+data.kode_proses);forms[action.key].acuan=await call('/api/actions/acuan-jeda?proses='+q);}
 if(!saved)notice(receiptMessage||(wasUncertain?'Status terbaru sudah dibaca. Perubahan yang sudah sesuai tidak dikirim ulang. Periksa riwayat untuk memastikan pencatatan sebelumnya; lakukan pemeriksaan baru bila masih perlu.':'Data pembanding terbaru sudah dibaca. Isian tetap tersedia; periksa ulang sebelum konfirmasi.'));persist();}
