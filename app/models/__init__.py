@@ -4,6 +4,7 @@ Definisi model tinggal di paket domain (app.penggilingan.gudang1.models, app.pen
 dan master/system/transfer di sini. Konsumen tetap pakai `from app.models import X`.
 """
 from app.database import Base
+from app.penggilingan.gudang1.model_qc_kiriman import QcGabahKiriman
 from app.penggilingan.gudang2.model_qc import SampelQcSosoh
 from app.models.master import (
     Armada,
@@ -95,6 +96,7 @@ __all__ = [
     "PurchaseBatchVerification",
     "PurchaseBatchQc",
     "PurchaseBatchQcSample",
+    "QcGabahKiriman",
     "DryingLot",
     "DryingLotBatch",
     "DryingMoistureLog",
