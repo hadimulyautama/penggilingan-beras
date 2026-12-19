@@ -260,7 +260,8 @@ async def test_halt_starts_with_all_condition_flags_off(pg,world,monkeypatch):
  await shared.mulai();assert shared.siap_hentikan_pengeringan() and not any(shared.siap(k) for k in ('giling','penyosohan','pengeringan'))
  r=await post(world);assert r.status_code==200 and r.headers['x-padiflow-writer']=='laravel-rust/0.2.0;jeda-hentikan-pengeringan-v1';assert await counts(pg)==[1,1,1]
 
-async def test_native_resume_closes_only_new_rust_pause(pg,world):
+async def test_native_resume_closes_only_new_rust_pause(pg,world,monkeypatch):
+ monkeypatch.setenv('PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST','0')
  t=now_local()-timedelta(hours=2);end=t+timedelta(hours=1);world['payload'].update(waktu_mode='aktual',waktu_kejadian=t.isoformat(),alasan_terlambat='Fixture');before=await snapshot(pg)
  assert (await post(world)).status_code==200
  async with pg() as db:pid=await db.scalar(select(JedaProses.id))
