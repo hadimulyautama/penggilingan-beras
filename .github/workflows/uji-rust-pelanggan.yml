@@ -349,3 +349,21 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  qc-sosoh-react-image:
+    name: qc-sosoh-react-image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/padiflow-qc-sosoh-react-image-20261219' && inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: One exact image and synthetic QC React gate
+        run: python3 tools/qc_sosoh_react_gate/image_gate.py
+      - name: Always verify owned cleanup
+        if: always()
+        run: python3 tools/qc_sosoh_react_gate/image_gate.py --cleanup-only
