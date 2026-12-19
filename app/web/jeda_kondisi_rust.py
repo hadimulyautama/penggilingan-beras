@@ -9,7 +9,7 @@ log=logging.getLogger(__name__)
 _PROSES=_KLIEN=_KUNCI=_INSTANCE=None
 _READY=False
 _CAPABILITIES=set()
-_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set()
+_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set();_QC_CAPABILITY=False
 def aktif(jenis='giling'):
     flag={'giling':'PADIFLOW_JEDA_KONDISI_RUST','penyosohan':'PADIFLOW_JEDA_KONDISI_SOSOH_RUST','pengeringan':'PADIFLOW_JEDA_KONDISI_PENGERINGAN_RUST'}.get(jenis)
     return bool(flag and os.environ.get(flag,'1')=='1')
@@ -31,9 +31,11 @@ def siap_hentikan_pengeringan():
     return bool(os.environ.get("PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST","1")=="1" and "pengeringan" in _HALT_CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 def siap_lanjutkan_pengeringan():
     return bool(os.environ.get("PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST","1")=="1" and "pengeringan" in _RESUME_CAPABILITIES and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
+def siap_qc_sosoh_hasil():
+    return bool(os.environ.get("PADIFLOW_QC_SOSOH_HASIL_RUST","1")=="1" and _QC_CAPABILITY and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 async def mulai():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES
-    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST','1')!='1') or _PROSES is not None:return
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES,_QC_CAPABILITY
+    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_HASIL_RUST','1')!='1') or _PROSES is not None:return
     from app.config import settings
     from app.web.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -68,6 +70,7 @@ async def mulai():
                     resumes=d.get('lanjutkan_jenis',[])
                     if not isinstance(resumes,list) or any(not isinstance(k,str) for k in resumes):raise ValueError('Writer resume capabilities invalid')
                     _RESUME_CAPABILITIES=set(resumes) & {'giling','penyosohan','pengeringan'}
+                    _QC_CAPABILITY=d.get("qc_sosoh_hasil_v1") is True
                     _READY=True
                     for jenis in ('giling','penyosohan','pengeringan'):
                         if siap(jenis):log.info('Jeda kondisi %s: writer Rust siap',jenis)
@@ -77,15 +80,16 @@ async def mulai():
                     if siap_lanjutkan_giling():log.info('Jeda lanjutkan giling: writer Rust siap')
                     if siap_lanjutkan_sosoh():log.info('Jeda lanjutkan penyosohan: writer Rust siap')
                     if siap_lanjutkan_pengeringan():log.info('Jeda lanjutkan pengeringan: writer Rust siap')
+                    if siap_qc_sosoh_hasil():log.info('QC hasil sosoh: writer Rust siap')
                     return
             except (httpx.HTTPError,ValueError):pass
             await asyncio.sleep(.1)
     except (OSError,ValueError):pass
     await tutup()
 async def tutup():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES,_QC_CAPABILITY
     p,c=_PROSES,_KLIEN
-    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set();_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set()
+    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set();_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set();_QC_CAPABILITY=False
     if c is not None:await c.aclose()
     if p is not None and p.returncode is None:
         with suppress(ProcessLookupError):p.terminate()

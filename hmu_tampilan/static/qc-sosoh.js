@@ -13,7 +13,7 @@
   var galat = form.querySelector('[data-qc-galat]');
   var identitas = form.querySelector('[data-qc-identitas]');
   var kabar = form.querySelector('[data-qc-kabar]');
-  var id = null, sibuk = false, kiriman = null;
+  var id = null, sibuk = false, kiriman = null, hasilPending = null;
   function pasang(target, jenis, fn) {
     if (window.PINDAH) PINDAH.pasang(target, jenis, fn);
     else target.addEventListener(jenis, fn);
@@ -31,10 +31,10 @@
   }
   function kunci(on) {
     sibuk = on;
-    pilihan.disabled = on;
-    hasil.disabled = on || !id;
+    pilihan.disabled = on || !!hasilPending;
+    hasil.disabled = on || !id || !!hasilPending;
     simpan.disabled = on || !id;
-    root.querySelectorAll('[data-qc-lengkapi],[data-qc-nanti],[data-qc-baru]').forEach(function (b) { b.disabled = on; });
+    root.querySelectorAll('[data-qc-lengkapi],[data-qc-nanti],[data-qc-baru]').forEach(function (b) { b.disabled = on || !!hasilPending; });
   }
   async function kirim(url, body) {
     if (window.SESIFORM && !SESIFORM.periksa()) throw Error('Sesi berubah. Masuk dengan akun pembuka formulir ini.');
@@ -45,7 +45,7 @@
         headers:{'Content-Type':'application/json','X-CSRF-Token':token ? token.dataset.token : ''}, body:JSON.stringify(body)});
       var j = await r.json();
       if (window.SESIFORM && !SESIFORM.periksa()) throw Error('Sesi berubah saat menyimpan. Periksa riwayat sebelum mengulang.');
-      if (!r.ok) throw Error(typeof j.detail === 'string' ? j.detail : 'Periksa nilai pemeriksaan dan coba kembali.');
+      if (!r.ok) {var err=Error(typeof j.detail === 'string' ? j.detail : 'Periksa nilai pemeriksaan dan coba kembali.');err.status=r.status;throw err;}
       return j;
     } finally { clearTimeout(timeout); }
   }
@@ -98,7 +98,9 @@
     e.preventDefault();
     if (sibuk || !id) return;
     galat.textContent = '';
-    var body = {sampel_id:id}, ada = false;
+    var replay=!!hasilPending;
+    var body = replay ? JSON.parse(JSON.stringify(hasilPending)) : {sampel_id:id}, ada = false;
+    if(!replay){
     for (var key of ['kadar_air','broken_persen','md','transparant','whiteness']) {
       var raw = form.elements[key].value.trim().replace(',', '.');
       var n = raw === '' ? null : Number(raw);
@@ -115,9 +117,16 @@
       if (body[nama]) ada = true;
     }
     if (!ada) { galat.textContent = 'Isi minimal satu hasil pemeriksaan.'; return; }
+    }
     kunci(true);
-    try { await kirim('/api/actions/qc-sosoh', body); segarkan(); }
-    catch (err) { galat.textContent = err.name === 'AbortError' ? 'Jaringan terputus. Periksa riwayat; isian tetap tersedia.' : err.message; kunci(false); }
+    try {
+      var result;
+      if(replay){var status=await kirim('/api/actions/status-qc-sosoh',body);if(status.state==='saved')result=status.hasil;else if(status.state!=='absent')throw TypeError('Status hasil QC belum pasti');}
+      if(!result){hasilPending=JSON.parse(JSON.stringify(body));result=await kirim('/api/actions/qc-sosoh'+(replay?'?ulang_hasil=1':''),body);}
+      if(!result||result.ok!==true)throw TypeError('Hasil QC belum terkonfirmasi');
+      hasilPending=null;segarkan();
+    }
+    catch (err) {if(!replay&&err.status>=400&&err.status<500)hasilPending=null;galat.textContent=hasilPending?'Simpan belum terkonfirmasi. Isian tetap utuh. Tekan Simpan hasil QC untuk membaca status sebelum mencoba lagi.':err.message;kunci(false);}
   });
   if (location.hash === '#qc-sosoh' && root.querySelector('[data-qc-baru]')) buka();
 })();

@@ -1,0 +1,252 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow QC Sosoh result writer",
+    "version": "1.0.0",
+    "description": "Complete one existing immutable QC sample; no cycle closure, output, stock, allocation or weight writes. Existing Admin financial permission and fitur_mutu gate remain. One result timestamp/actor and one atomic audit; primary duplicate submission remains Native 400, not silent overwrite."
+  },
+  "paths": {
+    "/api/actions/qc-sosoh": {
+      "post": {
+        "operationId": "simpanHasilQcSosohV1",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sampel_id"
+                ],
+                "properties": {
+                  "kadar_air": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..100"
+                  },
+                  "broken_persen": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..100"
+                  },
+                  "md": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..9999999999.99"
+                  },
+                  "transparant": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..9999999999.99"
+                  },
+                  "whiteness": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..9999999999.99"
+                  },
+                  "sampel_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "catatan_lab": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical committed result or read-only saved/absent status"
+          },
+          "400": {
+            "description": "Native validation, cancelled/unknown/already-filled sample; no write"
+          },
+          "403": {
+            "description": "Effective role/session/company/CSRF denied"
+          },
+          "409": {
+            "description": "Status belongs to different actor or normalized result; no write"
+          },
+          "422": {
+            "description": "Existing strict HasilReq validation"
+          },
+          "503": {
+            "description": "Result uncertain; read status, never switch writer after dispatch"
+          }
+        },
+        "parameters": [
+          {
+            "name": "ulang_hasil",
+            "in": "query",
+            "schema": {
+              "const": "1"
+            },
+            "description": "After uncertain dispatch: status first, identical payload only; unavailable Rust must fail closed without Native fallback."
+          }
+        ]
+      }
+    },
+    "/api/actions/status-qc-sosoh": {
+      "post": {
+        "operationId": "statusHasilQcSosohV1",
+        "security": [
+          {
+            "session": [],
+            "csrf": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sampel_id"
+                ],
+                "properties": {
+                  "kadar_air": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..100"
+                  },
+                  "broken_persen": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..100"
+                  },
+                  "md": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..9999999999.99"
+                  },
+                  "transparant": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..9999999999.99"
+                  },
+                  "whiteness": {
+                    "type": [
+                      "string",
+                      "number",
+                      "null"
+                    ],
+                    "description": "Decimal text accepts comma; server ROUND_HALF_UP to 0.01. Bounds 0..9999999999.99"
+                  },
+                  "sampel_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "catatan_lab": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Canonical committed result or read-only saved/absent status"
+          },
+          "400": {
+            "description": "Native validation, cancelled/unknown/already-filled sample; no write"
+          },
+          "403": {
+            "description": "Effective role/session/company/CSRF denied"
+          },
+          "409": {
+            "description": "Status belongs to different actor or normalized result; no write"
+          },
+          "422": {
+            "description": "Existing strict HasilReq validation"
+          },
+          "503": {
+            "description": "Result uncertain; read status, never switch writer after dispatch"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "produksi_sesi"
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token"
+      }
+    }
+  },
+  "x-internal-contract": {
+    "routes": [
+      "/api/v1/qc-sosoh/hasil",
+      "/api/v1/qc-sosoh/status-hasil"
+    ],
+    "proof_namespace": "/qc-sosoh/hasil#<simpan-v1|status-v1>:<payload-sha256>",
+    "abilities": [
+      "qc-sosoh-hasil:simpan",
+      "qc-sosoh-hasil:status"
+    ],
+    "auth_source": "Server session/account/grant and fixed company/room; never user-supplied actor/tenant",
+    "readiness": "qc_sosoh_hasil_v1=true",
+    "flag": "PADIFLOW_QC_SOSOH_HASIL_RUST",
+    "fallback": "Native only before sending; capability absent, flag off or special Decimal not representable identically. Canonical read-only status remains on flag rollback.",
+    "status_match": [
+      "immutable sample ID",
+      "same result actor",
+      "all five normalized Decimal values",
+      "trimmed note"
+    ],
+    "new_schema": false
+  }
+}

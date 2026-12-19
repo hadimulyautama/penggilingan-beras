@@ -189,6 +189,12 @@
         if (window.PINDAH && !lembarSedangTerbuka()) { PINDAH.lupakan(); PINDAH.segarkan(); }
       }
       if(url === "/api/actions/masukkan-broken-silo" && r.status >= 500) throw new TypeError("Hasil pemindahan broken belum terkonfirmasi");
+      if (/^\/api\/actions\/(?:qc-sosoh|status-qc-sosoh)(?:[?]|$)/.test(url)) {
+        var qcError = Error(String(j.detail || ("Gagal disimpan (HTTP " + r.status + ")")));
+        qcError.status = r.status;
+        qcError.toString = function () { return this.message; };
+        throw qcError;
+      }
       throw (j.detail || ("Gagal disimpan (HTTP " + r.status + ")"));
     }
     /* Sesuatu baru saja tercatat: halaman yang tersimpan di memori kini
@@ -2910,6 +2916,7 @@
 
     // Konfirmasi menyembunyikan formulir asli, bukan membongkarnya. Semua
     // baris tambahan, koma desimal, dan pilihan asinkron tetap milik operator.
+    var qcPendingBody = null;
     var borangAsli = null;
     function kembaliKeBorang() {
       if (!borangAsli) return;
@@ -2931,6 +2938,9 @@
       if(masukkanBeras && (lembar._menyimpan || risikoBeras)) return;
       if(kemasBeras && (lembar._menyimpan || risikoKemas)) return;
       if(masukkanMenir && (lembar._menyimpan || risikoMenir)) return;
+      var qcSosoh = a.id === "qc_sosoh";
+      var qcReplay = qcSosoh && !!qcPendingBody;
+      if(qcReplay) isi=JSON.parse(JSON.stringify(qcPendingBody));
       var hentikanGiling = a.pratinjau_jeda === "hentikan" && /^giling:/.test(String(isi.proses || ""));
       var hentikanSosoh = a.pratinjau_jeda === "hentikan" && /^penyosohan:/.test(String(isi.proses || ""));
       var lanjutkanGiling = a.pratinjau_jeda === "lanjutkan" && /^giling:/.test(String(isi.proses || ""));
@@ -2946,7 +2956,18 @@
       if (kembali) kembali.disabled = true;
       if (tbl) { tbl.disabled = true; tbl.textContent = "Menyimpan…"; }
       try {
-        var hasil = await kirim(a.post, isi);
+        var hasil;
+        if(qcReplay){
+          var statusQc=await kirim("/api/actions/status-qc-sosoh",isi);
+          if(statusQc.state==="saved") hasil=statusQc.hasil;
+          else if(statusQc.state!=="absent") throw new TypeError("Status hasil QC belum pasti");
+        }
+        if(!hasil){
+          if(qcSosoh) qcPendingBody=JSON.parse(JSON.stringify(isi));
+          hasil=await kirim(a.post+(qcReplay?"?ulang_hasil=1":""),isi);
+        }
+        if(qcSosoh&&(!hasil||hasil.ok!==true)) throw new TypeError("Hasil QC belum terkonfirmasi");
+        if(qcSosoh) qcPendingBody=null;
         if ((formKhusus || kondisiPengeringan || hentikanPengeringan || hentikanGiling || hentikanSosoh || lanjutkanGiling || lanjutkanSosoh || lanjutkanPengeringan) && (!hasil || hasil.ok !== true)) throw new TypeError("Hasil simpan belum terkonfirmasi");
         // Tombolnya sendiri yang menjawab: memuat → tercentang, di tempat.
         if (tbl) { tbl.textContent = "✓ Tersimpan"; }
@@ -3041,6 +3062,7 @@
         }
       } catch (e) {
         lembar._menyimpan = false;
+        if(qcSosoh && !qcReplay && e.status>=400 && e.status<500) qcPendingBody=null;
         if (idempotenSamping && e instanceof TypeError &&
             (!window.SESIFORM || SESIFORM.periksa())) {
           // Respons bisa hilang setelah server commit. Isian dan kuncinya
@@ -3058,11 +3080,11 @@
           salahFormulir(lembar, 'Jawaban server belum diterima. Isian tetap utuh. Coba kiriman yang sama; stok tidak akan dipindahkan dua kali.');
           return;
         }
-        if (grup) grup.inert = false;
+        if (grup) grup.inert = qcSosoh && !!qcPendingBody;
         if (kembali) kembali.disabled = false;
         if (!((selesaiGiling || bebaskanGiling || selesaiSosoh || bebaskanSosoh) && e instanceof TypeError)) kembaliKeBorang();
         if (tbl) { tbl.disabled = false; tbl.textContent = labelSimpan; }
-        var pesanGagal = e instanceof TypeError || ((kondisiPengeringan || hentikanPengeringan || hentikanGiling || hentikanSosoh || lanjutkanGiling || lanjutkanSosoh || lanjutkanPengeringan) && /Status penyimpanan belum dapat dipastikan/.test(String(e)))
+        var pesanGagal = (qcSosoh && !!qcPendingBody) || e instanceof TypeError || ((kondisiPengeringan || hentikanPengeringan || hentikanGiling || hentikanSosoh || lanjutkanGiling || lanjutkanSosoh || lanjutkanPengeringan) && /Status penyimpanan belum dapat dipastikan/.test(String(e)))
           ? "Simpan belum terkonfirmasi. Periksa koneksi dan catatan terbaru sebelum mencoba lagi. Isian tetap utuh."
           : "Belum tersimpan. " + String(e);
         if (selesaiKering) {
