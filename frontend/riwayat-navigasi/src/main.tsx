@@ -1,3 +1,4 @@
+import {mountQcGiling} from "./qc-pk-giling";
 import {mountQcDry} from "./qc-gabah-kering";
 import {mountQcSosoh} from "./qc-sosoh";
 import {mountJeda} from "./jeda";
@@ -25,6 +26,7 @@ const roots=new Map<HTMLElement,Root>();
 function mount() {
   mountQcSosoh();
   mountQcDry();
+  mountQcGiling();
   document.documentElement.dataset.qcReactModule="1";
   const bootstrap=document.querySelector<HTMLScriptElement>('script[data-padi-react]');
   if(bootstrap&&bootstrap.dataset.navReact!=="1")return;
