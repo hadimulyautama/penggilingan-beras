@@ -5,6 +5,7 @@ dan master/system/transfer di sini. Konsumen tetap pakai `from app.models import
 """
 from app.database import Base
 from app.penggilingan.gudang1.model_qc_kiriman import QcGabahKiriman
+from app.penggilingan.gudang2.model_qc_kiriman import QcPkLuarKiriman
 from app.penggilingan.gudang2.model_qc import SampelQcSosoh
 from app.models.master import (
     Armada,
@@ -97,6 +98,7 @@ __all__ = [
     "PurchaseBatchQc",
     "PurchaseBatchQcSample",
     "QcGabahKiriman",
+    "QcPkLuarKiriman",
     "DryingLot",
     "DryingLotBatch",
     "DryingMoistureLog",

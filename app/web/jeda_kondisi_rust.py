@@ -9,7 +9,7 @@ log=logging.getLogger(__name__)
 _PROSES=_KLIEN=_KUNCI=_INSTANCE=None
 _READY=False
 _CAPABILITIES=set()
-_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set();_QC_CAPABILITY=False;_QC_SAMPLE_CAPABILITY=False;_QC_CANCEL_CAPABILITY=False;_QC_GABAH_CAPABILITY=False
+_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set();_QC_CAPABILITY=False;_QC_SAMPLE_CAPABILITY=False;_QC_CANCEL_CAPABILITY=False;_QC_GABAH_CAPABILITY=False;_QC_PK_LUAR_CAPABILITY=False
 def aktif(jenis='giling'):
     flag={'giling':'PADIFLOW_JEDA_KONDISI_RUST','penyosohan':'PADIFLOW_JEDA_KONDISI_SOSOH_RUST','pengeringan':'PADIFLOW_JEDA_KONDISI_PENGERINGAN_RUST'}.get(jenis)
     return bool(flag and os.environ.get(flag,'1')=='1')
@@ -39,9 +39,11 @@ def siap_qc_sosoh_batal():
     return bool(os.environ.get("PADIFLOW_QC_SOSOH_BATAL_RUST","1")=="1" and _QC_CANCEL_CAPABILITY and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 def siap_qc_gabah_kering():
     return bool(os.environ.get('PADIFLOW_QC_GABAH_KERING_WRITE_RUST','1')=='1' and _QC_GABAH_CAPABILITY and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
+def siap_qc_pk_luar():
+    return bool(os.environ.get('PADIFLOW_QC_PK_LUAR_WRITE_RUST','1')=='1' and _QC_PK_LUAR_CAPABILITY and _READY and _KLIEN is not None and _PROSES is not None and _PROSES.returncode is None)
 async def mulai():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES,_QC_CAPABILITY,_QC_SAMPLE_CAPABILITY,_QC_CANCEL_CAPABILITY,_QC_GABAH_CAPABILITY
-    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_HASIL_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_SAMPEL_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_BATAL_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_GABAH_KERING_WRITE_RUST','1')!='1') or _PROSES is not None:return
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES,_QC_CAPABILITY,_QC_SAMPLE_CAPABILITY,_QC_CANCEL_CAPABILITY,_QC_GABAH_CAPABILITY,_QC_PK_LUAR_CAPABILITY
+    if (not any(aktif(k) for k in ('giling','penyosohan','pengeringan')) and os.environ.get('PADIFLOW_JEDA_HENTIKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_GILING_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_HASIL_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_SAMPEL_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_SOSOH_BATAL_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_GABAH_KERING_WRITE_RUST','1')!='1' and os.environ.get('PADIFLOW_QC_PK_LUAR_WRITE_RUST','1')!='1') or _PROSES is not None:return
     from app.config import settings
     from app.web.security import _kunci
     from hmu_identitas.ruang_data import klaim_sesi
@@ -80,6 +82,7 @@ async def mulai():
                     _QC_SAMPLE_CAPABILITY=d.get("qc_sosoh_sampel_v1") is True
                     _QC_CANCEL_CAPABILITY=d.get("qc_sosoh_batal_v1") is True
                     _QC_GABAH_CAPABILITY=d.get("qc_gabah_kering_write_v1") is True
+                    _QC_PK_LUAR_CAPABILITY=d.get("qc_pk_luar_write_v1") is True
                     _READY=True
                     for jenis in ('giling','penyosohan','pengeringan'):
                         if siap(jenis):log.info('Jeda kondisi %s: writer Rust siap',jenis)
@@ -93,15 +96,16 @@ async def mulai():
                     if siap_qc_sosoh_sampel():log.info('QC sampel sosoh: writer Rust siap')
                     if siap_qc_sosoh_batal():log.info('QC batal sosoh: writer Rust siap')
                     if siap_qc_gabah_kering():log.info('QC gabah kering: writer Rust siap')
+                    if siap_qc_pk_luar():log.info('QC PK luar: writer Rust siap')
                     return
             except (httpx.HTTPError,ValueError):pass
             await asyncio.sleep(.1)
     except (OSError,ValueError):pass
     await tutup()
 async def tutup():
-    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES,_QC_CAPABILITY,_QC_SAMPLE_CAPABILITY,_QC_CANCEL_CAPABILITY,_QC_GABAH_CAPABILITY
+    global _PROSES,_KLIEN,_KUNCI,_INSTANCE,_READY,_CAPABILITIES,_HALT_CAPABILITIES,_RESUME_CAPABILITIES,_QC_CAPABILITY,_QC_SAMPLE_CAPABILITY,_QC_CANCEL_CAPABILITY,_QC_GABAH_CAPABILITY,_QC_PK_LUAR_CAPABILITY
     p,c=_PROSES,_KLIEN
-    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set();_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set();_QC_CAPABILITY=False;_QC_SAMPLE_CAPABILITY=False;_QC_CANCEL_CAPABILITY=False;_QC_GABAH_CAPABILITY=False
+    _PROSES=_KLIEN=_KUNCI=_INSTANCE=None;_READY=False;_CAPABILITIES=set();_HALT_CAPABILITIES=set();_RESUME_CAPABILITIES=set();_QC_CAPABILITY=False;_QC_SAMPLE_CAPABILITY=False;_QC_CANCEL_CAPABILITY=False;_QC_GABAH_CAPABILITY=False;_QC_PK_LUAR_CAPABILITY=False
     if c is not None:await c.aclose()
     if p is not None and p.returncode is None:
         with suppress(ProcessLookupError):p.terminate()

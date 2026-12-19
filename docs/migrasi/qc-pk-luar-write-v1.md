@@ -1,0 +1,15 @@
+# Catat kualitas PK luar v1
+
+Pintu operator tetap Mutu & QC → Catat kualitas PK luar, termasuk tautan dari stok PK luar. Formulir, pilihan, label, aturan persentase >0 sampai 100, tiga klasifikasi wajib, dan pesan hasil tetap. Pencatatan QC dipindahkan ke Laravel for Rust (presentation/business/persistence); UI dan penulis proses lain tetap existing. Tidak ada aksi Tutup baru.
+
+Satu intent formulir membawa kunci acak stabil. Sesi server menurunkan perusahaan, ruang, aktor, versi akun dan izin; browser tidak memberi otoritas. Proof terikat namespace, tujuan dan byte payload. Server Rust memeriksa akun, akses produk/perusahaan dan peran lagi, lalu memegang lock kunci dan batch di satu transaksi PostgreSQL. Log QC, tujuh snapshot mutu, keputusan properti terima yang sudah berlaku, satu audit existing dan receipt disimpan atomik. Bobot, harga lama, sumber/lot/KS-KL, stok, timbangan, hasil dan penutupan proses tidak ditulis.
+
+Numeric(5,2) memakai konversi IEEE-754 penuh yang setara asyncpg Decimal(float). Snapshot membaca seluruh log, termasuk asal_lama; NULL bukan nol dan klasifikasi historis tak dikenal tidak ikut rata-rata. Rata-rata kategori memakai numeric PostgreSQL, dengan nilai tengah ke kategori lebih kotor; catatan kosong tidak menghapus catatan terakhir yang berisi. Kolom harga/verifikasi lama selain keputusan terima dan snapshot QC tidak ditulis. Timestamp berasal dari server.
+
+Retry identik menghasilkan hasil putaran semula; kunci sama dengan isi/aktor berbeda ditolak 409. Kunci baru dengan nilai QC sama tetap putaran baru. Timeout atau hasil rusak tidak menjalankan penulis Native kedua. Formulir membekukan isi pending dan memakai endpoint status dengan kunci sama; saved memulihkan hasil, absent baru boleh mengirim ulang intent itu. Receipt tidak dibuat dari histori lama. Pembatalan QC existing dapat menghapus log seperti semula; replay intent lama tidak membuat ulang log yang dibatalkan.
+
+`PADIFLOW_QC_PK_LUAR_WRITE_RUST=0` memilih Native sebelum dispatch dan memakai receipt atomik yang sama. Default aktif hanya bila binary baru, readiness tabel dan pin sumber cocok. Binary lama/source mismatch memilih Native sebelum kiriman. Permintaan lama tanpa kunci tetap Native. Rollback mempertahankan skema0138 dan memakai aplikasi yang memahami receipt; jangan downgrade ke entrypoint0137 atau menghapus receipt yang terpakai. Migrasi turun menolak tabel receipt berisi. Tidak ada fallback setelah commit ambigu.
+
+Catat QC Giling tetap Native: pintu operator giling_ringkas memegang lock proses dan silo sambil memvalidasi sidik berisi saldo/sumber. Memindahkan RPC di bawah lock terpisah akan deadlock, sedangkan melepas lock menimbulkan celah snapshot. Paket ini tidak menyentuh batas transaksi itu atau penulis stok. Pembaca PK Luar, navigasi/auth, formulir presentasi dan pembatalan QC tetap Native. Empat panel Giling React/Rust dari #186 tetap terpisah.
+
+Bukti rilis wajib memakai fixture dua perusahaan, oracle Native, retry/paralel/status/rollback, isolasi/izin, kegagalan transaksi serta WebKit nyata HP/desktop dari menu existing. Uji sintetis tidak dinyatakan sebagai latensi produksi.
