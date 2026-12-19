@@ -331,7 +331,8 @@ async def _is_wh_operator(user: User, kode_fungsi: str) -> bool:
         return False
     from sqlalchemy import select
     from app.models import Warehouse
-    async with SessionLocal() as db:
+    from app.web.qc_navigasi_sesi import baca_gudang
+    async with baca_gudang(user, SessionLocal) as db:
         wid = (
             await db.execute(
                 select(Warehouse.id).where(Warehouse.kode_fungsi == kode_fungsi,

@@ -300,8 +300,11 @@ async def render_laci(request: Request, nama: str, **konteks):
         konteks["kembali"] = kembali_kerja
 
     akun = getattr(request.state, "akun", None)
+    qc_detail = (request.method == 'GET' and nama_asal == 'qc_sosoh_riwayat.html'
+                 and 'qc_sosoh' in konteks
+                 and request.url.path.startswith('/riwayat-qc/beras-hasil-sosoh/'))
     return render(request, nama,
-                  **{**await lencana(akun.user if akun else None), **konteks})
+                  **{**await lencana(akun.user if akun else None, qc_detail=qc_detail), **konteks})
 
 
 def redirect(tujuan: str) -> RedirectResponse:
