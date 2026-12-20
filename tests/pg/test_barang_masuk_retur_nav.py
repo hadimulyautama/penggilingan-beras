@@ -6,13 +6,14 @@ import pytest
 from bs4 import BeautifulSoup
 from playwright.async_api import expect
 from app.web import navigasi_utama
-from tests.pg.test_barang_masuk_satu_hal import mode, fingerprint
+from tests.pg.test_barang_masuk_satu_hal import mode, fingerprint, fixture_space
 from tests.pg.test_konsolidasi_pekerjaan import lengkap, stok_lengkap, sosoh_jasa
 from tests.pg.test_tiket_antrean_produksi import _klien
 from tests.pg.test_barang_masuk_bertahap_browser import peramban
 from tests.pg.test_barang_masuk_pencarian import seed
 
 def test_incoming_family_has_two_destinations_without_requiring_list_context():
+    assert os.environ.get('HMU_COMPANY_ID') and os.environ.get('HMU_RUANG_DATA')
     for path in ('/barang-masuk','/riwayat-retur-supplier','/riwayat-retur-supplier/123'):
         for status in ('belum','diterima',None):
             context={'status':status}
