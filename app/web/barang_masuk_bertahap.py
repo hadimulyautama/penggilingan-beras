@@ -1,5 +1,7 @@
 """Descriptor baca daftar; layanan/filter dan writer tetap milik jalur native."""
 
+from urllib.parse import urlencode
+
 KOLOM = {
     'belum': ['Nama / tiket', 'Status', 'Komoditas', 'Nopol / Supir', 'Berat', 'Tindakan'],
     'diterima': ['Nama / tiket', 'Status', 'Barang', 'Armada', 'Bobot diterima', 'Penerimaan', 'Tindakan'],
@@ -11,7 +13,7 @@ def parameter(request):
     from app.web.stok_navigasi import pelanggan_diminta
     from app.services.kelompok_kerja import JENIS_BARANG
 
-    return dict(status=pilihan(request, 'status', {'belum', 'diterima'}, 'belum'),
+    return dict(status='diterima',
                 jenis=pilihan(request, 'jenis', dict(JENIS_BARANG)),
                 pemilik=pilihan(request, 'kepemilikan', {'jasa', 'pabrik'}),
                 gudang=pilihan(request, 'gudang', {'g1', 'g2'}),
@@ -39,6 +41,9 @@ def selesai(response, unavailable=False):
 
 
 async def kerangka(request, akun, konteks):
+    if request.query_params.get('bm_utuh') == '1':
+        from app.web.barang_masuk_pencarian import halaman
+        return await halaman(request, akun)
     from app.services.barang_masuk_daftar import ukuran_diterima
     from app.services.kelompok_kerja import JENIS_BARANG
     from app.web.halaman_bertahap import penanda
@@ -50,13 +55,13 @@ async def kerangka(request, akun, konteks):
     # jumlah tidak direka atau dibaca dari koleksi sebelum GET data selesai.
     response = render(request, 'barang_masuk_pencarian.html',
         layar='barang_masuk', **{k: v for k, v in p.items() if k != 'pid'},
-        jenis_barang=JENIS_BARANG, gagal=False, bm_loading=True,
+        jenis_barang=JENIS_BARANG, gagal=False, bm_loading=True, BM_SATU_HALAMAN=True,
         jumlah=None, total_belum=None, total_diterima=None,
         menunggu=[], riwayat=[], meta_tiket={}, nama_saring=[],
         pelanggan_saring='', halaman=1, halaman_akhir=1,
         batas=ukuran_diterima(request.query_params.get('batas')),
         href=lambda **q: tautan(request, '/barang-masuk', **q),
-        buka='', nilai='', BM_STAMP=penanda(request, akun, 'barang-masuk'),
+        buka='', nilai='', BM_NATIVE_URL='/barang-masuk?'+urlencode({**dict(request.query_params),'bm_utuh':'1'}), BM_STAMP=penanda(request, akun, 'barang-masuk'),
         BM_DATA_URL='/api/halaman-bertahap/barang-masuk' +
                     ('?' + request.url.query if request.url.query else ''),
         **metadata(request, akun),

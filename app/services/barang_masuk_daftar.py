@@ -127,7 +127,9 @@ def _pola(q):
 
 
 async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', pid=None,
-                 cari='', pemasok='', halaman=1, user=None, batas=None):
+                 cari='', pemasok='', halaman=1, user=None, batas=None, hitung_menunggu=True):
+    if type(hitung_menunggu) is not bool or (status == 'belum' and not hitung_menunggu):
+        raise ValueError('Pembacaan antrean tidak diaktifkan untuk panggilan ini.')
     from app.services import setelan
     tol=await setelan.toleransi_nota_persen(db)
     p = dict(tol_persen=tol,jenis=jenis,pemilik=pemilik,gudang=gudang,pid=pid,
@@ -136,7 +138,9 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
     terbatas=user is not None and not P.admin_keatas(user.role)
     p['lokasi_id']=user.default_warehouse_id if terbatas else None
     from app.services.jenis_hasil_samping import nama_timbang_sql
-    bases = {'belum':dasar_belum(g1,g2,admin),'diterima':dasar_diterima(g1,g2,terbatas)}
+    bases = {'diterima':dasar_diterima(g1,g2,terbatas)}
+    if hitung_menunggu:
+        bases = {'belum':dasar_belum(g1,g2,admin), **bases}
     bases = {k:v.replace('j.nama',nama_timbang_sql()) for k,v in bases.items()}
     totals = {}
     for key,base in bases.items():
@@ -188,5 +192,5 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
         meta={r.kode:dict(r._mapping) for r in rows}
         for c in cards:c.gudang=meta.get(c.kode,{}).get('gudang',c.gudang)
     return dict(menunggu=cards,riwayat=history,meta_tiket=meta,nama_saring=names,
-                total_belum=totals['belum'],total_diterima=totals['diterima'],
+                total_belum=totals.get('belum'),total_diterima=totals['diterima'],
                 jumlah=count,halaman=page,halaman_akhir=last,batas=ukuran)
