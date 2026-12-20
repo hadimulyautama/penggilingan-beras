@@ -38,7 +38,6 @@ async def baca(db, tid, user, lihat=None):
     catatan = []
     for c in sumber:
         lokasi, _, petugas = await masuk.rincian_lokasi(db, [c], petugas=petugas_banyak)
-        qc = await masuk.hasil_qc(db, [c])
         pesanan = await db.get(Jasa, c['jasa_id']) if c['jasa_id'] else None
         catatan.append(dict(
             id=c['id'], model=c['model'], kode=c['kode'], pemilik=c['pemilik'],
@@ -48,7 +47,6 @@ async def baca(db, tid, user, lihat=None):
             sementara=c['sumber_berat'] in ('menunggu', 'perkiraan'),
             waktu=c['waktu'].isoformat() if c['waktu'] else None,
             petugas=petugas.get(c['petugas_id']), lokasi=lokasi,
-            qc=[dict(status=q['status'],putaran=q['putaran']) for q in qc],
         ))
     berat, keterangan = masuk.bobot_diterima(sumber)
     # Pesanan kepala tiket bukan pengganti pemilik masing-masing catatan.
