@@ -21,10 +21,10 @@ def siapkan(request, konteks):
     if path != '/barang-masuk' and not retur:
         return
     detail = retur and path != '/riwayat-retur-supplier'
-    aktif = 'retur-supplier' if retur else ('diterima' if konteks.get('status') == 'diterima' else 'belum')
+    aktif = 'retur-supplier' if retur else 'diterima'
     tautan = konteks.get('href') if not retur else None
     tabs = []
-    bagian = [('diterima', 'Diterima')] if path == '/barang-masuk' and konteks.get('BM_SATU_HALAMAN') else [('belum', 'Belum diterima'), ('diterima', 'Diterima')]
+    bagian = [('diterima', 'Diterima')]
     for kunci, nama in bagian:
         url = tautan(status=kunci, halaman='') if tautan else '/barang-masuk?status=' + kunci
         t = dict(kunci=kunci, nama=nama, href=url, boleh=True, alamat=[])
