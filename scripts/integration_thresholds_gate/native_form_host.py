@@ -4,13 +4,13 @@ Source fetch is bounded to immutable public GitHub files. No fallback on denial.
 import hashlib,importlib.util,json,os,re,secrets,shutil,signal,sys,time,urllib.request,urllib.error,urllib.parse
 from pathlib import Path
 REPOSITORY='hadimulyautama/penggilingan-beras';BRANCH='refs/heads/codex/padiflow-integration-thresholds-image-v1';WORKFLOW='.github/workflows/uji-rust-pelanggan.yml'
-PARENT='76d53828f767f75b1094eff1ef45568c9d664e85';MAIN='5be8b8f32caf401da7bbdbc060a56577b1aba240'
+PARENT='3c21c69b5284abf974d362ef30719c583992568b';SOURCE='76d53828f767f75b1094eff1ef45568c9d664e85';MAIN='5be8b8f32caf401da7bbdbc060a56577b1aba240'
 PREFIX='scripts/integration_thresholds_gate/'
 HELPER_SHA='e9de8a6be483b8cd5f60095a9c2dc2c48303058b658ad235cf5b22b03e55d35b'
 BUILDKIT='moby/buildkit@sha256:8733a13224e377fe2559853a728b8fe73f07aa810a159bfd8120b0e83750c483'
 FORM_SHA='9d775012ef9f3acdc354efc440d55e4af918e11512eb419f616055e29f03962d'
 # Updated from the sealed local proposal, not obtained from render data.
-SUPPORT={'native_form_probe.py': 'd9fc8d75864bd02d95397445cd0dfff7b393bad7b3725cab9fec68e66bc010d1', 'render_public_form.py': '7ac90d1bf5e4a5fcf13c3944a3c89386ba6cc593271fc6bba5f71d90fad62beb', 'SOURCE-PINS.json': '4dd43f86b067493bc15bb3965b1684570f895d99a4c3d84e0d177d6106cbf7a9', 'native-form-qa.Dockerfile': '79f4c5e8044b0a0bc6a389d6e5fcbc88358c91d6efabee3c72ac0cf1717c4472', 'native-form-requirements.txt': '3540f76472bce024a4677d7705e06f0420316ac598208c51a154fdcde1205f2e'}
+SUPPORT={'native_form_probe.py': '7526aecf0d222800ea63207ae228c45a595419506a45f6e541076931678b19dd', 'render_public_form.py': '7ac90d1bf5e4a5fcf13c3944a3c89386ba6cc593271fc6bba5f71d90fad62beb', 'SOURCE-PINS.json': '4dd43f86b067493bc15bb3965b1684570f895d99a4c3d84e0d177d6106cbf7a9', 'native-form-qa.Dockerfile': '79f4c5e8044b0a0bc6a389d6e5fcbc88358c91d6efabee3c72ac0cf1717c4472', 'native-form-requirements.txt': '3540f76472bce024a4677d7705e06f0420316ac598208c51a154fdcde1205f2e'}
 class Failure(Exception):pass
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
@@ -46,13 +46,11 @@ def provenance(head,own):
  main=public_json('/git/ref/heads/main');branch=public_json('/git/ref/heads/'+BRANCH.removeprefix('refs/heads/'));commit=public_json('/git/commits/'+head);diff=public_json('/compare/'+PARENT+'...'+head)
  if main.get('object',{}).get('sha')!=MAIN or branch.get('object',{}).get('sha')!=head:raise Failure('REF_MOVED')
  if commit.get('sha')!=head or [p.get('sha') for p in commit.get('parents',[])]!=[PARENT]:raise Failure('PARENT')
- expected={WORKFLOW,PREFIX+'native_form_host.py'}|{PREFIX+n for n in SUPPORT}
+ expected={WORKFLOW,PREFIX+'native_form_host.py',PREFIX+'native_form_probe.py'}
  files=diff.get('files',[])
  if diff.get('ahead_by')!=1 or diff.get('behind_by')!=0 or diff.get('total_commits')!=1 or len(files)!=len(expected) or {r.get('filename') for r in files}!=expected:raise Failure('PATH_SCOPE')
  for row in files:
-  if row['filename']==WORKFLOW:
-   if row.get('status')!='modified':raise Failure('WORKFLOW_DELTA')
-  elif row.get('status')!='added':raise Failure('QA_PATH_STATUS')
+  if row.get('status')!='modified':raise Failure('QA_PATH_STATUS')
  row=next(r for r in files if r['filename']==PREFIX+'native_form_host.py')
  if row.get('sha')!=hashlib.sha1(b'blob '+str(len(own)).encode()+b'\0'+own).hexdigest():raise Failure('HOST_BLOB')
  return commit['tree']['sha']
@@ -65,7 +63,17 @@ def sanitize(value):
  for r in value.get('cases',[]):
   if r.get('case') not in ('exact_decimal','invalid_step_control') or type(r.get('passed')) is not bool:raise ValueError('CASE_SCOPE')
   row={'case':r['case'],'passed':r['passed']}
-  if type(r.get('post_count')) is int and r['post_count'] in (0,1):row['post_count']=r['post_count']
+  for key in ('click_started','click_returned','response_wait_started','response_seen','server_count_measurable','post_state_available','context_closed','skipped_budget'):
+   if key in r:
+    if type(r[key]) is not bool:raise ValueError('CASE_MARKER_SHAPE')
+    row[key]=r[key]
+  for key in ('post_count','post_total_delta'):
+   v=r.get(key)
+   if v is not None and (type(v) is not int or not 0<=v<=100):raise ValueError('POST_COUNTER_SHAPE')
+   row[key]=v
+  for key in ('click_error','response_wait_error','case_error','post_state_error'):
+   if key in r:row[key]=r[key] if r[key] in (None,'TimeoutError','AssertionError','Error','TargetClosedError','CancelledError','OSError','other_exception') else 'other_exception'
+  row['failure_stage']=r.get('failure_stage') if r.get('failure_stage') in (None,'prepare','click','response','context_close','post_state','assertion') else 'unknown_stage'
   row['native_post_events']=[v for v in r.get('native_post_events',[])[:4] if v in ('started','failed')]
   for k in ('before_click','after_click'):
    v=r.get(k)
@@ -91,8 +99,8 @@ def complete_mechanism(safe):
  cases=safe['cases']
  if len(cases)!=2 or {r['case'] for r in cases}!={'exact_decimal','invalid_step_control'}:return False
  for r in cases:
-  if not r['passed'] or r.get('post_count')!=(1 if r['case']=='exact_decimal' else 0):return False
-  if r['case']=='exact_decimal' and not (r.get('before_click',{}).get('form_valid') and r.get('before_click',{}).get('submit_owner_matches') and len(r.get('post_facts',{}))==7 and all(r['post_facts'].values())):return False
+  if not r['passed'] or r.get('post_count')!=(1 if r['case']=='exact_decimal' else 0) or r.get('post_total_delta')!=r.get('post_count') or not all(r.get(k) for k in ('click_started','click_returned','server_count_measurable','post_state_available','context_closed')) or any(r.get(k) for k in ('click_error','case_error','skipped_budget')):return False
+  if r['case']=='exact_decimal' and not (r.get('response_wait_started') and r.get('response_seen') and not r.get('response_wait_error') and r.get('before_click',{}).get('form_valid') and r.get('before_click',{}).get('submit_owner_matches') and len(r.get('post_facts',{}))==7 and all(r['post_facts'].values())):return False
   if r['case']=='invalid_step_control' and not (r.get('after_click',{}).get('quantity_step_mismatch') and r.get('after_click',{}).get('form_valid') is False):return False
  return True
 def render_public_form_validity():return ('valueMissing','typeMismatch','patternMismatch','tooLong','tooShort','rangeUnderflow','rangeOverflow','stepMismatch','badInput','customError')
@@ -126,7 +134,7 @@ def gate_type(module):
    owner='pf-native-'+os.environ['GITHUB_RUN_ID']+'-1-'+secrets.token_hex(8)
    self.state=dict(owner=owner,deadline=time.time()+390,initial_free=free,head=os.environ['GITHUB_SHA'],tree=tree,containers=[],networks=[],images=[],builder=None,results=[],run_complete=False);self.save()
    self.docker('info','--format','{{.ServerVersion}}');self.docker('buildx','version')
-   self.emit('native_form_preflight',{'head':self.state['head'],'tree':tree,'parent':PARENT,'source_commit':PARENT,'initial_free_bytes':free,'application_build':False,'postgres':False})
+   self.emit('native_form_preflight',{'head':self.state['head'],'tree':tree,'parent':PARENT,'source_commit':SOURCE,'initial_free_bytes':free,'application_build':False,'postgres':False})
   def build_qa(self):
    self.phase='qa_browser_build';self.track_pinned_pull(BUILDKIT);owner=self.state['owner'];builder=owner+'-builder'
    _,names=self.docker('buildx','ls','--format','{{.Name}}');_,volumes=self.docker('volume','ls','--format','{{.Name}}')
@@ -180,14 +188,14 @@ def bootstrap_source(control):
  head=os.environ['GITHUB_SHA']
  for name,digest in SUPPORT.items():
   data=checked(fetched('https://raw.githubusercontent.com/'+REPOSITORY+'/'+head+'/'+PREFIX+name),digest);(control/name).write_bytes(data)
- helper=control/'gate_helpers.py';helper.write_bytes(checked(fetched('https://raw.githubusercontent.com/'+REPOSITORY+'/'+PARENT+'/'+PREFIX+'gate.py'),HELPER_SHA))
+ helper=control/'gate_helpers.py';helper.write_bytes(checked(fetched('https://raw.githubusercontent.com/'+REPOSITORY+'/'+SOURCE+'/'+PREFIX+'gate.py'),HELPER_SHA))
  manifest=json.loads((control/'SOURCE-PINS.json').read_text())
- if manifest.get('public_source_commit')!=PARENT:raise Failure('SOURCE_COMMIT')
+ if manifest.get('public_source_commit')!=SOURCE:raise Failure('SOURCE_COMMIT')
  source=control/'public-source';source.mkdir()
  for row in manifest['sources']:
   name=row['path'];p=Path(name)
   if p.is_absolute() or '..' in p.parts or str(p)!=name or not name.startswith(('app/web/templates/','app/web/static/','hmu_tampilan/templates/','hmu_tampilan/static/')):raise Failure('SOURCE_PATH')
-  data=checked(fetched('https://raw.githubusercontent.com/'+REPOSITORY+'/'+PARENT+'/'+name),row['sha256']);target=source/p;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
+  data=checked(fetched('https://raw.githubusercontent.com/'+REPOSITORY+'/'+SOURCE+'/'+name),row['sha256']);target=source/p;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
  return helper
 
 def main(mode):
@@ -216,7 +224,7 @@ def main(mode):
    try:clean=gate.cleanup()
    except BaseException:clean=False
   elif root is not None:clean=not (root/'state.json').exists()
-  receipt={'diagnosis_completed':bool(good and clean and failure is None),'release_passed':False,'cleanup_ok':clean,'source_commit':PARENT,'canonical_form_sha256':FORM_SHA,'failure_category':failure,'elapsed_seconds':round(time.monotonic()-started,3),'application_build':False,'postgres':False,'production':False,'protocol_activated':False}
+  receipt={'diagnosis_completed':bool(good and clean and failure is None),'release_passed':False,'cleanup_ok':clean,'source_commit':SOURCE,'canonical_form_sha256':FORM_SHA,'failure_category':failure,'elapsed_seconds':round(time.monotonic()-started,3),'application_build':False,'postgres':False,'production':False,'protocol_activated':False}
   if root is not None:(root/'result.json').write_text(json.dumps(receipt,indent=2)+'\n')
   print('NATIVE_FORM_HOST_RECEIPT '+json.dumps(receipt,separators=(',',':')),flush=True)
   if mode=='cleanup' and clean and root is not None:

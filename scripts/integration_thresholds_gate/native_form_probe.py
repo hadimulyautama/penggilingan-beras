@@ -9,7 +9,13 @@ from urllib.parse import parse_qs,urlsplit
 HERE=Path(__file__).resolve().parent;OUT=Path('/out')
 ORIGIN='http://app.test:9000';PATH='/barang-keluar/1/retur';VALIDITY=('valueMissing','typeMismatch','patternMismatch','tooLong','tooShort','rangeUnderflow','rangeOverflow','stepMismatch','badInput','customError')
 RESULT={'diagnosis_completed':False,'release_passed':False,'app_auth_tested':False,'stock_writer_used':False,'cases':[],'external_categories':[],'browser_closed':False,'server_closed':False,'no_production':True}
-POSTS=[];LOCK=threading.Lock()
+POSTS=[];LOCK=threading.Lock();LABELS=('exact_decimal','invalid_step_control');RESPONSE_SECONDS=3
+def error_category(e):
+ return type(e).__name__ if type(e).__name__ in ('TimeoutError','AssertionError','Error','TargetClosedError','CancelledError','OSError') else 'other_exception'
+def server_snapshot(label):
+ with LOCK:
+  selected=[r['facts'] for r in POSTS if r['case']==label]
+  return {'total':len(POSTS),'matched':len(selected),'unattributed':sum(r['case'] is None for r in POSTS),'facts':dict(selected[-1]) if selected else None}
 def classify_external(url):
  try:
   p=urlsplit(url)
@@ -36,6 +42,8 @@ class Handler(BaseHTTPRequestHandler):
  def respond(self,status,body,content='text/html; charset=utf-8',cookies=False):
   self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store')
   if cookies:
+   label=parse_qs(urlsplit(self.path).query).get('qa_case',[None])[0]
+   if label in LABELS:self.send_header('Set-Cookie','pf_qa_case='+label+'; Path=/; SameSite=Lax; HttpOnly')
    for name,http in [('produksi_csrf',False),('produksi_sesi',True),('produksi_perangkat',True)]:self.send_header('Set-Cookie',name+'=synthetic-diagnosis-only; Path=/; SameSite=Lax'+('; HttpOnly' if http else ''))
   self.end_headers();self.wfile.write(body)
  def do_GET(self):
@@ -49,7 +57,8 @@ class Handler(BaseHTTPRequestHandler):
   length=int(self.headers.get('Content-Length','0'))
   if not 0<length<8192:self.respond(400,b'invalid synthetic payload','text/plain');return
   facts=post_facts(self.rfile.read(length).decode('utf-8'),self.headers.get('Cookie',''))
-  with LOCK:POSTS.append(facts)
+  jar=SimpleCookie();jar.load(self.headers.get('Cookie',''));label=jar['pf_qa_case'].value if 'pf_qa_case' in jar and jar['pf_qa_case'].value in LABELS else None
+  with LOCK:POSTS.append({'case':label,'facts':facts})
   # A fixed observation acknowledgement, never canonical business validation.
   self.respond(200,b'<p role="alert">Synthetic native POST observed</p>')
 class SafeServer(ThreadingHTTPServer):
@@ -64,46 +73,79 @@ async def boundary(page):
   const r=b&&b.getBoundingClientRect(),hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
   return {form_present:!!f,form_valid:!!(f&&f.matches(':valid')),quantity_800_00:!!(q&&q.value==='800.00'),quantity_step_mismatch:!!(q&&q.validity.stepMismatch),submit_owner_matches:!!(b&&b.form===f),submit_disabled:!!(b&&b.disabled),submit_center_hits:!!(b&&hit&&(b===hit||b.contains(hit))),invalid};
  }""")
+def case_budget_available(started):return asyncio.get_running_loop().time()-started<=31.5
+
+async def run_case(browser,label,amount):
+ row={'case':label,'passed':False,'native_post_events':[],'click_started':False,'click_returned':False,'click_error':None,'response_wait_started':False,'response_seen':False,'response_wait_error':None,'post_count':None,'post_total_delta':None,'server_count_measurable':False,'case_error':None,'post_state_available':False,'context_closed':False,'failure_stage':None}
+ RESULT['cases'].append(row);context=page=None;response=None;before=server_snapshot(label);stage='prepare'
+ async def actions():
+  nonlocal context,page,response,stage
+  context=await browser.new_context(viewport={'width':375,'height':812},java_script_enabled=False,service_workers='block')
+  async def fence(route):
+   u=urlsplit(route.request.url)
+   if u.scheme in ('http','https') and (u.hostname!='app.test' or u.port!=9000):RESULT['external_categories'].append(classify_external(route.request.url));await route.abort()
+   else:await route.continue_()
+  await context.route('**/*',fence)
+  def event(request,kind):
+   if request.url.split('?')[0]==ORIGIN+PATH and request.method=='POST':row['native_post_events'].append(kind)
+  context.on('request',lambda request:event(request,'started'));context.on('requestfailed',lambda request:event(request,'failed'))
+  page=await context.new_page();response=asyncio.get_running_loop().create_future()
+  def observe_response(r):
+   if r.url==ORIGIN+PATH and r.request.method=='POST':
+    row['response_seen']=r.status==200
+    if not response.done():response.set_result(r.status==200)
+  page.on('response',observe_response)
+  await page.goto(ORIGIN+PATH+'?tab_detail=barang&qa_case='+label+'#panel-barang',wait_until='domcontentloaded',timeout=4000)
+  form=page.locator('#form-pengajuan-retur');await expect(form).to_be_visible(timeout=2500);await form.locator('input[name=jumlah]').fill(amount,timeout=1500)
+  button=form.get_by_role('button',name='Simpan pengajuan retur',exact=True);await button.scroll_into_view_if_needed(timeout=1500);row['before_click']=await boundary(page)
+  stage='click';row['click_started']=True
+  try:
+   # Normal click and default navigation waiting: no force/no_wait_after override.
+   await button.click(timeout=5000);row['click_returned']=True
+  except Exception as e:row['click_error']=error_category(e);row['failure_stage']='click'
+  if label=='exact_decimal':
+   stage='response';row['response_wait_started']=True
+   try:row['response_seen']=bool(await asyncio.wait_for(asyncio.shield(response),timeout=RESPONSE_SECONDS))
+   except Exception as e:row['response_wait_error']=error_category(e);row['failure_stage']=row['failure_stage'] or 'response'
+ try:await asyncio.wait_for(actions(),timeout=16)
+ except Exception as e:row['case_error']=error_category(e);row['failure_stage']=row['failure_stage'] or stage
+ finally:
+  if page:
+   try:row['after_click']=await asyncio.wait_for(boundary(page),timeout=1.5);row['post_state_available']=True
+   except Exception as e:row['post_state_error']=error_category(e);row['failure_stage']=row['failure_stage'] or 'post_state'
+  if response and not response.done():response.cancel()
+  if context:
+   try:await asyncio.wait_for(context.close(),timeout=2);row['context_closed']=True
+   except Exception as e:row['case_error']=row['case_error'] or error_category(e);row['failure_stage']=row['failure_stage'] or 'context_close'
+  # Actual observer counters are read even when click/response/setup failed.
+  try:
+   after=server_snapshot(label);row['post_total_delta']=after['total']-before['total'];row['server_count_measurable']=after['unattributed']==before['unattributed']
+   row['post_count']=after['matched']-before['matched'] if row['server_count_measurable'] else None
+   if after['facts'] is not None:row['post_facts']=after['facts']
+  except Exception:row['server_count_measurable']=False;row['post_count']=None
+ normal=row['click_started'] and row['click_returned'] and not row['click_error'] and not row['case_error'] and row['context_closed'] and row['post_state_available'] and row['server_count_measurable']
+ if label=='exact_decimal':row['passed']=bool(normal and row['response_seen'] and row['post_count']==1 and row['post_total_delta']==1 and row.get('before_click',{}).get('form_valid') and row.get('before_click',{}).get('submit_owner_matches') and len(row.get('post_facts',{}))==7 and all(row['post_facts'].values()))
+ else:row['passed']=bool(normal and not row['response_seen'] and not row['native_post_events'] and row['post_count']==0 and row['post_total_delta']==0 and row.get('after_click',{}).get('quantity_step_mismatch') and row.get('after_click',{}).get('form_valid') is False)
+ if not row['passed'] and row['failure_stage'] is None:row['failure_stage']='assertion'
+ return row
+
 async def main():
  global PAGE,ASSETS,async_playwright,expect
- server=None;thread=None
+ server=None;thread=None;started=asyncio.get_running_loop().time()
  try:
   RESULT['runtime_first']=runtime_identity()
   from playwright.async_api import async_playwright,expect
   PAGE,ASSETS=load_fixture()
   server=SafeServer(('0.0.0.0',9000),Handler);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
   async with async_playwright() as p:
-   browser=await p.webkit.launch(headless=True)
+   browser=await p.webkit.launch(headless=True,timeout=8000)
    try:
     RESULT['webkit_version']=browser.version;assert browser.version=='26.5'
     for label,amount in [('exact_decimal','800.00'),('invalid_step_control','800.001')]:
-     row={'case':label,'passed':False,'native_post_events':[]};RESULT['cases'].append(row)
-     context=await browser.new_context(viewport={'width':375,'height':812},java_script_enabled=False,service_workers='block')
-     try:
-      async def fence(route):
-       u=urlsplit(route.request.url)
-       if u.scheme in ('http','https') and (u.hostname!='app.test' or u.port!=9000):RESULT['external_categories'].append(classify_external(route.request.url));await route.abort()
-       else:await route.continue_()
-      await context.route('**/*',fence)
-      def event(request,kind):
-       if request.url.split('?')[0]==ORIGIN+PATH and request.method=='POST':row['native_post_events'].append(kind)
-      context.on('request',lambda request:event(request,'started'));context.on('requestfailed',lambda request:event(request,'failed'))
-      page=await context.new_page();await page.goto(ORIGIN+PATH+'?tab_detail=barang#panel-barang',wait_until='domcontentloaded')
-      form=page.locator('#form-pengajuan-retur');await expect(form).to_be_visible();await form.locator('input[name=jumlah]').fill(amount)
-      button=form.get_by_role('button',name='Simpan pengajuan retur',exact=True);await button.scroll_into_view_if_needed();row['before_click']=await boundary(page)
-      with LOCK:before=len(POSTS)
-      if label=='exact_decimal':
-       async with page.expect_response(lambda r:r.url==ORIGIN+PATH and r.request.method=='POST',timeout=10000):await button.click()
-       await expect(page.get_by_role('alert')).to_have_text('Synthetic native POST observed')
-       with LOCK:row['post_count']=len(POSTS)-before;row['post_facts']=dict(POSTS[-1]) if POSTS else {}
-       assert row['before_click']['form_valid'] and row['before_click']['submit_owner_matches'] and row['post_count']==1 and all(row['post_facts'].values())
-      else:
-       await button.click();row['after_click']=await boundary(page)
-       with LOCK:row['post_count']=len(POSTS)-before
-       assert row['after_click']['quantity_step_mismatch'] and not row['after_click']['form_valid'] and row['post_count']==0
-      row['passed']=True
-     finally:await context.close()
-   finally:await browser.close();RESULT['browser_closed']=True
+     if not case_budget_available(started):
+      RESULT['cases'].append({'case':label,'passed':False,'native_post_events':[],'skipped_budget':True,'post_count':None});continue
+     await run_case(browser,label,amount)
+   finally:await asyncio.wait_for(browser.close(),timeout=3);RESULT['browser_closed']=True
   RESULT['diagnosis_completed']=not RESULT.get('server_error') and not RESULT.get('unmapped_resource_count') and all(r['passed'] for r in RESULT['cases']) and len(RESULT['cases'])==2
  except BaseException as e:RESULT['failure_category']=type(e).__name__
  finally:
