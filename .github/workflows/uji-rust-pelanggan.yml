@@ -404,7 +404,7 @@ jobs:
       cancel-in-progress: false
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      PF_FORM_HOST_SHA: d77564329d9a27e1cb6f581ef0a84a08616d2f384f90c38acb44822befb4b0bc
+      PF_FORM_HOST_SHA: 7c47470643000ed67ef0950340499cb6fdf357e0f4bbaa4d3f28301cadab10ef
     steps:
       - name: Bootstrap QA exact tanpa checkout aplikasi
         run: |
