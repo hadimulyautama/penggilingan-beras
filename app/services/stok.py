@@ -2164,7 +2164,7 @@ async def barang_jadi_g2(db: AsyncSession, *, user=None) -> BarangJadiG2:
                 k["asal"].append((
                     f"Retur {retur.kode} · {pelanggan} · {armada}",
                     f"{float(fg.berat_total_kg):,.0f} kg".replace(",", "."),
-                    f"Masuk stok {_tgl(retur.waktu)} · tiket {retur.kode_tiket}"))
+                    f"Masuk stok {_tgl(retur.waktu)} · " + (f"tiket {retur.kode_tiket}" if retur.kode_tiket else "rincian retur lokal")))
     produk, samping = [], []
     for k in kartu.values():
         if k is None:

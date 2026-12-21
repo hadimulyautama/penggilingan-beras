@@ -167,7 +167,7 @@ class ReturRincian(Base, TimestampMixin):
 
     __tablename__ = "retur_rincian"
     id: Mapped[int] = mapped_column(primary_key=True)
-    timbangan_transaksi_id: Mapped[int] = mapped_column(Integer, unique=True, nullable=False)
+    timbangan_transaksi_id: Mapped[int | None] = mapped_column(Integer, unique=True)
     muatan: Mapped[list] = mapped_column(JSON, nullable=False)
     input_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     # NULL hanya untuk histori sebelum hubungan asal diwajibkan. Hubungan
@@ -203,16 +203,17 @@ class CustomerReturn(Base, TimestampMixin):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     kode: Mapped[str] = mapped_column(String(24), unique=True, nullable=False)
-    timbangan_transaksi_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    kode_tiket: Mapped[str] = mapped_column(String(32), nullable=False)
+    timbangan_transaksi_id: Mapped[int | None] = mapped_column(Integer)
+    kode_tiket: Mapped[str | None] = mapped_column(String(32))
     pelanggan_id: Mapped[int | None] = mapped_column(ForeignKey("pelanggan.id"))
     nama_pelanggan: Mapped[str | None] = mapped_column(String(150))
     nomor_polisi: Mapped[str | None] = mapped_column(String(20))
     timbang1_kg: Mapped[float | None] = mapped_column(Numeric(12, 2))
     timbang2_kg: Mapped[float | None] = mapped_column(Numeric(12, 2))
-    berat_tiket_kg: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    berat_tiket_kg: Mapped[float | None] = mapped_column(Numeric(12, 2))
     berat_rincian_kg: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
-    selisih_kg: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    selisih_kg: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    dasar_bobot_lokal: Mapped[dict | None] = mapped_column(JSON)
     alasan_selisih: Mapped[str | None] = mapped_column(String(300))
     catatan: Mapped[str | None] = mapped_column(String(500))
     warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"))

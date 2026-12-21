@@ -3418,7 +3418,7 @@
               $("f_sebab").focus(); return;
             }
             if (isi.sebab) teks += "\nAlasan: " + isi.sebab;
-            teks += "\n\nPastikan barang sudah diserahkan. Stok berkurang sesuai jumlah aktual ini dan perintah selesai. Tiket timbang tidak wajib.";
+            teks += "\n\nPastikan barang sudah diserahkan. Stok berkurang sesuai jumlah aktual ini dan perintah selesai jika memenuhi kebijakan tiket yang tersimpan pada perintah.";
             isi.dasar = kini.dasar;
             isi.diserahkan = true;
             tanyaYakin(isi, v, {judul: "Konfirmasi penyerahan", teks: teks,

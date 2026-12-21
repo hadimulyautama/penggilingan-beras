@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block judul %}Integrasi{% endblock %}
+{% block isi %}
+<link rel="stylesheet" href="/static/pengaturan.css?v={{ VERSI }}">
+<link rel="stylesheet" href="/static/organisasi.css?v={{ VERSI }}">
+<section class="pg org"><a class="pg-kembali" href="/pengaturan">← Kembali ke Pengaturan</a>
+<p class="pg-lingkup">Pengaturan / Integrasi</p><h1>Integrasi</h1>
+{% if pesan_err %}<p class="nota nota--buruk" role="alert">{{ pesan_err }}</p>{% endif %}
+{% if receipt %}<p class="pesan pesan--ok" role="status">Pengaturan tersimpan · revisi {{ receipt.policy_revision }}.</p>{% endif %}
+{% if integration %}
+<div data-integration-settings>
+<p>Mode: <strong>{{ integration.mode }}</strong> · {{ integration.health }}</p>
+<p>Ambang ini berlaku untuk proses baru. Aturan proses yang sudah berjalan tetap.</p>
+{% if integration.mode == 'Mandiri' %}<p>Mode Mandiri tidak memerlukan tiket TeraFlow.</p>{% endif %}
+<form method="post" action="/pengaturan/integrasi" class="org-form" data-jaga-isian>
+<input type="hidden" name="_csrf" value="{{ CSRF }}">
+<input type="hidden" name="request_id" value="{{ isian.get('request_id','') }}">
+<input type="hidden" name="expected_revision" value="{{ isian.get('expected_revision','') }}">
+<input type="hidden" name="kembali_pengaturan" value="/pengaturan/integrasi">
+<label>Minimum bobot pengiriman (kg)<input class="fld" name="outgoing_min_kg" inputmode="decimal" value="{{ isian.get('outgoing_min_kg','') }}" required {% if not integration.can_edit %}disabled{% endif %}></label>
+<label>Minimum bobot retur (kg)<input class="fld" name="return_min_kg" inputmode="decimal" value="{{ isian.get('return_min_kg','') }}" required {% if not integration.can_edit %}disabled{% endif %}></label>
+<p class="bantu">Pada mode Terintegrasi, bobot tepat atau di atas ambang wajib tiket yang sah; di bawahnya opsional.</p>
+<button class="btn btn--utama" type="submit" {% if not integration.can_edit %}disabled{% endif %}>Simpan</button>
+</form>
+</div>
+<script id="integration-settings-props" type="application/json">{{ {'view':integration,'input':isian,'csrf':CSRF}|tojson }}</script>
+<script type="module" src="/static/integration-settings.js?v={{ VERSI }}"></script>
+{% endif %}
+{% if isian.get('request_id') %}<p><a href="/pengaturan/integrasi/status/{{ isian.request_id }}">Periksa status kiriman ini</a></p>{% endif %}
+</section>
+{% endblock %}

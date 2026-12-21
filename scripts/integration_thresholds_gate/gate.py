@@ -1,0 +1,362 @@
+"""One admitted image/UI gate; owned resources only, never a deployment tool."""
+from __future__ import annotations
+import hashlib,json,os,re,secrets,shutil,signal,subprocess,sys,time
+from pathlib import Path
+
+HERE=Path(__file__).resolve().parent
+REPO=HERE.parents[1]
+BRANCH='refs/heads/codex/padiflow-integration-thresholds-image-v1'
+REPOSITORY='hadimulyautama/penggilingan-beras'
+BASE='5be8b8f32caf401da7bbdbc060a56577b1aba240'
+LABEL='hmu.threshold-gate.owner'
+GIB=1024**3
+class GateFailure(Exception):pass
+
+def valid_id(value):
+    return isinstance(value,str) and re.fullmatch(r'sha256:[0-9a-f]{64}',value) is not None
+
+def check_loaded_id(image,expected):
+    if not image or not valid_id(expected) or image.get('Id')!=expected:raise GateFailure('LOADED_IMAGE_ID')
+
+def validate_inputs(env):
+    for key,value in [('GITHUB_EVENT_NAME','workflow_dispatch'),('GITHUB_REF',BRANCH),('GITHUB_REPOSITORY',REPOSITORY),('RUNNER_OS','Linux'),('RUNNER_ARCH','X64'),('RUNNER_ENVIRONMENT','github-hosted'),('GITHUB_RUN_ATTEMPT','1')]:
+        if env.get(key)!=value:raise GateFailure('INPUT_CONTEXT')
+    if not re.fullmatch(r'[0-9a-f]{40}',env.get('PF_GATE_EXPECTED_HEAD','')) or env.get('GITHUB_SHA')!=env['PF_GATE_EXPECTED_HEAD']:raise GateFailure('INPUT_HEAD')
+    if not env.get('GITHUB_RUN_ID','').isdigit():raise GateFailure('INPUT_RUN')
+
+def validate_event(event):
+    repo=event.get('repository',{})
+    if repo.get('private') is not False or repo.get('full_name')!=REPOSITORY or event.get('inputs',{}).get('cakupan')!='rilis':raise GateFailure('EVENT_SCOPE_OR_COST')
+
+def relative_file(root,name):
+    p=Path(name)
+    if p.is_absolute() or not p.parts or str(p)!=name or '\\' in name or any(v in ('.','..','') for v in p.parts):raise GateFailure('SOURCE_PATH')
+    target=root/p
+    if any((root/Path(*p.parts[:i])).is_symlink() for i in range(1,len(p.parts)+1)) or not target.is_file() or not target.resolve().is_relative_to(root.resolve()):raise GateFailure('SOURCE_PATH')
+    return target
+
+def verify_sources(root,manifest):
+    seen=set()
+    for row in manifest['files']:
+        if row['path'] in seen:raise GateFailure('SOURCE_DUPLICATE')
+        seen.add(row['path']);p=relative_file(root,row['path'])
+        if hashlib.sha256(p.read_bytes()).hexdigest()!=row['sha256'] or (p.stat().st_mode&0o777)!=int(row['mode'],8):raise GateFailure('SOURCE_HASH_MODE')
+    if len(seen)!=2222:raise GateFailure('SOURCE_COUNT')
+    return seen
+
+def timeout_for(deadline,cap,minimum=1,reserve=120):
+    available=deadline-time.time()-reserve
+    if available<minimum:raise GateFailure('BUDGET_EXHAUSTED')
+    return min(cap,available)
+
+def check_resources(row):
+    keys={'memory_limit','memory_peak','cpu_usage','cpu_user','cpu_system','oom','oom_kill'}
+    if not isinstance(row,dict) or set(row)!=keys or any(type(v) is not int or v<0 for v in row.values()):raise GateFailure('RESOURCE_SHAPE')
+    if row['memory_limit']!=2*GIB or row['memory_peak']>row['memory_limit'] or row['oom'] or row['oom_kill']:raise GateFailure('RESOURCE_SCOPE_OR_OOM')
+
+class Gate:
+    def __init__(self):
+        self.out=Path(os.environ['PF_GATE_OUT']).resolve();temp=Path(os.environ['RUNNER_TEMP']).resolve()
+        if not self.out.is_relative_to(temp) or self.out==temp or not self.out.name.startswith('pf-thresholds-'):raise GateFailure('OUTPUT_SCOPE')
+        self.out.mkdir(mode=0o700,parents=True,exist_ok=True);self.state_path=self.out/'state.json';self.manifest=json.loads((HERE/'source-manifest.json').read_text())
+        self.state=json.loads(self.state_path.read_text()) if self.state_path.exists() else None
+        self.cleaning=False;self.phase='initial';self.sample_memory=0;self.sample_cpu=0.0
+    def save(self):
+        f=self.state_path.with_suffix('.new');f.write_text(json.dumps(self.state));f.chmod(0o600);f.replace(self.state_path)
+    def disk(self):
+        free=shutil.disk_usage(self.out).free
+        if free<4*GIB or self.state and self.state['initial_free']-free>20*GIB:raise GateFailure('DISK_RESERVE')
+    def cmd(self,args,cap=30,*,allow=False,log=None):
+        timeout=timeout_for(self.state['deadline'],cap,reserve=0 if self.cleaning else 120) if self.state else cap
+        if log:
+            path=self.out/(log+'.log')
+            with path.open('wb') as stream:
+                p=subprocess.Popen(args,stdout=stream,stderr=subprocess.STDOUT,start_new_session=True)
+                end=time.monotonic()+timeout
+                try:
+                    while p.poll() is None:
+                        self.disk()
+                        if path.stat().st_size>16*1024*1024:raise GateFailure('LOG_BOUND')
+                        if time.monotonic()>end:raise GateFailure('COMMAND_TIMEOUT')
+                        time.sleep(.3)
+                except BaseException:
+                    os.killpg(p.pid,signal.SIGTERM)
+                    try:p.wait(timeout=5)
+                    except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL);p.wait()
+                    raise
+                value=''
+        else:
+            try:p=subprocess.run(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=timeout)
+            except subprocess.TimeoutExpired:raise GateFailure('COMMAND_TIMEOUT') from None
+            if len(p.stdout)+len(p.stderr)>2*1024*1024:raise GateFailure('OUTPUT_BOUND')
+            value=p.stdout.strip()
+        if p.returncode and not allow:raise GateFailure('COMMAND_FAILED')
+        return p.returncode,value
+    def docker(self,*args,**kwargs):return self.cmd(['docker',*args],**kwargs)
+    def metadata(self,kind,name):
+        # A successful exact filtered listing proves absence. An inspect/daemon
+        # failure is never converted into not-found.
+        if kind=='image':args=['image','ls','--quiet','--no-trunc',name]
+        elif kind=='container':args=['container','ls','--all','--quiet','--no-trunc','--filter','name=^/'+re.escape(name)+'$']
+        elif kind=='network':args=['network','ls','--quiet','--no-trunc','--filter','name=^'+re.escape(name)+'$']
+        else:raise GateFailure('INSPECT_KIND')
+        _,found=self.docker(*args)
+        if not found:return None
+        _,value=self.docker(kind,'inspect',name)
+        data=json.loads(value)
+        if len(data)!=1:raise GateFailure('INSPECT_SHAPE')
+        return data[0]
+    def preflight(self):
+        if self.state is not None:raise GateFailure('PREFLIGHT_ALREADY_EXISTS')
+        validate_inputs(os.environ);validate_event(json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()));verify_sources(REPO,self.manifest)
+        if self.cmd(['git','rev-parse','HEAD'])[1]!=os.environ['PF_GATE_EXPECTED_HEAD']:raise GateFailure('CHECKOUT_HEAD')
+        remote=self.cmd(['git','ls-remote','--heads','origin','main'],cap=30)[1].split()
+        if remote!=[BASE,'refs/heads/main']:raise GateFailure('MAIN_MOVED')
+        self.docker('info','--format','{{.ServerVersion}}');self.docker('buildx','version')
+        free=shutil.disk_usage(self.out).free
+        if free<24*GIB:raise GateFailure('DISK_INITIAL_MINIMUM')
+        owner='pf-thr-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']+'-'+secrets.token_hex(8)
+        self.state=dict(owner=owner,deadline=time.time()+3600,initial_free=free,head=os.environ['GITHUB_SHA'],tree=self.cmd(['git','rev-parse','HEAD^{tree}'])[1],containers=[],networks=[],images=[],builder=None,results=[],passed=False)
+        self.save();self.emit('preflight',dict(source_files=2222,initial_free_bytes=free,head=self.state['head'],tree=self.state['tree']))
+    def emit(self,phase,data):
+        # Never emit subprocess output, environment, URLs with credentials, or exceptions.
+        safe={'phase':phase,**data};print(json.dumps(safe,separators=(',',':')),flush=True)
+        if self.state:self.state['results'].append(safe);self.save()
+    def reserve(self,kind,name):
+        if not name.startswith(self.state['owner']+'-'):raise GateFailure('OWNER_NAME')
+        self.state[kind].append(name);self.save()
+    def build(self):
+        context=self.out/'context';context.mkdir()
+        for row in self.manifest['files']:
+            target=context/row['path'];target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(relative_file(REPO,row['path']),target)
+        self.track_pinned_pull(self.manifest['buildkit_image'])
+        builder=self.state['owner']+'-builder';self.state['builder']=builder;self.save()
+        self.docker('buildx','create','--name',builder,'--driver','docker-container','--driver-opt','image='+self.manifest['buildkit_image'],'--driver-opt','memory=8g','--driver-opt','memory-swap=8g')
+        self.phase='build_candidate';tag=self.state['owner']+'-candidate'
+        if self.metadata('image',tag):raise GateFailure('IMAGE_TAG_EXISTS')
+        iid=self.out/'candidate.iid'
+        app_record={'ref':tag,'id':None,'iid':'candidate.iid'};self.state['images'].append(app_record);self.save()
+        self.docker('buildx','build','--builder',builder,'--platform','linux/amd64','--target','pf_giling_sosoh','--load','--iidfile',str(iid),'--build-arg','RAILWAY_GIT_COMMIT_SHA='+self.state['head'],'-t',tag,str(context),cap=2400,log='candidate-build')
+        image=self.metadata('image',tag);expected=iid.read_text().strip()
+        check_loaded_id(image,expected)
+        config=image['Config'];flags=dict(v.split('=',1) for v in config.get('Env',[]) if '=' in v)
+        if config['Entrypoint']!=['/entrypoint.sh'] or config['Cmd']!=['python','-m','app.server'] or any(flags.get(k)!='0' for k in ['PADIFLOW_TICKET_THRESHOLDS','PADIFLOW_RETUR_SUPPLIER_LOCAL']):raise GateFailure('IMAGE_RECIPE')
+        self.state['app_image']=expected;app_record['id']=expected;self.save()
+        timeout_for(self.state['deadline'],1,minimum=800)
+        self.phase='build_browser';tag=self.state['owner']+'-browser';iid=self.out/'browser.iid'
+        if self.metadata('image',tag):raise GateFailure('IMAGE_TAG_EXISTS')
+        browser_record={'ref':tag,'id':None,'iid':'browser.iid'};self.state['images'].append(browser_record);self.save()
+        self.docker('buildx','build','--builder',builder,'--platform','linux/amd64','--load','--iidfile',str(iid),'-f',str(HERE/'qa.Dockerfile'),'-t',tag,str(HERE),cap=300,log='browser-build')
+        image=self.metadata('image',tag);expected=iid.read_text().strip()
+        check_loaded_id(image,expected)
+        if image['Config'].get('User')!='pwuser':raise GateFailure('BROWSER_IMAGE_ID_USER')
+        self.state['browser_image']=expected;browser_record['id']=expected;self.save()
+        self.docker('buildx','rm','--force',builder);self.state['builder']=None;self.save()
+        self.emit('images_loaded',dict(candidate=self.state['app_image'],browser=self.state['browser_image'],historical_rollback_image=False))
+    def container(self,name,image,args=(),env=None,alias=None,mounts=(),daemon=False,memory='2g',tmpfs=()):
+        if self.metadata('container',name):raise GateFailure('CONTAINER_EXISTS')
+        self.reserve('containers',name)
+        cmd=['run','--name',name,'--label',LABEL+'='+self.state['owner'],'--network',self.state['network'],'--memory',memory,'--memory-swap',memory,'--cpus','2','--init']
+        if daemon:cmd+=['--detach']
+        if alias:cmd+=['--network-alias',alias]
+        if env:cmd+=['--env-file',str(env)]
+        for target in tmpfs:cmd+=['--tmpfs',target]
+        for source,target,readonly in mounts:cmd+=['--mount',f'type=bind,src={source},dst={target}'+(',readonly' if readonly else '')]
+        cmd+=[image,*args]
+        self.docker(*cmd,cap=90 if daemon else 240,log=None if daemon else name)
+        value=self.metadata('container',name)
+        if not value or value['Image']!=image or value['Config']['Labels'].get(LABEL)!=self.state['owner']:raise GateFailure('CONTAINER_IMAGE_OWNER')
+        return name
+    def env_file(self,name,values):
+        p=self.out/(name+'.env');p.write_text(''.join(k+'='+str(v)+'\n' for k,v in values.items()));p.chmod(0o600);return p
+    def track_pinned_pull(self,ref):
+        if ref not in (self.manifest['buildkit_image'],self.manifest['postgres_image']) or '@sha256:' not in ref:raise GateFailure('PULL_SCOPE')
+        if self.metadata('image',ref) is None:
+            self.state['images'].append({'ref':ref,'id':None,'source_digest':ref.split('@',1)[1]});self.save()
+    def pull_pg(self):
+        ref=self.manifest['postgres_image'];self.track_pinned_pull(ref)
+        self.docker('pull','--platform','linux/amd64',ref,cap=180,log='postgres-pull')
+        image=self.metadata('image',ref)
+        if not image or image['Architecture']!='amd64' or image['Os']!='linux' or not any(v.endswith('@'+ref.split('@')[1]) for v in image.get('RepoDigests',[])):raise GateFailure('POSTGRES_ID')
+        for record in self.state['images']:
+            if record['ref']==ref:record['id']=image['Id'];self.save()
+        return image['Id']
+    def health(self,container):
+        end=time.monotonic()+90
+        code="import http.client; c=http.client.HTTPConnection('127.0.0.1',9000,timeout=2);c.request('GET','/health');r=c.getresponse();assert r.status==200;print('ready')"
+        while time.monotonic()<end:
+            meta=self.metadata('container',container)
+            if not meta or not meta['State']['Running']:raise GateFailure('APP_EXITED')
+            status,value=self.docker('exec',container,'python','-c',code,allow=True,cap=5)
+            if status==0 and value=='ready':return
+            time.sleep(.5)
+        raise GateFailure('APP_READINESS')
+    def sample(self,container):
+        code="import json;from pathlib import Path;p=Path('/sys/fs/cgroup');assert Path('/proc/self/cgroup').read_text().strip()=='0::/';d=lambda n:dict(x.split() for x in (p/n).read_text().splitlines());c=d('cpu.stat');e=d('memory.events');print(json.dumps(dict(memory_limit=int((p/'memory.max').read_text()),memory_peak=int((p/'memory.peak').read_text()),cpu_usage=int(c['usage_usec']),cpu_user=int(c['user_usec']),cpu_system=int(c['system_usec']),oom=int(e['oom']),oom_kill=int(e['oom_kill']))))"
+        _,value=self.docker('exec',container,'python','-c',code,cap=10)
+        row=json.loads(value);check_resources(row)
+        self.sample_memory=max(self.sample_memory,row['memory_peak']);self.sample_cpu=max(self.sample_cpu,row['cpu_usage'])
+        self.emit('container_resources',dict(owned_container=container,**row))
+    def application(self,co,env,outdir,floor=False):
+        name=self.state['owner']+'-app-'+str(co)+('-floor' if floor else '-active')
+        self.container(name,self.state['app_image'],env=env,alias='app',mounts=[(HERE,'/qa',True),(outdir,'/out',False)],daemon=True)
+        self.health(name);self.sample(name);return name
+    def helper(self,container,op):
+        self.docker('exec',container,'python','/qa/fixture.py',op,cap=60,log=op+'-'+container)
+    def browser(self,co,outdir,floor=False):
+        name=self.state['owner']+'-ui-'+str(co)+('-floor' if floor else '-active')
+        env=self.env_file('browser-'+str(co),dict(QA_COMPANY=co,PF_QA_BROWSER='webkit',PF_GATE_FLOOR='1' if floor else '0'))
+        self.container(name,self.state['browser_image'],args=['python','/qa/browser.py'],env=env,mounts=[(HERE,'/qa',True),(outdir,'/out',False)])
+        p=outdir/'evidence'/('BROWSER-'+str(co)+('-floor' if floor else '')+'.json');receipt=json.loads(p.read_text())
+        if not receipt['passed']:raise GateFailure('BROWSER_ASSERTION')
+        return len(receipt['cases'])
+    def remove_container(self,name):
+        meta=self.metadata('container',name)
+        if meta:
+            if meta['Config']['Labels'].get(LABEL)!=self.state['owner']:raise GateFailure('CLEANUP_OWNER')
+            if meta['State']['Running']:self.docker('stop','--time','25',name,cap=35)
+            self.docker('rm','-v',name)
+    def run(self):
+        if not self.state:raise GateFailure('PREFLIGHT_MISSING')
+        if self.state.get('started'):raise GateFailure('DUPLICATE_RUN')
+        self.state['started']=True;self.save()
+        validate_inputs(os.environ);validate_event(json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()));verify_sources(REPO,self.manifest);self.build()
+        network=self.state['owner']+'-net'
+        if self.metadata('network',network):raise GateFailure('NETWORK_EXISTS')
+        self.reserve('networks',network);self.docker('network','create','--internal','--label',LABEL+'='+self.state['owner'],network);self.state['network']=network;self.save()
+        self.phase='postgres';password=secrets.token_hex(24);pg_env=self.env_file('postgres',{'POSTGRES_USER':'fixture','POSTGRES_PASSWORD':password,'POSTGRES_DB':'postgres','PGDATA':'/var/lib/postgresql/18/docker'})
+        pg=self.state['owner']+'-pg';self.container(pg,self.pull_pg(),env=pg_env,alias='db',daemon=True,memory='1g',tmpfs=['/var/lib/postgresql:rw,size=1073741824'])
+        ready=False
+        for _ in range(90):
+            code,_=self.docker('exec',pg,'pg_isready','-U','fixture','-d','postgres',allow=True,cap=3)
+            if code==0:ready=True;break
+            time.sleep(.5)
+        if not ready:raise GateFailure('POSTGRES_READINESS')
+        _,version=self.docker('exec',pg,'psql','-X','-At','-U','fixture','-d','postgres','-c',"SELECT current_setting('server_version_num')")
+        if version!='180006':raise GateFailure('POSTGRES_VERSION')
+        identity=self.out/'identity';identity.mkdir();identity.chmod(0o777)
+        name=self.state['owner']+'-identity';self.container(name,self.state['app_image'],args=['python','/qa/fixture.py','inspect'],env=self.env_file('identity',{'PF_GATE_HEAD':self.state['head'],'LAYANAN':'timbangan'}),mounts=[(HERE,'/qa',True),(identity,'/out',False)])
+        inspect=json.loads((identity/'inspect.json').read_text())
+        if not inspect['passed']:raise GateFailure('IMAGE_CONTENTS')
+        self.emit('image_identity',dict(python=inspect['python'],binaries=inspect['binaries'],commit=inspect['commit']))
+        for co in (141,142):
+            self.phase='company_'+str(co);timeout_for(self.state['deadline'],1,minimum=400)
+            dbname='uji_pf_'+self.state['owner'].replace('-','_')+'_'+str(co)
+            self.docker('exec',pg,'psql','-X','-v','ON_ERROR_STOP=1','-U','fixture','-d','postgres','-c','CREATE DATABASE "'+dbname+'"')
+            room=secrets.token_hex(16);room=room[:8]+'-'+room[8:12]+'-'+room[12:16]+'-'+room[16:20]+'-'+room[20:]
+            folder=self.out/str(co);folder.mkdir();folder.chmod(0o777);(folder/'evidence').mkdir();(folder/'evidence').chmod(0o777)
+            values=dict(DATABASE_URL=f'postgresql+asyncpg://fixture:{password}@db:5432/{dbname}',SECRET_KEY=secrets.token_urlsafe(48),QA_COMPANY=co,QA_ROOM_HINT=room,APP_TIMEZONE='Asia/Jakarta',PORT='9000',WEB_CONCURRENCY='1',HMU_SESI_LAMA_SAMPAI='0',PRODUKSI_API_URL='',CONSOLE_WEBSITE_URL='',INTERNAL_API_TOKEN='',PADIFLOW_TICKET_THRESHOLDS='1',PADIFLOW_RETUR_SUPPLIER_LOCAL='1')
+            self.phase='prepare_'+str(co)
+            prep=self.state['owner']+'-prepare-'+str(co);schema_env=self.env_file('schema-'+str(co),values)
+            self.container(prep,self.state['app_image'],args=['python','/qa/fixture.py','prepare'],env=schema_env,mounts=[(HERE,'/qa',True),(folder,'/out',False)])
+            context=json.loads((folder/'context.json').read_text())
+            if context['company']!=co or context['ruang_id']!=room:raise GateFailure('FIXTURE_SCOPE')
+            values.update(HMU_COMPANY_ID=str(co),HMU_RUANG_DATA=room)
+            (folder/'READY.json').write_text(json.dumps(dict(url='http://app:9000',oid=context['oid'],iid=context['iid'])))
+            self.phase='startup_active_'+str(co)
+            active=self.application(co,self.env_file('active-'+str(co),values),folder)
+            self.phase='browser_active_'+str(co);cases=self.browser(co,folder)
+            self.phase='canonical_smoke_'+str(co);self.helper(active,'check');self.helper(active,'smoke');self.sample(active);self.remove_container(active)
+            values.update(PADIFLOW_TICKET_THRESHOLDS='0',PADIFLOW_RETUR_SUPPLIER_LOCAL='0')
+            self.phase='startup_floor_'+str(co)
+            floor=self.application(co,self.env_file('floor-'+str(co),values),folder,True)
+            self.phase='restart_replay_'+str(co);self.helper(floor,'replay')
+            self.phase='browser_floor_'+str(co);floor_cases=self.browser(co,folder,True);self.sample(floor);self.remove_container(floor)
+            self.emit('company_complete',dict(company=co,browser_assertion_groups=cases+floor_cases,canonical_smoke=True,restart_replay_unchanged=True,rollback='same-compatible-image-flags-off-schema-retained'))
+        self.emit('resources',dict(kernel_memory_peak_max_bytes=self.sample_memory,cpu_usage_max_usec=self.sample_cpu,method='owned cgroup-v2 memory.peak plus cumulative cpu.stat and zero OOM; not production capacity'))
+        self.state['run_complete']=True;self.save()
+    def cleanup(self):
+        if not self.state:return True
+        # Cleanup reserve remains usable after active deadline, without widening ownership.
+        self.cleaning=True
+        self.state['deadline']=max(self.state['deadline'],time.time()+180);self.save();errors=[]
+        for name in reversed(self.state['containers']):
+            try:self.remove_container(name)
+            except Exception:errors.append('container')
+        for name in reversed(self.state['networks']):
+            try:
+                meta=self.metadata('network',name)
+                if meta:
+                    if meta.get('Labels',{}).get(LABEL)!=self.state['owner']:raise GateFailure('CLEANUP_OWNER')
+                    self.docker('network','rm',name)
+            except Exception:errors.append('network')
+        if self.state.get('builder'):
+            try:self.docker('buildx','rm','--force',self.state['builder']);self.state['builder']=None
+            except Exception:errors.append('builder')
+        for image in reversed(self.state['images']):
+            try:
+                meta=self.metadata('image',image['ref'])
+                if meta:
+                    expected=image['id']
+                    if expected is None and image.get('iid'):
+                        iid=self.out/image['iid'];expected=iid.read_text().strip() if iid.is_file() else None
+                    if expected is None and image.get('source_digest'):
+                        pinned=image['source_digest']
+                        if image['ref'] not in (self.manifest['buildkit_image'],self.manifest['postgres_image']) or not any(v.endswith('@'+pinned) for v in meta.get('RepoDigests',[])):raise GateFailure('CLEANUP_IMAGE_DIGEST')
+                        expected=meta['Id']
+                    if not valid_id(expected) or meta['Id']!=expected:raise GateFailure('CLEANUP_IMAGE_ID')
+                    self.docker('image','rm',image['ref'])
+            except Exception:errors.append('image')
+        # Private logs/screenshots/env/context are not uploaded; remove only our directory's children.
+        for child in self.out.iterdir():
+            if child.name in ('state.json','result.json'):continue
+            try:
+                if child.is_symlink() or not child.resolve().is_relative_to(self.out):raise GateFailure('CLEANUP_PATH')
+                if child.is_dir():shutil.rmtree(child)
+                else:child.unlink()
+            except Exception:errors.append('file')
+        self.state['cleanup_ok']=not errors;self.save();self.emit('cleanup',dict(ok=not errors,error_categories=sorted(set(errors))))
+        return not errors
+    def diagnostics(self):
+        # Persist only fixed-schema safe failure clues before private files vanish.
+        for co in (141,142):
+            folder=self.out/str(co)
+            for op in ('prepare','check','smoke','replay'):
+                p=folder/(op+'-result.json')
+                if p.is_file():
+                    value=json.loads(p.read_text());safe={'company':co,'operation':op}
+                    if type(value.get('passed')) is bool:safe['passed']=value['passed']
+                    for key in ('error_type','error_code'):
+                        text=value.get(key)
+                        if isinstance(text,str) and re.fullmatch(r'[A-Za-z_]{1,64}',text):safe[key]=text
+                    self.emit('helper_diagnostic',safe)
+            for suffix in ('','-floor'):
+                p=folder/'evidence'/('BROWSER-'+str(co)+suffix+'.json')
+                if p.is_file():
+                    value=json.loads(p.read_text());safe={'company':co,'floor':bool(suffix)}
+                    if type(value.get('passed')) is bool:safe['passed']=value['passed']
+                    for key in ('failure_type','failed_step'):
+                        text=value.get(key)
+                        if isinstance(text,str) and re.fullmatch(r'[A-Za-z_]{1,64}',text):safe[key]=text
+                    safe['completed_assertion_groups']=len(value.get('cases',[]));self.emit('browser_diagnostic',safe)
+    def finish(self,success):
+        result=dict(passed=bool(success and self.state and self.state.get('run_complete') and self.state.get('cleanup_ok')),phase=self.phase,head=self.state['head'] if self.state else None,results=self.state['results'] if self.state else [],new_protocol_activated=False,production=False)
+        (self.out/'result.json').write_text(json.dumps(result,indent=2));print('THRESHOLDS_IMAGE_RECEIPT '+json.dumps(result,separators=(',',':')))
+        summary=os.environ.get('GITHUB_STEP_SUMMARY')
+        if summary:
+            with open(summary,'a') as f:f.write('### Integration thresholds image gate\n\n```json\n'+json.dumps(result,indent=2)+'\n```\n')
+        return result['passed']
+
+def main():
+    gate=None;ok=False
+    try:
+        gate=Gate();op=sys.argv[1]
+        if op=='preflight':gate.preflight();return 0
+        if op=='cleanup':return 0 if gate.cleanup() else 1
+        if op!='run':raise GateFailure('OPERATION')
+        gate.run();ok=True
+    except BaseException as error:
+        # Only fixed categories, never command/stdout/stderr/secret-bearing exception text.
+        code=str(error) if isinstance(error,GateFailure) and re.fullmatch(r'[A-Z_]+',str(error)) else 'INTERNAL_GATE_FAILURE'
+        print(json.dumps({'failed_phase':gate.phase if gate else 'initial','failure_code':code}),flush=True)
+    finally:
+        if gate and len(sys.argv)>1 and sys.argv[1]=='run':
+            try:gate.diagnostics()
+            except Exception:ok=False;print(json.dumps({'failure_code':'DIAGNOSTIC_STORAGE_FAILED'}))
+            try:clean=gate.cleanup()
+            except Exception:clean=False
+            try:return 0 if gate.finish(ok and clean) else 1
+            except Exception:
+                print(json.dumps({'failure_code':'RECEIPT_STORAGE_FAILED'}));return 1
+    return 1
+if __name__=='__main__':raise SystemExit(main())

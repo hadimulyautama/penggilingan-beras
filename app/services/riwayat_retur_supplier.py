@@ -74,7 +74,11 @@ async def tiket_banyak(db,ids):
 def keadaan(rec,last,keluar,tiket,*,gagal=False,state=None):
     if keluar:return 'cancel_after' if state and state.dibatalkan else 'done'
     if rec.status=='dibatalkan':return 'cancel'
-    if not rec.timbangan_transaksi_id:return 'ticket'
+    if not rec.timbangan_transaksi_id:
+        v=rec.verifikasi
+        if v and v.get('basis_jenis')=='padi_lokal_v1' and v.get('metode')=='lokal' and v.get('versi_aktual')==rec.versi_aktual and not rec.wajib_manual:
+            return 'ready'
+        return 'ticket'
     if gagal or not tiket:return 'unknown'
     try:s.syarat_tiket(tiket,rec)
     except ValueError:return 'blocked'

@@ -38,9 +38,9 @@
             <td data-sel="utama" role="cell"><a class="tabel-standar__kode" href="/retur/{{ r.id }}">{{ r.kode }}</a><small class="tabel-standar__sekunder" data-hanya-desktop>{{ r.waktu|jam }}</small></td>
             <td data-sel="subjek" role="cell">{{ r.nama_pelanggan or "Pelanggan tidak tercatat" }}</td>
             <td data-sel="meta" role="cell">{{ r.nomor_polisi or "—" }}<span data-hanya-ponsel> · {{ r.waktu|jam('%d/%m/%Y') }}</span></td>
-            <td data-sel="tambahan" role="cell">{{ r.kode_tiket }}</td>
+            <td data-sel="tambahan" role="cell">{{ r.kode_tiket or 'Tanpa tiket · rincian lokal' }}</td>
             <td data-sel="angka" role="cell" class="tabel-standar__angka">{{ kg(r.berat_rincian_kg) }} kg<small class="tabel-standar__sekunder">{{ r.jumlah_jenis }} jenis barang</small></td>
-            <td data-sel="tambahan" role="cell" class="tabel-standar__angka">{{ kg(r.selisih_kg) }} kg</td>
+            <td data-sel="tambahan" role="cell" class="tabel-standar__angka">{{ kg(r.selisih_kg) ~ ' kg' if r.selisih_kg is not none else '—' }}</td>
           </tr>
         {% endfor %}</tbody>
       </table>

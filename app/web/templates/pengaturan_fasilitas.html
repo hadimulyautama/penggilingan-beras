@@ -1,5 +1,6 @@
 {% extends "pengaturan.html" %}
 {% block organisasi_pengaturan %}
+{% if tuan %}{{ pintu('/pengaturan/integrasi', 'Integrasi', 'Minimum bobot pengiriman dan retur', 'plug', true) }}{% endif %}
 {{ pintu('/pengaturan/perusahaan-sendiri', 'Perusahaan saya', 'Anggota, lokasi, gudang, dan audit perusahaan Anda', 'factory', true) }}
 {% if blok_perusahaan and console_url %}{{ pintu(console_url, 'Console Center', 'Pengelolaan lintas perusahaan untuk Super Admin sistem', 'factory', true) }}{% endif %}
 {% endblock %}

@@ -349,3 +349,45 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  integration-thresholds-image:
+    name: integration-thresholds-image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/padiflow-integration-thresholds-image-v1' && inputs.cakupan == 'rilis' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    concurrency:
+      group: integration-thresholds-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Direktori receipt privat milik job
+        run: |
+          python3 - <<'PYCODE'
+          import os,re
+          from pathlib import Path
+          run=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
+          assert re.fullmatch(r'[0-9]+',run) and re.fullmatch(r'[0-9]+',attempt)
+          root=Path(os.environ['RUNNER_TEMP'])/('pf-thresholds-'+run+'-'+attempt)
+          root.mkdir(mode=0o700)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PF_GATE_OUT='+str(root)+'\n')
+          PYCODE
+      - name: Source guard dan prasyarat tanpa mutasi eksternal
+        env:
+          PF_GATE_EXPECTED_HEAD: ${{ github.sha }}
+        run: python3 scripts/integration_thresholds_gate/gate.py preflight
+      - name: Satu image, UI dan pemulihan fixture terarah
+        env:
+          PF_GATE_EXPECTED_HEAD: ${{ github.sha }}
+        run: python3 scripts/integration_thresholds_gate/gate.py run
+      - name: Verifikasi cleanup milik job
+        if: always()
+        run: |
+          if [ -n "${PF_GATE_OUT:-}" ] && [ -f scripts/integration_thresholds_gate/gate.py ]; then
+            python3 scripts/integration_thresholds_gate/gate.py cleanup
+          fi

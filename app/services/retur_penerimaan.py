@@ -77,7 +77,8 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         if not pelaku or not can_see_financials(pelaku):
             raise ValueError('Verifikasi manual hanya tersedia bagi pemeriksa berwenang.')
     try:
-        tiket = await pengajuan.kunci_tiket(db, rincian.timbangan_transaksi_id, asal.pelanggan_id)
+        tiket = (await pengajuan.kunci_tiket(db, rincian.timbangan_transaksi_id, asal.pelanggan_id)
+                 if rincian.timbangan_transaksi_id is not None else None)
     except ValueError as exc:
         sebelum = pengajuan.cuplikan(rincian)
         rincian.status_pemeriksaan = 'tertahan'
@@ -121,13 +122,13 @@ async def periksa_dan_terima(db, identitas, *, manual=False, pelaku=None):
         raise ValueError('Gudang penerimaan belum tersedia.')
     gudang_header = gudang[next(iter(lokasi))].id if len(lokasi) == 1 else None
     now = now_local()
-    receipt = CustomerReturn(kode=f'RET-{uuid4().hex[:16]}', timbangan_transaksi_id=tiket['id'],
-        kode_tiket=tiket['kode'], pelanggan_id=tiket['pelanggan_id'],
-        nama_pelanggan=tiket['nama_pelanggan'], nomor_polisi=tiket['nomor_polisi'],
-        timbang1_kg=tiket['timbang1_kg'], timbang2_kg=tiket['timbang2_kg'],
-        berat_tiket_kg=Decimal(str(tiket['berat_barang_kg'])),
-        berat_rincian_kg=hasil.berat_rincian_kg, selisih_kg=hasil.selisih_kg,
-        catatan=rincian.catatan, warehouse_id=gudang_header, input_by=penerima_id, waktu=now)
+    if tiket is None:
+        physical=dict(timbangan_transaksi_id=None,kode_tiket=None,pelanggan_id=asal.pelanggan_id,nama_pelanggan=asal.nama_pembeli,nomor_polisi=None,timbang1_kg=None,timbang2_kg=None,berat_tiket_kg=None,dasar_bobot_lokal=rincian.hasil_pemeriksaan['dasar_bobot_lokal'])
+    else:
+        physical=dict(timbangan_transaksi_id=tiket['id'],kode_tiket=tiket['kode'],pelanggan_id=tiket['pelanggan_id'],nama_pelanggan=tiket['nama_pelanggan'],nomor_polisi=tiket['nomor_polisi'],timbang1_kg=tiket['timbang1_kg'],timbang2_kg=tiket['timbang2_kg'],berat_tiket_kg=Decimal(str(tiket['berat_barang_kg'])))
+    receipt = CustomerReturn(kode=f'RET-{uuid4().hex[:16]}',**physical,
+        berat_rincian_kg=hasil.berat_rincian_kg,selisih_kg=hasil.selisih_kg,
+        catatan=rincian.catatan,warehouse_id=gudang_header,input_by=penerima_id,waktu=now)
     db.add(receipt); await db.flush()
     receipt.kode = f'RET-{now:%Y%m%d}-{receipt.id:04d}'
     per_id = {i.id: i for i in items}

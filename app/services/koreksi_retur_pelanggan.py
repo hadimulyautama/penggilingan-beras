@@ -217,14 +217,18 @@ async def rencana(db,ident,user,req,*,lock=False):
         changed=changed or value!=old
         quantity[x['asal']['id']]=format(value,'f')
     muatan=None;tiket_stamp=None
+    if receipt.dasar_bobot_lokal and (changed or clean['aksi']=='batal'):
+        from app.services import ticket_process_policy as policy
+        import os
+        if os.environ.get(policy.FLAG)!='1':raise ValueError('Perubahan stok retur lokal sementara dihentikan; catatan dan status tetap dapat dibaca.')
     if clean['aksi']=='batal':
         muatan=[]
     elif changed:
         # Native header/rincian/ticket lock order is unchanged. Only this
         # already authorized receipt may reuse its own unique ticket.
         parent=await native.kunci_asal(db,rincian.outgoing_record_id)
-        tiket=await native.kunci_tiket(db,rincian.timbangan_transaksi_id,parent.pelanggan_id,penerimaan_id=ident)
-        if tiket['status_tiket']!='SELESAI':raise ValueError('Koreksi jumlah memerlukan tiket timbang selesai dan aktif.')
+        tiket=(await native.kunci_tiket(db,rincian.timbangan_transaksi_id,parent.pelanggan_id,penerimaan_id=ident) if rincian.timbangan_transaksi_id is not None else None)
+        if tiket is not None and tiket['status_tiket']!='SELESAI':raise ValueError('Koreksi jumlah memerlukan tiket timbang selesai dan aktif.')
         items,used=await native.sisa_asal(db,parent.id,kecuali=rincian.id)
         # An edit cannot introduce a new source/owner not in the receipt.
         old_payload={m['outgoing_item_id']:m for m in origin.muatan['awal']['pengajuan']['muatan']}
@@ -234,21 +238,27 @@ async def rencana(db,ident,user,req,*,lock=False):
             {i:m.get('jumlah_karung',0) for i,m in old_payload.items()},
             bentuk_item={i:native.bentuk_stok(m) for i,m in old_payload.items()})
         for m in muatan:m['catatan_item']=old_payload.get(m['outgoing_item_id'],{}).get('catatan_item','')
-        from app.services.retur_pemeriksaan import periksa_bobot,BarisBobot
-        result=periksa_bobot([BarisBobot(D(m['berat_kg']),m['jumlah_karung'],
-            D(m['tara_toleransi_kg']) if m.get('tara_toleransi_kg') is not None else None) for m in muatan],
-            tiket_selesai=True,berat_tiket_kg=D(str(tiket['berat_barang_kg'])),pernah_selisih_besar=rincian.wajib_manual)
-        if result.status not in ('sesuai','calon_manual'):
-            raise ValueError('Rincian belum cocok dengan tiket: '+result.alasan+' Koreksi tiket melalui Pos Timbang bila diperlukan.')
-        if result.wajib_manual and rincian.status_pemeriksaan!='diterima_manual':
-            raise ValueError('Penerimaan memerlukan verifikasi manual yang sah sebelum koreksi jumlah.')
-        tiket_stamp={key:str(tiket.get(key)) for key in ('id','kode','pelanggan_id','status_tiket','status_transaksi','timbang1_kg','timbang2_kg','berat_barang_kg','koreksi_timbang')}
-        after['penerimaan'].update(berat_rincian_kg=format(result.berat_rincian_kg.normalize(),'f'),
-            berat_tiket_kg=format(D(str(tiket['berat_barang_kg'])).normalize(),'f'),
-            timbang1_kg=format(D(str(tiket['timbang1_kg'])).normalize(),'f'),
-            timbang2_kg=format(D(str(tiket['timbang2_kg'])).normalize(),'f'),
-            selisih_kg=format(result.selisih_kg.normalize(),'f'))
-        after['pengajuan'].update(muatan=muatan,hasil_pemeriksaan=buku.bersih(asdict(result)),status_pemeriksaan='diterima_manual')
+        if tiket is None:
+            from app.services import retur_lokal
+            result,proof=await retur_lokal.result(db,rincian,muatan,actor=user)
+            if receipt.dasar_bobot_lokal!=proof:raise ValueError('Dasar bobot lokal tidak cocok dengan snapshot penerimaan.')
+            after['penerimaan'].update(berat_rincian_kg=format(result.berat_rincian_kg.normalize(),'f'),berat_tiket_kg=None,timbang1_kg=None,timbang2_kg=None,selisih_kg=None)
+        else:
+            from app.services.retur_pemeriksaan import periksa_bobot,BarisBobot
+            result=periksa_bobot([BarisBobot(D(m['berat_kg']),m['jumlah_karung'],
+                D(m['tara_toleransi_kg']) if m.get('tara_toleransi_kg') is not None else None) for m in muatan],
+                tiket_selesai=True,berat_tiket_kg=D(str(tiket['berat_barang_kg'])),pernah_selisih_besar=rincian.wajib_manual)
+            if result.status not in ('sesuai','calon_manual'):
+                raise ValueError('Rincian belum cocok dengan tiket: '+result.alasan+' Koreksi tiket melalui Pos Timbang bila diperlukan.')
+            if result.wajib_manual and rincian.status_pemeriksaan!='diterima_manual':
+                raise ValueError('Penerimaan memerlukan verifikasi manual yang sah sebelum koreksi jumlah.')
+            tiket_stamp={key:str(tiket.get(key)) for key in ('id','kode','pelanggan_id','status_tiket','status_transaksi','timbang1_kg','timbang2_kg','berat_barang_kg','koreksi_timbang')}
+            after['penerimaan'].update(berat_rincian_kg=format(result.berat_rincian_kg.normalize(),'f'),
+                berat_tiket_kg=format(D(str(tiket['berat_barang_kg'])).normalize(),'f'),
+                timbang1_kg=format(D(str(tiket['timbang1_kg'])).normalize(),'f'),
+                timbang2_kg=format(D(str(tiket['timbang2_kg'])).normalize(),'f'),
+                selisih_kg=format(result.selisih_kg.normalize(),'f'))
+        after['pengajuan'].update(muatan=muatan,hasil_pemeriksaan=buku.bersih(dict(asdict(result),**({'dasar_bobot_lokal':proof} if tiket is None else {}))),status_pemeriksaan='diterima_manual')
     if muatan is not None:
         by_id={m['outgoing_item_id']:m for m in muatan}
         reductions={};capacity_delta={}
