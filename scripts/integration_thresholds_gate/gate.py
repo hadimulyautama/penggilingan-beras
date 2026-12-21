@@ -12,6 +12,23 @@ LABEL='hmu.threshold-gate.owner'
 GIB=1024**3
 class GateFailure(Exception):pass
 
+def fixture_argv(operation):
+    if operation not in ('inspect','prepare','check','smoke','replay'):raise GateFailure('HELPER_OPERATION')
+    # Command launch keeps the verified /app working directory on sys.path.
+    # An absolute script launch instead places /qa there, outside the app tree.
+    return ['python','-c',"import runpy; runpy.run_path('/qa/fixture.py',run_name='__main__')",operation]
+
+def safe_bootstrap_clue(raw):
+    if not isinstance(raw,str):return {'error_type':'unclassified','error_code':'NO_SAFE_BOOTSTRAP_CLUE'}
+    lines=raw.splitlines()
+    for line in reversed(lines):
+        if line == "ModuleNotFoundError: No module named 'app'":
+            return {'error_type':'ModuleNotFoundError','error_code':'HELPER_APP_IMPORT_PATH'}
+        if re.fullmatch(r'playwright\._impl\._errors\.(Error|TimeoutError):.*',line):return {'error_type':'PlaywrightError','error_code':'BROWSER_BOOTSTRAP_FAILED'}
+        match=re.fullmatch(r'(ModuleNotFoundError|ImportError|SyntaxError|IndentationError|PermissionError):.*',line)
+        if match:return {'error_type':match.group(1),'error_code':'HELPER_BOOTSTRAP_FAILED'}
+    return {'error_type':'unclassified','error_code':'NO_SAFE_BOOTSTRAP_CLUE'}
+
 def valid_id(value):
     return isinstance(value,str) and re.fullmatch(r'sha256:[0-9a-f]{64}',value) is not None
 
@@ -124,7 +141,15 @@ class Gate:
             except subprocess.TimeoutExpired:raise GateFailure('COMMAND_TIMEOUT') from None
             if len(p.stdout)+len(p.stderr)>2*1024*1024:raise GateFailure('OUTPUT_BOUND')
             value=p.stdout.strip()
-        if p.returncode and not allow:raise GateFailure('COMMAND_FAILED')
+        if p.returncode and not allow:
+            safe={'operation_phase':self.phase,'exit_code':p.returncode}
+            if log:
+                with path.open('rb') as stream:
+                    stream.seek(max(0,path.stat().st_size-16384));tail=stream.read(16384).decode('utf-8',errors='replace')
+                safe.update(safe_bootstrap_clue(tail))
+            else:safe.update(safe_bootstrap_clue(p.stderr))
+            self.emit('command_failure',safe)
+            raise GateFailure('COMMAND_FAILED')
         return p.returncode,value
     def docker(self,*args,**kwargs):return self.cmd(['docker',*args],**kwargs)
     def metadata(self,kind,name):
@@ -252,7 +277,7 @@ class Gate:
         self.container(name,self.state['app_image'],env=env,alias='app',mounts=[(HERE,'/qa',True),(outdir,'/out',False)],daemon=True)
         self.health(name);self.sample(name);return name
     def helper(self,container,op):
-        self.docker('exec',container,'python','/qa/fixture.py',op,cap=60,log=op+'-'+container)
+        self.docker('exec',container,*fixture_argv(op),cap=60,log=op+'-'+container)
     def browser(self,co,outdir,floor=False):
         name=self.state['owner']+'-ui-'+str(co)+('-floor' if floor else '-active')
         env=self.env_file('browser-'+str(co),dict(QA_COMPANY=co,PF_QA_BROWSER='webkit',PF_GATE_FLOOR='1' if floor else '0'))
@@ -287,7 +312,7 @@ class Gate:
         _,version=self.docker('exec',pg,'psql','-X','-At','-U','fixture','-d','postgres','-c',"SELECT current_setting('server_version_num')")
         if version!='180006':raise GateFailure('POSTGRES_VERSION')
         identity=self.out/'identity';identity.mkdir();identity.chmod(0o777)
-        name=self.state['owner']+'-identity';self.container(name,self.state['app_image'],args=['python','/qa/fixture.py','inspect'],env=self.env_file('identity',{'PF_GATE_HEAD':self.state['head'],'LAYANAN':'timbangan'}),mounts=[(HERE,'/qa',True),(identity,'/out',False)])
+        name=self.state['owner']+'-identity';self.container(name,self.state['app_image'],args=fixture_argv('inspect'),env=self.env_file('identity',{'PF_GATE_HEAD':self.state['head'],'LAYANAN':'timbangan'}),mounts=[(HERE,'/qa',True),(identity,'/out',False)])
         inspect=json.loads((identity/'inspect.json').read_text())
         if not inspect['passed']:raise GateFailure('IMAGE_CONTENTS')
         self.emit('image_identity',dict(python=inspect['python'],binaries=inspect['binaries'],commit=inspect['commit']))
@@ -300,7 +325,7 @@ class Gate:
             values=dict(DATABASE_URL=f'postgresql+asyncpg://fixture:{password}@db:5432/{dbname}',SECRET_KEY=secrets.token_urlsafe(48),QA_COMPANY=co,QA_ROOM_HINT=room,APP_TIMEZONE='Asia/Jakarta',PORT='9000',WEB_CONCURRENCY='1',HMU_SESI_LAMA_SAMPAI='0',PRODUKSI_API_URL='',CONSOLE_WEBSITE_URL='',INTERNAL_API_TOKEN='',PADIFLOW_TICKET_THRESHOLDS='1',PADIFLOW_RETUR_SUPPLIER_LOCAL='1')
             self.phase='prepare_'+str(co)
             prep=self.state['owner']+'-prepare-'+str(co);schema_env=self.env_file('schema-'+str(co),values)
-            self.container(prep,self.state['app_image'],args=['python','/qa/fixture.py','prepare'],env=schema_env,mounts=[(HERE,'/qa',True),(folder,'/out',False)])
+            self.container(prep,self.state['app_image'],args=fixture_argv('prepare'),env=schema_env,mounts=[(HERE,'/qa',True),(folder,'/out',False)])
             context=json.loads((folder/'context.json').read_text())
             if context['company']!=co or context['ruang_id']!=room:raise GateFailure('FIXTURE_SCOPE')
             values.update(HMU_COMPANY_ID=str(co),HMU_RUANG_DATA=room)
@@ -369,6 +394,16 @@ class Gate:
         # Persist only fixed-schema safe failure clues before private files vanish.
         for co in (141,142):
             folder=self.out/str(co)
+            prepared=self.state['owner']+'-prepare-'+str(co)
+            if prepared in self.state.get('containers',[]) and not (folder/'prepare-result.json').is_file():
+                p=self.out/(prepared+'.log')
+                present=p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(self.out.resolve())
+                safe={'company':co,'operation':'prepare','result_missing':True,'owned_log_present':present}
+                if present:
+                    with p.open('rb') as stream:
+                        stream.seek(max(0,p.stat().st_size-16384));raw=stream.read(16384).decode('utf-8',errors='replace')
+                    safe.update(safe_bootstrap_clue(raw))
+                self.emit('bootstrap_diagnostic',safe)
             for op in ('prepare','check','smoke','replay'):
                 p=folder/(op+'-result.json')
                 if p.is_file():
