@@ -18,6 +18,40 @@ def valid_id(value):
 def check_loaded_id(image,expected):
     if not image or not valid_id(expected) or image.get('Id')!=expected:raise GateFailure('LOADED_IMAGE_ID')
 
+def canonical_repository(value):
+    if not isinstance(value,str) or value in ('','<none>') or '@' in value:return None
+    parts=value.split('/')
+    if parts[0] in ('index.docker.io','registry-1.docker.io'):parts[0]='docker.io'
+    if len(parts)==1:parts=['docker.io','library',parts[0]]
+    elif '.' not in parts[0] and ':' not in parts[0] and parts[0]!='localhost':parts=['docker.io',*parts]
+    if parts[0]=='docker.io' and len(parts)==2:parts.insert(1,'library')
+    return '/'.join(parts)
+
+def pinned_reference(value):
+    if not isinstance(value,str) or value.count('@')!=1:raise GateFailure('IMAGE_PIN_SHAPE')
+    repo,digest=value.split('@')
+    if not valid_id(digest):raise GateFailure('IMAGE_PIN_SHAPE')
+    if repo.rfind(':')>repo.rfind('/'):repo=repo.rsplit(':',1)[0]
+    repo=canonical_repository(repo)
+    if repo is None:raise GateFailure('IMAGE_PIN_SHAPE')
+    return repo,digest
+
+def same_pinned_reference(value,expected):
+    try:return pinned_reference(value)==pinned_reference(expected)
+    except GateFailure:return False
+
+def pinned_inventory_id(raw,reference):
+    repo,digest=pinned_reference(reference);ids=set()
+    for line in raw.splitlines():
+        try:row=json.loads(line)
+        except (ValueError,TypeError):raise GateFailure('IMAGE_INVENTORY_SHAPE') from None
+        if not isinstance(row,dict) or any(not isinstance(row.get(k),str) for k in ('Repository','Digest','ID')):raise GateFailure('IMAGE_INVENTORY_SHAPE')
+        if canonical_repository(row['Repository'])==repo and row['Digest']==digest:
+            if not valid_id(row['ID']):raise GateFailure('IMAGE_INVENTORY_ID')
+            ids.add(row['ID'])
+    if len(ids)>1:raise GateFailure('IMAGE_INVENTORY_AMBIGUOUS')
+    return next(iter(ids)) if ids else None
+
 def validate_inputs(env):
     for key,value in [('GITHUB_EVENT_NAME','workflow_dispatch'),('GITHUB_REF',BRANCH),('GITHUB_REPOSITORY',REPOSITORY),('RUNNER_OS','Linux'),('RUNNER_ARCH','X64'),('RUNNER_ENVIRONMENT','github-hosted'),('GITHUB_RUN_ATTEMPT','1')]:
         if env.get(key)!=value:raise GateFailure('INPUT_CONTEXT')
@@ -94,8 +128,20 @@ class Gate:
         return p.returncode,value
     def docker(self,*args,**kwargs):return self.cmd(['docker',*args],**kwargs)
     def metadata(self,kind,name):
-        # A successful exact filtered listing proves absence. An inspect/daemon
-        # failure is never converted into not-found.
+        # Digest identity comes from a complete successful inventory, never a
+        # tag-oriented positional filter. Keep inspect/daemon failures distinct.
+        if kind=='image' and '@' in name:
+            if name not in (self.manifest['buildkit_image'],self.manifest['postgres_image']):raise GateFailure('IMAGE_REFERENCE_SCOPE')
+            _,raw=self.docker('image','ls','--all','--digests','--no-trunc','--format','{{json .}}')
+            identity=pinned_inventory_id(raw,name)
+            repo,digest=pinned_reference(name);rows=[json.loads(line) for line in raw.splitlines()]
+            rows=[row for row in rows if canonical_repository(row['Repository'])==repo]
+            observed=sorted(set(row['Digest'] for row in rows if valid_id(row['Digest'])))[:8]
+            self.emit('pinned_catalog_probe',dict(reference_family='postgres' if name==self.manifest['postgres_image'] else 'buildkit',expected_digest=digest,repository_rows=len(rows),observed_repository_digests=observed,selected_image_id=identity))
+            if identity is None:return None
+            _,raw=self.docker('image','inspect',identity);data=json.loads(raw)
+            if len(data)!=1 or data[0].get('Id')!=identity:raise GateFailure('IMAGE_INVENTORY_INSPECT_ID')
+            return data[0]
         if kind=='image':args=['image','ls','--quiet','--no-trunc',name]
         elif kind=='container':args=['container','ls','--all','--quiet','--no-trunc','--filter','name=^/'+re.escape(name)+'$']
         elif kind=='network':args=['network','ls','--quiet','--no-trunc','--filter','name=^'+re.escape(name)+'$']
@@ -177,7 +223,11 @@ class Gate:
         ref=self.manifest['postgres_image'];self.track_pinned_pull(ref)
         self.docker('pull','--platform','linux/amd64',ref,cap=180,log='postgres-pull')
         image=self.metadata('image',ref)
-        if not image or image['Architecture']!='amd64' or image['Os']!='linux' or not any(v.endswith('@'+ref.split('@')[1]) for v in image.get('RepoDigests',[])):raise GateFailure('POSTGRES_ID')
+        digest_ok=bool(image and any(same_pinned_reference(v,ref) for v in image.get('RepoDigests',[])))
+        self.emit('postgres_identity_probe',dict(present=bool(image),image_id=image['Id'] if image and valid_id(image.get('Id')) else None,architecture=image.get('Architecture') if image and image.get('Architecture') in ('amd64','arm64') else 'unknown',os=image.get('Os') if image and image.get('Os') in ('linux','windows') else 'unknown',pinned_repository_digest_match=digest_ok))
+        if not image:raise GateFailure('POSTGRES_IMAGE_ABSENT')
+        if image.get('Architecture')!='amd64' or image.get('Os')!='linux':raise GateFailure('POSTGRES_PLATFORM')
+        if not digest_ok:raise GateFailure('POSTGRES_DIGEST')
         for record in self.state['images']:
             if record['ref']==ref:record['id']=image['Id'];self.save()
         return image['Id']
@@ -220,12 +270,14 @@ class Gate:
         if not self.state:raise GateFailure('PREFLIGHT_MISSING')
         if self.state.get('started'):raise GateFailure('DUPLICATE_RUN')
         self.state['started']=True;self.save()
-        validate_inputs(os.environ);validate_event(json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()));verify_sources(REPO,self.manifest);self.build()
+        validate_inputs(os.environ);validate_event(json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text()));verify_sources(REPO,self.manifest)
+        self.phase='postgres_identity_prebuild';postgres_image=self.pull_pg()
+        self.build()
         network=self.state['owner']+'-net'
         if self.metadata('network',network):raise GateFailure('NETWORK_EXISTS')
         self.reserve('networks',network);self.docker('network','create','--internal','--label',LABEL+'='+self.state['owner'],network);self.state['network']=network;self.save()
         self.phase='postgres';password=secrets.token_hex(24);pg_env=self.env_file('postgres',{'POSTGRES_USER':'fixture','POSTGRES_PASSWORD':password,'POSTGRES_DB':'postgres','PGDATA':'/var/lib/postgresql/18/docker'})
-        pg=self.state['owner']+'-pg';self.container(pg,self.pull_pg(),env=pg_env,alias='db',daemon=True,memory='1g',tmpfs=['/var/lib/postgresql:rw,size=1073741824'])
+        pg=self.state['owner']+'-pg';self.container(pg,postgres_image,env=pg_env,alias='db',daemon=True,memory='1g',tmpfs=['/var/lib/postgresql:rw,size=1073741824'])
         ready=False
         for _ in range(90):
             code,_=self.docker('exec',pg,'pg_isready','-U','fixture','-d','postgres',allow=True,cap=3)
@@ -295,7 +347,13 @@ class Gate:
                         if image['ref'] not in (self.manifest['buildkit_image'],self.manifest['postgres_image']) or not any(v.endswith('@'+pinned) for v in meta.get('RepoDigests',[])):raise GateFailure('CLEANUP_IMAGE_DIGEST')
                         expected=meta['Id']
                     if not valid_id(expected) or meta['Id']!=expected:raise GateFailure('CLEANUP_IMAGE_ID')
-                    self.docker('image','rm',image['ref'])
+                    remove_ref=image['ref']
+                    if '@' in remove_ref:
+                        refs=sorted(v for v in meta.get('RepoDigests',[]) if same_pinned_reference(v,remove_ref))
+                        if not refs:raise GateFailure('CLEANUP_IMAGE_DIGEST')
+                        remove_ref=refs[0]
+                    self.docker('image','rm',remove_ref)
+                    if self.metadata('image',image['ref']) is not None:raise GateFailure('CLEANUP_IMAGE_REMAINS')
             except Exception:errors.append('image')
         # Private logs/screenshots/env/context are not uploaded; remove only our directory's children.
         for child in self.out.iterdir():
