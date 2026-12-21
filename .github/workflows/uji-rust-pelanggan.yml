@@ -404,12 +404,12 @@ jobs:
       cancel-in-progress: false
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      PF_COOKIE_PROBE_SHA: fb87b6725a915e36b01519e154a552b27580c32f69bf151e6bc7bc5f33d58354
+      PF_COOKIE_PROBE_SHA: f45c69cc8aa34edae89921ee02f92e4b58c16e769084c86ad3c2ac1c3d6415f5
     steps:
       - name: Probe exact tanpa checkout aplikasi
         run: |
           python3 - <<'PYCODE'
-          import os,re,hashlib,urllib.request
+          import os,re,hashlib,signal,urllib.request
           from pathlib import Path
           assert os.environ['GITHUB_RUN_ATTEMPT']=='1'
           head=os.environ['GITHUB_SHA'];run=os.environ['GITHUB_RUN_ID']
@@ -422,9 +422,11 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs):return None
           url='https://raw.githubusercontent.com/hadimulyautama/penggilingan-beras/'+head+'/scripts/integration_thresholds_gate/cookie_boundary.py'
+          signal.alarm(8) # hard whole-fetch cap, including a stalled body
           try:
               with urllib.request.build_opener(NoRedirect()).open(url,timeout=8) as response:data=response.read(131073)
           except Exception:raise SystemExit('BOOTSTRAP_FETCH_FAILED') from None
+          finally:signal.alarm(0)
           assert len(data)<=131072 and hashlib.sha256(data).hexdigest()==os.environ['PF_COOKIE_PROBE_SHA'],'BOOTSTRAP_HASH'
           script=control/'probe.py';script.write_bytes(data);script.chmod(0o600)
           print('COOKIE_BOUNDARY_BOOTSTRAP_READY')
