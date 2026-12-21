@@ -1,15 +1,26 @@
 """Synthetic UI-only delta; real session, same loopback as the fixture owner."""
-import asyncio,json,os
+import asyncio,json,os,re
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.async_api import async_playwright,expect
 Q=Path('/out')
-async def login(context,origin):
-    page=await context.new_page();await page.goto(origin+'/masuk')
-    await page.locator('input[name=username]').fill('qa-settings-admin')
-    await page.locator('input[name=sandi]').fill('QA-Synthetic-Settings-Only-91!')
-    await page.locator('form').filter(has=page.locator('input[name=username]')).locator('button[type=submit]').click()
-    await page.wait_for_url(lambda u:'/masuk' not in str(u));return page
+def http_fact(url,origin,status,method,at):
+    try:
+        u,o=urlsplit(url),urlsplit(origin)
+        if u.username or u.password or (u.scheme,u.hostname,u.port)!=(o.scheme,o.hostname,o.port):return None
+        aliases={'/':'root','/masuk':'login','/pengaturan':'settings','/pengaturan/integrasi':'integration'}
+        name=aliases.get(u.path)
+        if name is None and re.fullmatch(r'/barang-keluar/[0-9]+/retur',u.path):name='return_form'
+        if name is None or type(status) is not int or not 100<=status<=599 or method not in ('GET','POST') or not re.fullmatch(r'[A-Za-z_]{1,64}',at):return None
+        return {'path':name,'status':status,'method':method,'at':at}
+    except (ValueError,TypeError):return None
+
+async def login(context,origin,mark):
+    mark('login_open');page=await context.new_page();await page.goto(origin+'/masuk')
+    mark('login_username');await page.locator('input[name=username]').fill('qa-settings-admin')
+    mark('login_password');await page.locator('input[name=sandi]').fill('QA-Synthetic-Settings-Only-91!')
+    mark('login_submit');await page.locator('form').filter(has=page.locator('input[name=username]')).locator('button[type=submit]').click()
+    mark('login_redirect');await page.wait_for_url(lambda u:'/masuk' not in str(u));return page
 async def layout(page,name):
     await expect(page.locator('input[name=outgoing_min_kg]')).to_be_visible()
     await expect(page.locator('input[name=return_min_kg]')).to_be_visible()
@@ -19,8 +30,15 @@ async def layout(page,name):
 async def main():
     info=json.loads((Q/'READY.json').read_text());parts=urlsplit(info['url']);assert parts.scheme=='http' and parts.hostname=='app' and parts.port==9000
     origin=info['url'];company=int(os.environ['QA_COMPANY']);kind=os.environ.get('PF_QA_BROWSER','webkit')
-    result={'company':company,'browser':kind,'passed':False,'cases':[],'scope':'WebKit UI of the candidate image on an owned internal network; NOT production'}
+    result={'company':company,'browser':kind,'passed':False,'cases':[],'scope':'WebKit UI of the candidate image on an owned internal network; NOT production','http_facts':[]}
     resources=[];stage='browser_launch'
+    def mark(value):
+        nonlocal stage
+        stage=value
+    def observe(response):
+        fact=http_fact(response.url,origin,response.status,response.request.method,stage)
+        if fact:
+            result['http_facts'].append(fact);result['http_facts']=result['http_facts'][-64:]
     async with async_playwright() as p:
       kwargs={'headless':True}
       if kind=='chromium':kwargs['chromium_sandbox']=True
@@ -36,17 +54,17 @@ async def main():
        if os.environ.get('PF_GATE_FLOOR')=='1':
         context=await browser.new_context(viewport={'width':390,'height':844},service_workers='block')
         try:
-         await context.route('**/*',own_only)
-         page=await login(context,origin);await page.goto(origin+'/pengaturan/integrasi');await expect(page.locator('[data-integration-settings] form button[type=submit]')).to_be_disabled()
+         await context.route('**/*',own_only);context.on('response',observe)
+         page=await login(context,origin,mark);mark('floor_settings_open');await page.goto(origin+'/pengaturan/integrasi');mark('floor_controls');await expect(page.locator('[data-integration-settings] form button[type=submit]')).to_be_disabled()
          result['cases'].append('compatible_floor_readonly_ui');result['passed']=True
         finally:await context.close()
        for width,height in ([] if os.environ.get('PF_GATE_FLOOR')=='1' else [(1280,900),(390,844),(375,812)]):
         context=await browser.new_context(viewport={'width':width,'height':height},service_workers='block')
-        await context.route('**/*',own_only)
+        await context.route('**/*',own_only);context.on('response',observe)
         try:
-         stage='login_and_menu';page=await login(context,origin);await page.goto(origin+'/pengaturan')
-         link=page.locator('a[href="/pengaturan/integrasi"]');await expect(link).to_be_visible();await link.click()
-         await page.wait_for_url('**/pengaturan/integrasi')
+         page=await login(context,origin,mark);mark('menu_open');await page.goto(origin+'/pengaturan')
+         link=page.locator('a[href="/pengaturan/integrasi"]');mark('menu_link_visible');await expect(link).to_be_visible();mark('menu_click');await link.click()
+         mark('menu_navigation');await page.wait_for_url('**/pengaturan/integrasi')
          form=page.locator('[data-integration-settings] form');out=form.locator('input[name=outgoing_min_kg]');ret=form.locator('input[name=return_min_kg]')
          stage='react_validation';await out.fill('-1')
          async with page.expect_response(lambda r:r.url==origin+'/pengaturan/integrasi' and r.request.method=='POST') as future:await form.get_by_role('button',name='Simpan',exact=True).click()
@@ -65,15 +83,17 @@ async def main():
         finally:await context.close()
        if os.environ.get('PF_GATE_FLOOR')!='1':
         native=await browser.new_context(viewport={'width':375,'height':812},java_script_enabled=False,service_workers='block')
-        await native.route('**/*',own_only)
+        await native.route('**/*',own_only);native.on('response',observe)
         try:
-         stage='native_validation';page=await login(native,origin);await page.goto(origin+'/pengaturan/integrasi')
+         page=await login(native,origin,mark);mark('native_settings_open');await page.goto(origin+'/pengaturan/integrasi');mark('native_validation')
          form=page.locator('[data-integration-settings] form');await form.locator('input[name=return_min_kg]').fill('-1')
          async with page.expect_response(lambda r:r.url==origin+'/pengaturan/integrasi' and r.request.method=='POST') as future:await form.get_by_role('button',name='Simpan',exact=True).click()
          assert (await future.value).status==422
          await expect(page.get_by_role('alert')).to_be_visible();await page.screenshot(path=str(Q/'evidence'/('VIEW-'+str(company)+'-375-nojs-error.png')),full_page=True)
          await page.goto(origin+'/pengaturan/integrasi');await expect(page.locator('input[name=return_min_kg]')).to_have_value(returning)
          stage='return_inclusive_validation';await page.goto(origin+'/barang-keluar/'+str(info['oid'])+'/retur')
+         await page.get_by_role('tab',name='Barang',exact=True).click()
+         await expect(page.locator('#panel-barang')).to_be_visible()
          form=page.locator('#form-pengajuan-retur');await expect(form.locator('select[name=tiket_id]')).not_to_have_attribute('required','')
          await form.locator('input[name=jumlah]').fill(returning)
          await form.get_by_role('button',name='Simpan pengajuan retur',exact=True).click()

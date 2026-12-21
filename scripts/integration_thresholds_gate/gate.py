@@ -29,6 +29,16 @@ def safe_bootstrap_clue(raw):
         if match:return {'error_type':match.group(1),'error_code':'HELPER_BOOTSTRAP_FAILED'}
     return {'error_type':'unclassified','error_code':'NO_SAFE_BOOTSTRAP_CLUE'}
 
+def safe_http_facts(value):
+    if not isinstance(value,list):return []
+    result=[]
+    for row in value[-12:]:
+        if not isinstance(row,dict) or set(row)!={'path','status','method','at'}:continue
+        if row['path'] not in ('root','login','settings','integration','return_form') or row['method'] not in ('GET','POST'):continue
+        if type(row['status']) is not int or not 100<=row['status']<=599 or not isinstance(row['at'],str) or not re.fullmatch(r'[A-Za-z_]{1,64}',row['at']):continue
+        result.append({k:row[k] for k in ('path','status','method','at')})
+    return result
+
 def valid_id(value):
     return isinstance(value,str) and re.fullmatch(r'sha256:[0-9a-f]{64}',value) is not None
 
@@ -421,7 +431,7 @@ class Gate:
                     for key in ('failure_type','failed_step'):
                         text=value.get(key)
                         if isinstance(text,str) and re.fullmatch(r'[A-Za-z_]{1,64}',text):safe[key]=text
-                    safe['completed_assertion_groups']=len(value.get('cases',[]));self.emit('browser_diagnostic',safe)
+                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));self.emit('browser_diagnostic',safe)
     def finish(self,success):
         result=dict(passed=bool(success and self.state and self.state.get('run_complete') and self.state.get('cleanup_ok')),phase=self.phase,head=self.state['head'] if self.state else None,results=self.state['results'] if self.state else [],new_protocol_activated=False,production=False)
         (self.out/'result.json').write_text(json.dumps(result,indent=2));print('THRESHOLDS_IMAGE_RECEIPT '+json.dumps(result,separators=(',',':')))
