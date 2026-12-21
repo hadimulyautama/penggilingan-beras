@@ -39,6 +39,27 @@ def safe_http_facts(value):
         result.append({k:row[k] for k in ('path','status','method','at')})
     return result
 
+def safe_login_boundaries(value):
+    if not isinstance(value,list):return []
+    result=[]
+    booleans=('state_available','at_login','signed_in_context','username_present','password_present','csrf_field_present','nonce_markup_present','nonce_cookie_present','nonce_matches_markup','form_valid','submit_disabled','session_alert_present')
+    for row in value[-12:]:
+        if not isinstance(row,dict) or row.get('at') not in ('before_submit','after_click','after_wait'):continue
+        if set(row)=={'at','state_available'} and row['state_available'] is False:result.append(dict(row));continue
+        if set(row)!=set(booleans)|{'at','form_count'} or any(type(row[k]) is not bool for k in booleans):continue
+        if type(row['form_count']) is not int or not 0<=row['form_count']<=2:continue
+        result.append({k:row[k] for k in ('at','form_count')+booleans})
+    return result
+
+def safe_login_events(value):
+    if not isinstance(value,list):return []
+    return [dict(row) for row in value[-12:] if isinstance(row,dict) and set(row)=={'event','at'} and row['event'] in ('started','failed') and isinstance(row['at'],str) and re.fullmatch(r'[A-Za-z_]{1,64}',row['at'])]
+
+def safe_blocked_categories(value):
+    labels=('origin_navigation_blocked','origin_asset_blocked','origin_other_blocked')
+    if not isinstance(value,list):return {k:0 for k in labels}
+    return {k:sum(x==k for x in value[-64:] if isinstance(x,str)) for k in labels}
+
 def valid_id(value):
     return isinstance(value,str) and re.fullmatch(r'sha256:[0-9a-f]{64}',value) is not None
 
@@ -284,7 +305,7 @@ class Gate:
         self.emit('container_resources',dict(owned_container=container,**row))
     def application(self,co,env,outdir,floor=False):
         name=self.state['owner']+'-app-'+str(co)+('-floor' if floor else '-active')
-        self.container(name,self.state['app_image'],env=env,alias='app',mounts=[(HERE,'/qa',True),(outdir,'/out',False)],daemon=True)
+        self.container(name,self.state['app_image'],env=env,alias='app.test',mounts=[(HERE,'/qa',True),(outdir,'/out',False)],daemon=True)
         self.health(name);self.sample(name);return name
     def helper(self,container,op):
         self.docker('exec',container,*fixture_argv(op),cap=60,log=op+'-'+container)
@@ -339,7 +360,7 @@ class Gate:
             context=json.loads((folder/'context.json').read_text())
             if context['company']!=co or context['ruang_id']!=room:raise GateFailure('FIXTURE_SCOPE')
             values.update(HMU_COMPANY_ID=str(co),HMU_RUANG_DATA=room)
-            (folder/'READY.json').write_text(json.dumps(dict(url='http://app:9000',oid=context['oid'],iid=context['iid'])))
+            (folder/'READY.json').write_text(json.dumps(dict(url='http://app.test:9000',oid=context['oid'],iid=context['iid'])))
             self.phase='startup_active_'+str(co)
             active=self.application(co,self.env_file('active-'+str(co),values),folder)
             self.phase='browser_active_'+str(co);cases=self.browser(co,folder)
@@ -431,7 +452,7 @@ class Gate:
                     for key in ('failure_type','failed_step'):
                         text=value.get(key)
                         if isinstance(text,str) and re.fullmatch(r'[A-Za-z_]{1,64}',text):safe[key]=text
-                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));self.emit('browser_diagnostic',safe)
+                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));safe['login_boundaries']=safe_login_boundaries(value.get('login_boundaries'));safe['login_request_events']=safe_login_events(value.get('login_request_events'));safe['blocked_categories']=safe_blocked_categories(value.get('external_requests_blocked'));self.emit('browser_diagnostic',safe)
     def finish(self,success):
         result=dict(passed=bool(success and self.state and self.state.get('run_complete') and self.state.get('cleanup_ok')),phase=self.phase,head=self.state['head'] if self.state else None,results=self.state['results'] if self.state else [],new_protocol_activated=False,production=False)
         (self.out/'result.json').write_text(json.dumps(result,indent=2));print('THRESHOLDS_IMAGE_RECEIPT '+json.dumps(result,separators=(',',':')))
