@@ -392,8 +392,8 @@ jobs:
             python3 scripts/integration_thresholds_gate/gate.py cleanup
           fi
 
-  integration-cookie-boundary:
-    name: integration-cookie-boundary
+  integration-native-form-boundary:
+    name: integration-native-form-boundary
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/padiflow-integration-thresholds-image-v1' && inputs.cakupan == 'diagnosis' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -404,55 +404,56 @@ jobs:
       cancel-in-progress: false
     env:
       PYTHONDONTWRITEBYTECODE: '1'
-      PF_COOKIE_PROBE_SHA: f45c69cc8aa34edae89921ee02f92e4b58c16e769084c86ad3c2ac1c3d6415f5
+      PF_FORM_HOST_SHA: 225e50ec87a1697d58ce3d037ddfd04004ac933a9501f411be7b8440a4a33978
     steps:
-      - name: Probe exact tanpa checkout aplikasi
+      - name: Bootstrap QA exact tanpa checkout aplikasi
         run: |
           python3 - <<'PYCODE'
-          import os,re,hashlib,signal,urllib.request
+          import os,re,hashlib,json,shutil,signal,urllib.request
           from pathlib import Path
           assert os.environ['GITHUB_RUN_ATTEMPT']=='1'
           head=os.environ['GITHUB_SHA'];run=os.environ['GITHUB_RUN_ID']
           assert re.fullmatch('[0-9a-f]{40}',head) and run.isdigit()
+          event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          assert event['repository']['private'] is False and event['inputs']['cakupan']=='diagnosis'
           temp=Path(os.environ['RUNNER_TEMP']).resolve()
-          root=temp/('pf-thresholds-cookie-'+run+'-1');control=temp/('pf-cookie-control-'+run+'-1')
+          assert shutil.disk_usage(temp).free>=24*1024**3,'DISK_INITIAL_MINIMUM'
+          root=temp/('pf-thresholds-native-'+run+'-1');control=temp/('pf-native-control-'+run+'-1')
           root.mkdir(mode=0o700);control.mkdir(mode=0o700)
           with open(os.environ['GITHUB_ENV'],'a') as f:
-              f.write('PF_COOKIE_OUT='+str(root)+'\nPF_COOKIE_CONTROL='+str(control)+'\n')
+              f.write('PF_FORM_OUT='+str(root)+'\nPF_FORM_CONTROL='+str(control)+'\n')
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args,**kwargs):return None
-          url='https://raw.githubusercontent.com/hadimulyautama/penggilingan-beras/'+head+'/scripts/integration_thresholds_gate/cookie_boundary.py'
-          signal.alarm(8) # hard whole-fetch cap, including a stalled body
+          url='https://raw.githubusercontent.com/hadimulyautama/penggilingan-beras/'+head+'/scripts/integration_thresholds_gate/native_form_host.py'
+          signal.alarm(8)
           try:
-              with urllib.request.build_opener(NoRedirect()).open(url,timeout=8) as response:data=response.read(131073)
+              with urllib.request.build_opener(NoRedirect()).open(url,timeout=8) as r:data=r.read(131073)
           except Exception:raise SystemExit('BOOTSTRAP_FETCH_FAILED') from None
           finally:signal.alarm(0)
-          assert len(data)<=131072 and hashlib.sha256(data).hexdigest()==os.environ['PF_COOKIE_PROBE_SHA'],'BOOTSTRAP_HASH'
-          script=control/'probe.py';script.write_bytes(data);script.chmod(0o600)
-          print('COOKIE_BOUNDARY_BOOTSTRAP_READY')
+          assert len(data)<=131072 and hashlib.sha256(data).hexdigest()==os.environ['PF_FORM_HOST_SHA'],'BOOTSTRAP_HASH'
+          script=control/'native_form_host.py';script.write_bytes(data);script.chmod(0o600)
+          print('NATIVE_FORM_BOOTSTRAP_READY')
           PYCODE
-      - name: Satu diagnosis WebKit non-auth tanpa aplikasi atau PG
-        run: python3 "$PF_COOKIE_CONTROL/probe.py" run
-      - name: Cleanup milik job dan verifikasi nihil sumber tersisa
+      - name: Satu probe no-JS dari source publik, bukan uji aplikasi
+        run: python3 "$PF_FORM_CONTROL/native_form_host.py" run
+      - name: Cleanup terverifikasi, termasuk setelah nonzero
         if: always()
         timeout-minutes: 1
         run: |
           python3 - <<'PYCODE'
-          import os,re,hashlib,subprocess
+          import os,re,hashlib,subprocess,shutil
           from pathlib import Path
-          run=os.environ['GITHUB_RUN_ID'];attempt=os.environ['GITHUB_RUN_ATTEMPT']
-          assert run.isdigit() and attempt=='1'
-          temp=Path(os.environ['RUNNER_TEMP']).resolve();root=temp/('pf-thresholds-cookie-'+run+'-1');control=temp/('pf-cookie-control-'+run+'-1')
+          run=os.environ['GITHUB_RUN_ID'];assert run.isdigit() and os.environ['GITHUB_RUN_ATTEMPT']=='1'
+          temp=Path(os.environ['RUNNER_TEMP']).resolve();root=temp/('pf-thresholds-native-'+run+'-1');control=temp/('pf-native-control-'+run+'-1')
           assert not root.is_symlink() and not control.is_symlink()
-          script=control/'probe.py'
+          script=control/'native_form_host.py'
           if script.is_file():
-              assert not script.is_symlink() and hashlib.sha256(script.read_bytes()).hexdigest()==os.environ['PF_COOKIE_PROBE_SHA']
-              result=subprocess.run(['python3','-B',str(script),'cleanup'])
-              raise SystemExit(result.returncode)
+              assert not script.is_symlink() and hashlib.sha256(script.read_bytes()).hexdigest()==os.environ['PF_FORM_HOST_SHA']
+              raise SystemExit(subprocess.run(['python3','-B',str(script),'cleanup']).returncode)
           assert not (root/'state.json').exists(),'MISSING_VERIFIED_CLEANUP_RUNNER'
           for directory in (root,control):
               if directory.exists():
                   assert not list(directory.iterdir()),'UNEXPECTED_BOOTSTRAP_FILES'
                   directory.rmdir()
-          print('COOKIE_BOUNDARY_EMPTY_BOOTSTRAP_CLEANUP_OK')
+          print('NATIVE_FORM_EMPTY_BOOTSTRAP_CLEANED')
           PYCODE

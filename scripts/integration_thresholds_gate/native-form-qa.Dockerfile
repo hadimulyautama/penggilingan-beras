@@ -1,0 +1,4 @@
+FROM mcr.microsoft.com/playwright/python:v1.62.0-noble@sha256:51d31fdfacb0cff99a1a724152e34ae408d2bd4e7da310ff157450f49261cc59
+COPY native-form-requirements.txt /tmp/native-form-requirements.txt
+RUN python -c "import sys,platform; assert sys.version_info[:2]==(3,12) and platform.machine()=='x86_64'" && python -m pip install --disable-pip-version-check --no-cache-dir --index-url https://pypi.org/simple --require-hashes -r /tmp/native-form-requirements.txt && python -c "import importlib.metadata,markupsafe._speedups; import sys,platform; assert sys.version_info[:2]==(3,12) and platform.machine()=='x86_64'; assert {p:importlib.metadata.version(p) for p in ('playwright','pyee','greenlet','typing_extensions','Jinja2','MarkupSafe')}=={'playwright':'1.62.0','pyee':'13.0.1','greenlet':'3.5.5','typing_extensions':'4.16.0','Jinja2':'3.1.6','MarkupSafe':'3.0.4'}"
+USER pwuser

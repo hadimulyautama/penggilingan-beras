@@ -1,0 +1,124 @@
+"""Prepared private WebKit mechanism diagnosis, not app/auth/release acceptance.
+Needs the reviewed pinned QA image; do not install/launch an engine here.
+"""
+import asyncio,base64,hashlib,importlib.metadata,importlib.util,json,threading,mimetypes,os,sys,platform
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from http.cookies import SimpleCookie
+from pathlib import Path
+from urllib.parse import parse_qs,urlsplit
+HERE=Path(__file__).resolve().parent;OUT=Path('/out')
+ORIGIN='http://app.test:9000';PATH='/barang-keluar/1/retur';VALIDITY=('valueMissing','typeMismatch','patternMismatch','tooLong','tooShort','rangeUnderflow','rangeOverflow','stepMismatch','badInput','customError')
+RESULT={'diagnosis_completed':False,'release_passed':False,'app_auth_tested':False,'stock_writer_used':False,'cases':[],'external_categories':[],'browser_closed':False,'server_closed':False,'no_production':True}
+POSTS=[];LOCK=threading.Lock()
+def classify_external(url):
+ try:
+  p=urlsplit(url)
+  return 'google_fonts_stylesheet' if p.hostname=='fonts.googleapis.com' else 'google_fonts_font' if p.hostname=='fonts.gstatic.com' else 'other_external'
+ except ValueError:return 'invalid_external'
+def post_facts(body,cookie_header):
+ values=parse_qs(body,keep_blank_values=True);jar=SimpleCookie();jar.load(cookie_header)
+ return {'amount_800_00':values.get('jumlah')==['800.00'],'one_item':values.get('item_id')==['1'],'no_ticket':values.get('tiket_id')==[''],'csrf_body_present':bool(values.get('_csrf',[''])[0]),'csrf_cookie_present':'produksi_csrf' in jar,'session_cookie_present':'produksi_sesi' in jar,'device_cookie_present':'produksi_perangkat' in jar}
+def runtime_identity():
+ versions={n:importlib.metadata.version(n) for n in ('playwright','pyee','greenlet','typing_extensions','Jinja2','MarkupSafe')}
+ assert sys.version_info[:2]==(3,12) and platform.machine()=='x86_64'
+ assert versions=={'playwright':'1.62.0','pyee':'13.0.1','greenlet':'3.5.5','typing_extensions':'4.16.0','Jinja2':'3.1.6','MarkupSafe':'3.0.4'}
+ return {'python':platform.python_version(),'python_binary_sha256':hashlib.sha256(Path(sys.executable).read_bytes()).hexdigest(),'packages':versions,'render_modules':{n:hashlib.sha256(Path(importlib.util.find_spec(n).origin).read_bytes()).hexdigest() for n in ('jinja2','markupsafe','markupsafe._speedups')}}
+def load_fixture():
+ from render_public_form import render,form_fragment
+ manifest=json.loads((HERE/'SOURCE-PINS.json').read_text());source=HERE/'public-source';body=render(source,manifest);fragment=form_fragment(body)
+ assert hashlib.sha256(fragment.encode()).hexdigest()=='9d775012ef9f3acdc354efc440d55e4af918e11512eb419f616055e29f03962d'
+ RESULT['canonical_form_sha256']=hashlib.sha256(fragment.encode()).hexdigest()
+ html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/static/app.css"></head><body class="padiflow-ui terik">'+body+'</body></html>'
+ assets={'/static/'+Path(row['path']).name:(source/row['path']).read_bytes() for row in manifest['sources'] if row['path'].endswith('.css')}
+ return html.encode(),assets
+class Handler(BaseHTTPRequestHandler):
+ def log_message(self,*_):pass
+ def respond(self,status,body,content='text/html; charset=utf-8',cookies=False):
+  self.send_response(status);self.send_header('Content-Type',content);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store')
+  if cookies:
+   for name,http in [('produksi_csrf',False),('produksi_sesi',True),('produksi_perangkat',True)]:self.send_header('Set-Cookie',name+'=synthetic-diagnosis-only; Path=/; SameSite=Lax'+('; HttpOnly' if http else ''))
+  self.end_headers();self.wfile.write(body)
+ def do_GET(self):
+  path=urlsplit(self.path).path
+  if path==PATH:self.respond(200,PAGE,cookies=True)
+  elif path=='/favicon.ico':self.respond(204,b'')
+  elif path in ASSETS:self.respond(200,ASSETS[path],mimetypes.guess_type(path)[0] or 'application/octet-stream')
+  else:RESULT['unmapped_resource_count']=RESULT.get('unmapped_resource_count',0)+1;self.respond(404,b'not part of synthetic replay','text/plain')
+ def do_POST(self):
+  if urlsplit(self.path).path!=PATH:self.respond(404,b'not part of synthetic replay','text/plain');return
+  length=int(self.headers.get('Content-Length','0'))
+  if not 0<length<8192:self.respond(400,b'invalid synthetic payload','text/plain');return
+  facts=post_facts(self.rfile.read(length).decode('utf-8'),self.headers.get('Cookie',''))
+  with LOCK:POSTS.append(facts)
+  # A fixed observation acknowledgement, never canonical business validation.
+  self.respond(200,b'<p role="alert">Synthetic native POST observed</p>')
+class SafeServer(ThreadingHTTPServer):
+ def handle_error(self,*_):RESULT['server_error']=True
+
+async def boundary(page):
+ return await page.evaluate("""() => {
+  const f=document.getElementById('form-pengajuan-retur'),q=f&&f.querySelector('input[name="jumlah"]'),b=f&&f.querySelector('button[type="submit"]');
+  const keys=['valueMissing','typeMismatch','patternMismatch','tooLong','tooShort','rangeUnderflow','rangeOverflow','stepMismatch','badInput','customError'];
+  const invalid=Object.fromEntries(keys.map(k=>[k,0]));
+  for(const e of f?Array.from(f.elements):[]) if(e.willValidate) for(const k of keys) if(e.validity[k]) invalid[k]++;
+  const r=b&&b.getBoundingClientRect(),hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+  return {form_present:!!f,form_valid:!!(f&&f.matches(':valid')),quantity_800_00:!!(q&&q.value==='800.00'),quantity_step_mismatch:!!(q&&q.validity.stepMismatch),submit_owner_matches:!!(b&&b.form===f),submit_disabled:!!(b&&b.disabled),submit_center_hits:!!(b&&hit&&(b===hit||b.contains(hit))),invalid};
+ }""")
+async def main():
+ global PAGE,ASSETS,async_playwright,expect
+ server=None;thread=None
+ try:
+  RESULT['runtime_first']=runtime_identity()
+  from playwright.async_api import async_playwright,expect
+  PAGE,ASSETS=load_fixture()
+  server=SafeServer(('0.0.0.0',9000),Handler);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+  async with async_playwright() as p:
+   browser=await p.webkit.launch(headless=True)
+   try:
+    RESULT['webkit_version']=browser.version;assert browser.version=='26.5'
+    for label,amount in [('exact_decimal','800.00'),('invalid_step_control','800.001')]:
+     row={'case':label,'passed':False,'native_post_events':[]};RESULT['cases'].append(row)
+     context=await browser.new_context(viewport={'width':375,'height':812},java_script_enabled=False,service_workers='block')
+     try:
+      async def fence(route):
+       u=urlsplit(route.request.url)
+       if u.scheme in ('http','https') and (u.hostname!='app.test' or u.port!=9000):RESULT['external_categories'].append(classify_external(route.request.url));await route.abort()
+       else:await route.continue_()
+      await context.route('**/*',fence)
+      def event(request,kind):
+       if request.url.split('?')[0]==ORIGIN+PATH and request.method=='POST':row['native_post_events'].append(kind)
+      context.on('request',lambda request:event(request,'started'));context.on('requestfailed',lambda request:event(request,'failed'))
+      page=await context.new_page();await page.goto(ORIGIN+PATH+'?tab_detail=barang#panel-barang',wait_until='domcontentloaded')
+      form=page.locator('#form-pengajuan-retur');await expect(form).to_be_visible();await form.locator('input[name=jumlah]').fill(amount)
+      button=form.get_by_role('button',name='Simpan pengajuan retur',exact=True);await button.scroll_into_view_if_needed();row['before_click']=await boundary(page)
+      with LOCK:before=len(POSTS)
+      if label=='exact_decimal':
+       async with page.expect_response(lambda r:r.url==ORIGIN+PATH and r.request.method=='POST',timeout=10000):await button.click()
+       await expect(page.get_by_role('alert')).to_have_text('Synthetic native POST observed')
+       with LOCK:row['post_count']=len(POSTS)-before;row['post_facts']=dict(POSTS[-1]) if POSTS else {}
+       assert row['before_click']['form_valid'] and row['before_click']['submit_owner_matches'] and row['post_count']==1 and all(row['post_facts'].values())
+      else:
+       await button.click();row['after_click']=await boundary(page)
+       with LOCK:row['post_count']=len(POSTS)-before
+       assert row['after_click']['quantity_step_mismatch'] and not row['after_click']['form_valid'] and row['post_count']==0
+      row['passed']=True
+     finally:await context.close()
+   finally:await browser.close();RESULT['browser_closed']=True
+  RESULT['diagnosis_completed']=not RESULT.get('server_error') and not RESULT.get('unmapped_resource_count') and all(r['passed'] for r in RESULT['cases']) and len(RESULT['cases'])==2
+ except BaseException as e:RESULT['failure_category']=type(e).__name__
+ finally:
+  try:RESULT['runtime_last']=runtime_identity();RESULT['runtime_unchanged']=RESULT.get('runtime_first')==RESULT['runtime_last']
+  except Exception:RESULT['runtime_unchanged']=False
+  if server:server.shutdown();server.server_close()
+  if thread:thread.join(timeout=5)
+  try:
+   p=Path('/sys/fs/cgroup');d=lambda n:dict(x.split() for x in (p/n).read_text().splitlines());c=d('cpu.stat');e=d('memory.events')
+   RESULT['resources']=dict(memory_limit=int((p/'memory.max').read_text()),memory_peak=int((p/'memory.peak').read_text()),cpu_usage=int(c['usage_usec']),cpu_user=int(c['user_usec']),cpu_system=int(c['system_usec']),oom=int(e['oom']),oom_kill=int(e['oom_kill']))
+  except Exception:RESULT['resource_collection_failed']=True;RESULT['diagnosis_completed']=False
+  RESULT['server_closed']=not thread or not thread.is_alive();RESULT['external_counts']={k:RESULT['external_categories'].count(k) for k in sorted(set(RESULT['external_categories']))};del RESULT['external_categories']
+  RESULT['no_production']=True;RESULT['release_passed']=False
+  RESULT['diagnosis_completed']=bool(RESULT['diagnosis_completed'] and RESULT.get('runtime_unchanged') and not RESULT['external_counts'])
+  (OUT/'PROBE-RESULT.json').write_text(json.dumps(RESULT,indent=2)+'\n');print('NATIVE_FORM_DIAGNOSTIC '+json.dumps(RESULT,separators=(',',':')))
+ return 0 if RESULT['diagnosis_completed'] and RESULT.get('browser_closed') and RESULT['server_closed'] else 1
+if __name__=='__main__':
+ assert OUT.is_dir() and not OUT.is_symlink();raise SystemExit(asyncio.run(asyncio.wait_for(main(),timeout=60)))
