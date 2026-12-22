@@ -349,3 +349,34 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  transfer-direct-image:
+    name: transfer-direct-image-amd64
+    if: github.ref == 'refs/heads/codex/padiflow-transfer-direct-image-v1' && inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - name: Checkout QA tools only
+        uses: actions/checkout@v4
+        with:
+          path: qa
+          persist-credentials: false
+      - name: Checkout immutable product candidate
+        uses: actions/checkout@v4
+        with:
+          repository: hadimulyautama/penggilingan-beras
+          ref: 164c5ad24d9b7bc14772da476c7b9d5f0bcb38ee
+          fetch-depth: 2
+          path: product
+          persist-credentials: false
+      - name: Exact amd64 image startup and restart
+        timeout-minutes: 63
+        run: >-
+          python3 qa/scripts/transfer_direct_image_gate.py
+          --source product --out transfer-image-evidence
+      - name: Verify only owned resources are gone
+        if: always()
+        timeout-minutes: 3
+        run: >-
+          python3 qa/scripts/transfer_direct_image_gate.py
+          --cleanup --out transfer-image-evidence
