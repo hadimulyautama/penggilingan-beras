@@ -12,6 +12,7 @@ from app.models import ProductSku,KemasanTara,PackageSize,User
 from app.models.retur_supplier import (ReturSupplierItem as Item,ReturSupplierAktual as Aktual,
     ReturSupplierPemeriksaan as Pemeriksaan,ReturSupplierKeluar as Keluar)
 from app.services import retur_supplier as s,peristiwa as buku
+from app.services import retur_supplier_basis_lokal as lokal
 from app.services.activity_log import log_activity
 from app.services.retur_pemeriksaan import BarisBobot,periksa_bobot
 
@@ -41,12 +42,8 @@ async def data(db,identitas,user,*,kunci=False):
     return rec,items,aktual,tiket,{x['kunci']:x for x in opsi},hasil,choices
 
 
-async def _rincian(db,rec,items,aktual,t,opsi,jumlah,user):
-    if not t:raise ValueError('Hubungkan tiket Retur ke Supplier terlebih dahulu.')
-    s.syarat_tiket(t,rec)
-    if t['status_tiket']!='SELESAI':raise ValueError('Tiket belum selesai timbang kedua.')
-    final=s.angka(t['berat_barang_kg'],'Hasil akhir tiket',1_000_000,'.001')
-    if final<=0:raise ValueError('Hasil akhir tiket belum sah.')
+async def _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user):
+    """Hitung dari jumlah/sumber lokal; bukan hasil timbang atau izin menulis."""
     if not isinstance(jumlah,list) or len(jumlah)!=len(items):raise ValueError('Rincian aktual harus mencakup semua item pengajuan.')
     byid={x.get('item_id'):x for x in jumlah if isinstance(x,dict)}
     if len(byid)!=len(items) or set(byid)!={i.id for i in items}:raise ValueError('Item aktual bukan bagian dari pengajuan ini.')
@@ -83,7 +80,33 @@ async def _rincian(db,rec,items,aktual,t,opsi,jumlah,user):
         else:tara[i.id]=(None,D(0))
     if not positif:raise ValueError('Minimal satu barang harus benar-benar keluar. Seluruh aktual nol tidak dapat diselesaikan.')
     diperiksa=await s.periksa(db,rec.penerimaan_tiket_id,user,positif,rec.alasan,rec.catatan,kecuali=rec.id)
+    return diperiksa,nilai,tara
+
+
+async def _rincian(db,rec,items,aktual,t,opsi,jumlah,user):
+    if not t:raise ValueError('Hubungkan tiket Retur ke Supplier terlebih dahulu.')
+    s.syarat_tiket(t,rec)
+    if t['status_tiket']!='SELESAI':raise ValueError('Tiket belum selesai timbang kedua.')
+    final=s.angka(t['berat_barang_kg'],'Hasil akhir tiket',1_000_000,'.001')
+    if final<=0:raise ValueError('Hasil akhir tiket belum sah.')
+    diperiksa,nilai,tara = await _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user)
     return diperiksa,nilai,tara,final
+
+
+async def hitung_bobot_rincian(db,identitas,user,jumlah):
+    """Pembaca internal: bobot dari jumlah aktual tercatat, tanpa tiket retur.
+
+    Memakai izin/kunci/sumber kanonis. Transaksi dimiliki pemanggil; hasil ini
+    bukan preview verifikasi, receipt final, atau izin mencatat stok keluar.
+    Sumber penerimaan lama tetap bertiket; ini belum pembaca asal Mandiri.
+    """
+    await s.pelaku(db,user,tulis='muat')
+    await s.keluar._kunci_saldo_keluar(db)
+    rec,items,aktual,t,opsi,hasil,_=await data(db,identitas,user,kunci=True)
+    if hasil or rec.status!='diajukan':raise ValueError('Pengajuan tidak lagi dapat diperiksa atau dicatat keluar.')
+    calc,nilai,tara = await _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user)
+    return dict(berat_rincian_kg=calc['total_kg'],dasar_sumber=calc['dasar'],
+        versi_aktual=rec.versi_aktual,nilai=nilai,tara=tara)
 
 
 async def _audit(db,rec,user,aksi,old=None,new=None,alasan=None):
@@ -99,7 +122,13 @@ async def _siapkan_pemeriksaan(db,identitas,user,jumlah):
     if hasil or rec.status!='diajukan':raise ValueError('Pengajuan tidak lagi dapat diperiksa atau dicatat keluar.')
     # _rincian menggunakan service periksa yang sama; identitas efektif
     # dikirim secara eksplisit untuk mencegah pewarisan hak pengaju lama.
-    calc,nilai,tara,final=await _rincian(db,rec,items,aktual,t,opsi,jumlah,user)
+    local_attempt = t is None and rec.timbangan_transaksi_id is None
+    if local_attempt:
+        lokal.require_port()
+        calc,nilai,tara=await _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user)
+        final=None
+    else:
+        calc,nilai,tara,final=await _rincian(db,rec,items,aktual,t,opsi,jumlah,user)
     hitung={x['kunci']:x for x in calc['items']};rincian=[]
     for i in items:
         x=opsi[i.kunci_sumber];n=nilai[i.id];kg=hitung[i.kunci_sumber]['bobot_kg'] if n>0 else D(0)
@@ -116,12 +145,18 @@ async def _siapkan_pemeriksaan(db,identitas,user,jumlah):
             alokasi_tidak_keluar_kg=max(D(0),i.bobot_kg-kg),tambahan_bebas_kg=max(D(0),kg-i.bobot_kg),
             tersedia_sesudah_kg=max(D(0),bebas-kg) if bebas is not None else None,kemasan_tara_id=tara[i.id][0],tara_per_karung_kg=tara[i.id][1],
             tara_kg=n*tara[i.id][1] if i.satuan=='karung' else D(0)))
-    pembanding=periksa_bobot([BarisBobot(x['bobot_kg'],int(x['jumlah']) if x['satuan']=='karung' else 0,x['tara_per_karung_kg'])
-        for x in rincian if x['bobot_kg']>0],tiket_selesai=True,berat_tiket_kg=final,pernah_selisih_besar=rec.wajib_manual)
-    if pembanding.toleransi_kg is None or pembanding.selisih_kg is None:raise ValueError(pembanding.alasan)
-    total=pembanding.berat_rincian_kg;toleransi=pembanding.toleransi_kg;beda=pembanding.selisih_kg
-    snap=bersih(dict(items=rincian,total_kg=total,tiket_id=t['id'],kode_tiket=t['kode'],revisi_tiket=t.get('jumlah_revisi',0),
-        versi_tiket=versi_tiket(t),bobot_tiket=bobot_tiket(t),hasil_kg=final,selisih_kg=beda,toleransi_kg=toleransi,dasar_sumber=calc['dasar']))
+    if local_attempt:
+        proof=await lokal.prepare(db,rec,user,operation='prepare',rows=rincian,
+            source_basis=calc['dasar'],version=rec.versi_aktual,history_manual=rec.wajib_manual)
+        total=sum((x['bobot_kg'] for x in rincian),D(0))
+        snap=bersih(dict(items=rincian,total_kg=total,dasar_sumber=calc['dasar'],**proof))
+    else:
+        pembanding=periksa_bobot([BarisBobot(x['bobot_kg'],int(x['jumlah']) if x['satuan']=='karung' else 0,x['tara_per_karung_kg'])
+            for x in rincian if x['bobot_kg']>0],tiket_selesai=True,berat_tiket_kg=final,pernah_selisih_besar=rec.wajib_manual)
+        if pembanding.toleransi_kg is None or pembanding.selisih_kg is None:raise ValueError(pembanding.alasan)
+        total=pembanding.berat_rincian_kg;toleransi=pembanding.toleransi_kg;beda=pembanding.selisih_kg
+        snap=bersih(dict(items=rincian,total_kg=total,tiket_id=t['id'],kode_tiket=t['kode'],revisi_tiket=t.get('jumlah_revisi',0),
+            versi_tiket=versi_tiket(t),bobot_tiket=bobot_tiket(t),hasil_kg=final,selisih_kg=beda,toleransi_kg=toleransi,dasar_sumber=calc['dasar']))
     snap['dasar']=s.sidik(snap)
     return rec,items,aktual,t,snap
 
@@ -145,7 +180,10 @@ async def periksa(db,*,identitas,user,jumlah,alasan=''):
                 db.add(a)
             await _audit(db,rec,user,'retur_supplier_aktual',before,snap['items'],(alasan or '').strip() or None)
         now=now_local();snap.update(versi_aktual=rec.versi_aktual,waktu=now.isoformat())
-        if abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']):
+        if lokal.local(snap):
+            status='terverifikasi_lokal'
+            rec.verifikasi=bersih(dict(snap,metode='lokal',oleh=user.id))
+        elif abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']):
             rec.wajib_manual=True
             # Terakhir di luar batas menjadi dasar koreksi, bukan hanya
             # selisih pertama yang mungkin sudah pernah dikoreksi sebelumnya.
@@ -213,7 +251,10 @@ async def catat_keluar(db,*,identitas,user,dasar,konfirmasi):
         if not v or rec.status!='diajukan' or not dasar or dasar!=v['dasar']:raise ValueError('Verifikasi terbaru yang sah diperlukan sebelum mencatat keluar.')
         _,_,_,_,snap=await _siapkan_pemeriksaan(db,identitas,user,[dict(item_id=i.id,jumlah=str(aktual[i.id].jumlah),kemasan_tara_id=aktual[i.id].kemasan_tara_id) for i in items])
         if snap['dasar']!=dasar or rec.versi_aktual!=v['versi_aktual']:raise ValueError('Saldo, rincian aktual, atau revisi tiket berubah. Belum ada barang keluar; periksa ulang sebelum konfirmasi.')
-        if abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']) or (rec.wajib_manual and v['metode']!='manual'):raise ValueError('Pemeriksaan koreksi dan verifikasi manual masih diperlukan.')
+        if lokal.local(snap):
+            lokal.assert_saved_plan(snap,v,manual_required=rec.wajib_manual)
+        else:
+            if abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']) or (rec.wajib_manual and v['metode']!='manual'):raise ValueError('Pemeriksaan koreksi dan verifikasi manual masih diperlukan.')
         from app.services.codegen import next_retur_supplier_keluar_code
         kode=await next_retur_supplier_keluar_code(db)
         muatan=bersih(dict(snap,kode=kode,retur_supplier_id=rec.id,verifikasi=v,penerimaan_tiket_id=rec.penerimaan_tiket_id,supplier_id=rec.supplier_id))

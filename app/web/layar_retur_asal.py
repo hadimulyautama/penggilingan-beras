@@ -1,5 +1,7 @@
 """Retur dimulai dari item yang benar-benar dikirim, bukan katalog bebas."""
 from decimal import Decimal
+from uuid import uuid4
+import os
 
 from app.web.portal.scope import is_customer_read
 from urllib.parse import quote
@@ -109,6 +111,15 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
                 b.update(jumlah=nilai.get(str(b['id']),b['jumlah']),catatan=isian.get(f"catatan_item_{b['id']}",b['catatan']),jumlah_karung=isian.get(f"karung_{b['id']}",b['jumlah_karung']),kemasan_id=isian.get(f"kemasan_{b['id']}",b['kemasan_id']))
                 b.update(bentuk=isian.get(f"bentuk_{b['id']}",b['bentuk']),
                          berat_aktual=isian.get(f"berat_aktual_{b['id']}",b['berat_aktual']))
+        from app.services import ticket_process_policy as policy
+        # Explicit persisted integration mode, never inferred from remote availability.
+        lokal_boleh=False;fetch_tickets=True
+        if os.environ.get(policy.FLAG)=='1' and not is_customer_read(request) and (not rincian or rincian.timbangan_transaksi_id is None):
+            try:co=await policy.authorize(db,akun.user)
+            except PermissionError as exc:raise HTTPException(403,str(exc)) from None
+            lokal_boleh=True
+            fetch_tickets=bool(await db.scalar(text("SELECT aktif FROM hmu_company_integrations WHERE company_id=:co AND kode='padiflow_teraflow'"),{'co':co}))
+        intent_id=isian.get('intent_id','') if isian is not None else str(uuid4())
         tickets = (await db.execute(text('''
             SELECT t.id,t.kode,t.nomor_polisi,t.status_tiket,t.berat_barang_kg
             FROM timbangan_transaksi t
@@ -118,7 +129,7 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
               AND NOT EXISTS (SELECT 1 FROM retur_rincian r WHERE r.timbangan_transaksi_id=t.id
                 AND r.outgoing_record_id IS NOT NULL AND r.id IS DISTINCT FROM :rid)
             ORDER BY t.id DESC
-        '''), {'pid': asal.pelanggan_id, 'rid': pengajuan_id})).mappings().all()
+        '''), {'pid': asal.pelanggan_id, 'rid': pengajuan_id})).mappings().all() if fetch_tickets else []
         logs = (await db.scalars(select(ReturPemeriksaanLog).where(
             ReturPemeriksaanLog.retur_rincian_id == pengajuan_id).order_by(
             ReturPemeriksaanLog.id.desc()))).all() if pengajuan_id else []
@@ -138,7 +149,7 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
             FROM timbangan_transaksi t LEFT JOIN pelanggan p ON p.id=t.pelanggan_id
             WHERE t.id=:id AND t.arah='RETUR_MASUK'
               AND (t.pelanggan_id=:pid OR :tertaut)
-        '''), {'id':tiket_id_detail,'pid':asal.pelanggan_id,'tertaut':bool(rincian)})).mappings().first()
+        '''), {'id':tiket_id_detail,'pid':asal.pelanggan_id,'tertaut':bool(rincian)})).mappings().first() if tiket_id_detail is not None else None
         manual_siap = bool(rincian and rincian.status_pemeriksaan == 'calon_manual'
                            and await _koreksi_terbukti(db, rincian))
     return await render_laci(request, 'retur_asal.html', layar='barang_keluar',
@@ -147,7 +158,7 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
         nama_item=nama, kemasan_gabah=kemasan_gabah, manual_siap=manual_siap,
         pelanggan_asal=pelanggan_asal,
         gagal=getattr(request.state,'retur_gagal',None) or request.query_params.get('gagal'), pesan=request.query_params.get('pesan'),
-        isian=isian,
+        isian=isian,lokal_boleh=lokal_boleh,intent_id=intent_id,
         tiket_terpilih=isian.get('tiket_id') if isian is not None else rincian.timbangan_transaksi_id if rincian else request.query_params.get('tiket'),
         aktual_aktif=layanan.RETUR_AKTUAL_AKTIF,
         terkunci=bool(rincian and (rincian.customer_return_id or rincian.status_pemeriksaan == 'dibatalkan'
@@ -173,7 +184,8 @@ async def simpan(request: Request, pengiriman_id: int, akun=Depends(butuh_akun))
                 jumlah[int(i)]=str(form.get(f'berat_aktual_{i}','0'))
         async with SessionLocal() as db:
             rincian = await layanan.simpan(db, pengiriman_id=pengiriman_id,
-                tiket_id=int(form.get('tiket_id', '')), jumlah=jumlah,
+                tiket_id=int(form['tiket_id']) if form.get('tiket_id') else None, jumlah=jumlah,
+                intent_id=form.get('intent_id'),
                 pelaku_id=akun.user.id, pengajuan_id=pengajuan_id,
                 alasan=form.get('alasan'), catatan=form.get('catatan'),
                 kemasan_item={int(i): form.get(f'kemasan_{i}') for i in ids},
@@ -183,6 +195,8 @@ async def simpan(request: Request, pengiriman_id: int, akun=Depends(butuh_akun))
             await periksa_dan_terima(db, rincian.id)
             await db.commit()
             pengajuan_id = rincian.id
+    except PermissionError as exc:
+        raise HTTPException(403,str(exc)) from None
     except (ValueError, KeyError) as exc:
         if request.headers.get('accept')=='application/json':
             return JSONResponse({'detail':str(exc)},status_code=400)

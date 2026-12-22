@@ -5,6 +5,7 @@ penerimaan berbeda pada item yang sama. Tiket ikut dikunci sebelum diperiksa;
 indeks unik lama tetap menjadi pagar terakhir penerimaan ganda.
 """
 from decimal import Decimal
+import os
 
 from sqlalchemy import select, text
 
@@ -271,17 +272,33 @@ async def batalkan(db, *, identitas, pelaku, alasan):
 
 async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
                  pengajuan_id=None, alasan=None, catatan=None, catatan_item=None,
-                 kemasan_item=None, karung_item=None, bentuk_item=None):
+                 kemasan_item=None, karung_item=None, bentuk_item=None, intent_id=None):
     """Tidak commit: pengajuan dan pemeriksaan disimpan dalam transaksi pemanggil."""
     from app.models import User
     from app.peran import can_see_financials
     pelaku = await db.get(User, pelaku_id)
     if not pelaku or pelaku.status != 'aktif' or not can_see_financials(pelaku):
         raise ValueError('Pengajuan retur hanya dapat disimpan oleh pengguna berwenang.')
+    from app.services import ticket_process_policy as policy, retur_lokal
+    local=tiket_id is None
+    co=None
+    from app.services.cakupan_fasilitas import boleh_objek
+    if not await boleh_objek(db,pelaku,OutgoingRecord,pengiriman_id):
+        raise ValueError('Pengiriman asal tidak tersedia dalam cakupan ini.')
     # The HTTP caller receives stock in this same transaction. Take the
     # native balance lock before the header, matching the receiving worker.
     from app.services.barang_keluar import _kunci_saldo_keluar
     await _kunci_saldo_keluar(db)
+    # Same lock order as Shipping/receiver: balance -> identity -> policy.
+    if local or os.environ.get(policy.FLAG)=='1':
+        co=await policy.authorize(db,pelaku)
+    if local:
+        if pengajuan_id:raise ValueError('Koreksi penerimaan lokal dilakukan melalui catatan penerimaan yang sama.')
+        key=retur_lokal.intent_key(intent_id)
+        payload=retur_lokal.intent_payload(jumlah=jumlah,catatan=catatan,catatan_item=catatan_item,kemasan_item=kemasan_item,karung_item=karung_item,bentuk_item=bentuk_item)
+        previous=await retur_lokal.replay(db,co,key,pelaku_id,pengiriman_id,payload)
+        if previous is not None:return previous
+        if os.environ.get(policy.FLAG)!='1':raise ValueError('Pencatatan retur lokal baru belum aktif.')
     asal = await kunci_asal(db, pengiriman_id)
     rincian = None
     sebelum = None
@@ -294,9 +311,9 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
         if not alasan or not alasan.strip() or len(alasan) > 500:
             raise ValueError('Isi alasan koreksi, maksimal 500 karakter.')
         sebelum = cuplikan(rincian)
-    tiket = await kunci_tiket(db, tiket_id, asal.pelanggan_id)
+    tiket = await kunci_tiket(db, tiket_id, asal.pelanggan_id) if not local else None
     pemakai = await db.scalar(select(ReturRincian).where(
-        ReturRincian.timbangan_transaksi_id == tiket_id))
+        ReturRincian.timbangan_transaksi_id == tiket_id)) if not local else None
     if pemakai and (not rincian or pemakai.id != rincian.id):
         if rincian or pemakai.outgoing_record_id is not None:
             raise ValueError('Tiket sudah terhubung dengan rincian penerimaan lain.')
@@ -322,6 +339,7 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
     if catatan and len(catatan) > 500:
         raise ValueError('Catatan maksimal 500 karakter.')
     if rincian is None:
+        await policy.prepare_creation(db,pelaku)
         rincian = ReturRincian(outgoing_record_id=asal.id,
             timbangan_transaksi_id=tiket_id, muatan=muatan, input_by=pelaku_id,
             wajib_manual=False)
@@ -330,6 +348,7 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
     rincian.timbangan_transaksi_id = tiket_id
     rincian.catatan = catatan
     await db.flush()
+    if local:await retur_lokal.record_intent(db,co,key,rincian,payload)
     await periksa(db, rincian, tiket=tiket, pelaku_id=pelaku_id,
                   aksi='koreksi' if sebelum else 'pengajuan',
                   sebelum=sebelum, alasan=alasan)
@@ -340,6 +359,14 @@ async def periksa(db, rincian, *, tiket, pelaku_id=None, aksi='pemeriksaan',
                    sebelum=None, alasan=None):
     """Menyimpan hasil pemeriksaan; penerimaan stok dilakukan tahap berikutnya."""
     sebelum = sebelum or cuplikan(rincian)
+    if tiket is None:
+        from app.models import User
+        from app.services import retur_lokal
+        hasil,proof=await retur_lokal.result(db,rincian,rincian.muatan,actor=await db.get(User,pelaku_id or rincian.input_by))
+        rincian.status_pemeriksaan=hasil.status
+        rincian.hasil_pemeriksaan=dict(status=hasil.status,alasan=hasil.alasan,berat_rincian_kg=str(hasil.berat_rincian_kg),selisih_kg=None,toleransi_kg=None,timbang1_kg=None,timbang2_kg=None,berat_tiket_kg=None,dasar_bobot_lokal=proof)
+        if sebelum!=cuplikan(rincian):db.add(ReturPemeriksaanLog(retur_rincian_id=rincian.id,pelaku_id=pelaku_id,waktu=now_local(),aksi=aksi,alasan=alasan,sebelum=sebelum,sesudah=cuplikan(rincian)))
+        return hasil
     # Baca ulang master pada setiap pemeriksaan, bukan percaya tara kiriman
     # peramban ataupun salinan pengajuan sebelum master dikoreksi.
     muatan = []

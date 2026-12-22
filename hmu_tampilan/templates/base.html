@@ -62,9 +62,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="/static/ikon-180.png?v={{ VERSI }}">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/ikon-192.png?v={{ VERSI }}">
 <meta name="apple-mobile-web-app-title" content="{{ PWA_NAMA }}">
+{% if FONT_LOKAL | default(false) %}
+<link rel="stylesheet" href="/static/font-lokal.css?v={{ VERSI }}">
+{% else %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+{% endif %}
 <link rel="stylesheet" href="/static/app.css?v={{ VERSI }}">
 <link rel="stylesheet" href="/static/tabel-standar.css?v={{ VERSI }}">
 {# Di <head>, bukan di kaki: skrip halaman Laporan berjalan sebaris dengan

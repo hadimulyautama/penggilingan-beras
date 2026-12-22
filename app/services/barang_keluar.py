@@ -131,10 +131,16 @@ def wajib_tiket_verifikasi(total_kg):
 
 
 async def periksa_tiket_wajib(db, anggota, total_kg, tiket_id):
-    if not wajib_tiket_verifikasi(total_kg):
+    from app.services import ticket_process_policy as policy
+    try:
+        frozen = await policy.shipping(db, anggota, tiket_id is not None)
+    except (ValueError, PermissionError, RuntimeError):
+        raise BarangKeluarError("Kebijakan tiket kiriman belum dapat dipastikan. Transaksi tidak dilanjutkan.") from None
+    required = frozen['ticket_required'] if frozen is not None else wajib_tiket_verifikasi(total_kg)
+    if not required:
         return
     if tiket_id is None:
-        raise BarangKeluarError("Total muatan normatif mulai 1.000 kg wajib ditautkan tiket timbang keluar yang sah dan selesai sebelum verifikasi.")
+        raise BarangKeluarError("Total muatan normatif mencapai ambang kebijakan kiriman. Tautkan tiket timbang keluar yang sah dan selesai sebelum verifikasi.")
     # Writer lama tidak boleh menutup pengiriman bersiklus dengan tiket bebas
     # yang tidak terikat siklus tersebut. Binding/ACK resmi tetap milik V2.
     from app.models.siklus_timbang import SiklusTimbang
@@ -960,6 +966,9 @@ async def buat_perintah(
     # lebih dari satu. `pelanggan_id` di atas TETAP satu nilai selalu.
     jasa_id_terpakai = {b.jasa_id for b in baris if b.jasa_id is not None}
     now = input_time(tanggal, jam)
+    from app.services import ticket_process_policy as policy
+    try:await policy.prepare_creation(db,user)
+    except (ValueError,PermissionError,RuntimeError):raise BarangKeluarError('Kebijakan pengiriman belum sah; perintah belum dibuat.') from None
     rec = OutgoingRecord(
         kode=await next_outgoing_code(db, now.date()),
         nama_pembeli=nama_pembeli, pelanggan_id=pelanggan_id,
@@ -1091,6 +1100,9 @@ async def buat_kiriman(db, *, user, kelompok, tiket_armada_id=None,
     # meng-commit hanya penerima pertama. Kunci saldo diambil sebelum savepoint.
     async with db.begin_nested():
         tiket = await _armada_dari_tiket(db, tiket_armada_id, None) if tiket_armada_id else None
+        from app.services import ticket_process_policy as policy
+        try:await policy.prepare_creation(db,user)
+        except (ValueError,PermissionError,RuntimeError):raise BarangKeluarError('Kebijakan pengiriman belum sah; kiriman belum dibuat.') from None
         induk = KirimanKeluar(timbangan_transaksi_id=tiket_armada_id, metode=metode,
             no_polisi=tiket["nomor_polisi"] if tiket else no_polisi,
             nama_ekspedisi=nama_ekspedisi)
@@ -1690,6 +1702,18 @@ async def konfirmasi_keluar_cepat(db: AsyncSession, *, user, rec_id: int,
     if any(Decimal(str(berat)) < Decimal(str(it.berat_perintah_kg or 0))
            for it, _, berat, _ in rencana) and not sebab.strip():
         raise BarangKeluarError("Jumlah kurang dari perintah. Tulis alasan barang tidak diserahkan.")
+    # Same numeric(12,2) storage representation, checked BEFORE stock/status writes.
+    from app.services import ticket_process_policy as policy
+    try:
+        from sqlalchemy import text
+        import json
+        stored = list(await db.scalars(text("SELECT CAST(value AS numeric(12,2)) FROM jsonb_array_elements_text(CAST(:rows AS jsonb))"),
+            {'rows':json.dumps([str(x[2]) for x in rencana])}))
+        frozen = await policy.shipping(db,[rec],False,stored_weights=stored)
+        if frozen is not None and frozen['ticket_required']:
+            raise BarangKeluarError('Bobot aktual mencapai ambang kebijakan perintah. Gunakan alur muat dan verifikasi dengan tiket yang sah; penyerahan belum dicatat.')
+    except (ValueError,PermissionError,RuntimeError):
+        raise BarangKeluarError('Kebijakan tiket penyerahan belum dapat dipastikan. Tidak ada stok yang dicatat.') from None
     cuplikan = {}
     try:
         for it, b, berat, sak in rencana:
@@ -1708,7 +1732,7 @@ async def konfirmasi_keluar_cepat(db: AsyncSession, *, user, rec_id: int,
         rec.diverifikasi_oleh, rec.waktu_verifikasi = user.id, rec.waktu_muat
         await _jejak(db, rec, langkah="verifikasi", oleh=user,
             ringkas=f"{rec.kode} diserahkan langsung {_kg(float(total))} kg · alur cepat",
-            alasan="Jumlah aktual diperiksa dan penyerahan dikonfirmasi Admin; alur di bawah 200 kg tanpa wajib tiket timbang.")
+            alasan="Jumlah aktual diperiksa dan penyerahan dikonfirmasi Admin; kebijakan proses mengizinkan tanpa tiket timbang.")
         await db.commit()
         await db.refresh(rec)
         return hasil

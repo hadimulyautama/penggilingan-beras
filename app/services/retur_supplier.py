@@ -151,6 +151,8 @@ async def simpan(db, *, user, tid, jumlah, alasan, catatan, kunci, dasar):
                         waktu=str(t['timbang1_waktu']) if t['timbang1_waktu'] else None),
             kunci=kunci,sidik=payload,input_by=user.id,waktu=now)
         db.add(rec);await db.flush()
+        from app.services.retur_supplier_threshold_host import capture_new
+        await capture_new(db, rec, user)
         audit=[]
         for x in data['items']:
             snap={k:str(x[k]) if isinstance(x[k],Decimal) else x[k] for k in (

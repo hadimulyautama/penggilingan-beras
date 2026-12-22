@@ -45,12 +45,12 @@
 {% if rincian %}<input type="hidden" name="pengajuan_id" value="{{ rincian.id }}">{% endif %}
 <div class="retur-form-layout"><fieldset {% if terkunci %}disabled{% endif %} class="retur-asal__panel">
 <legend>Tiket dan rincian penerimaan</legend>
-<label for="tiket-retur">Tiket RTP wajib dipilih</label>
-<select class="retur-asal__tiket" name="tiket_id" id="tiket-retur" required>
-<option value="">Pilih tiket retur pelanggan ini</option>
+<input type="hidden" name="intent_id" value="{{ intent_id }}"><label for="tiket-retur">{{ "Tiket RTP · sesuai kebijakan bobot retur" if lokal_boleh else "Tiket RTP wajib dipilih" }}</label>
+<select class="retur-asal__tiket" name="tiket_id" id="tiket-retur" {% if not lokal_boleh %}required{% endif %}>
+<option value="">{{ "Tanpa tiket jika kebijakan retur mengizinkan" if lokal_boleh else "Pilih tiket retur pelanggan ini" }}</option>
 {% for t in tickets %}<option value="{{ t.id }}" {% if tiket_terpilih|string == t.id|string %}selected{% endif %}>{{ t.kode }} · {{ t.nomor_polisi or 'Plat belum dicatat' }} · {{ 'Menunggu timbang kedua' if t.status_tiket == 'TERBUKA' else 'Selesai ditimbang' }}</option>{% endfor %}
 </select>
-{% if not tickets and not terkunci %}<p role="status">Belum ada tiket RTP aktif yang tersedia untuk pelanggan ini. Buat tiket di Pos Timbang terlebih dahulu.</p>{% endif %}
+{% if not tickets and not terkunci and not lokal_boleh %}<p role="status">Belum ada tiket RTP aktif yang tersedia untuk pelanggan ini. Buat tiket di Pos Timbang terlebih dahulu.</p>{% endif %}
 <h2>Barang yang benar-benar dikirim</h2>
 {% if not aktual_aktif %}<p role="status">Retur sebagian barang kemasan sementara tidak tersedia. Data yang sudah diterima tetap dapat dibaca.</p>{% endif %}
 <p>Isi 0 untuk barang yang tidak dikembalikan. Pengajuan yang masih menunggu pemeriksaan ikut mengurangi sisa yang dapat diajukan.</p>

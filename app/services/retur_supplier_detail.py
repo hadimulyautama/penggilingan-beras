@@ -16,10 +16,14 @@ async def detail(db, identitas, user):
         'tidak_pasti' if not t else 'hubungan_berubah' if not hubungan_sah else 'dibatalkan' if t['status_transaksi']!='AKTIF' else
         'menunggu_timbang_kedua' if t['status_tiket']=='TERBUKA' else
         'hasil_tersedia' if final is not None else 'hasil_belum_lengkap')
+    if not rec.timbangan_transaksi_id and rec.verifikasi and rec.verifikasi.get('basis_jenis')=='padi_lokal_v1' and rec.verifikasi.get('metode')=='lokal' and rec.verifikasi.get('versi_aktual')==rec.versi_aktual and not rec.wajib_manual:
+        status_tiket='basis_lokal'
+    from app.services.retur_supplier_threshold_host import inspection_available
+    pemeriksaan_lokal=await inspection_available(db,rec,user)
     audit=(await db.execute(text('''SELECT l.action,l.aksi,l.alasan_perubahan,l.new_value,
             l.waktu_perubahan,u.nama FROM activity_logs l LEFT JOIN users u ON u.id=l.changed_by
             WHERE l.table_name='retur_supplier' AND l.record_id=:id ORDER BY l.id'''),{'id':rec.id})).mappings().all()
-    return dict(rec=rec,items=items,pengaju=pengaju.nama if pengaju else 'Tidak tercatat',tiket=t,
+    return dict(pemeriksaan_lokal=pemeriksaan_lokal,rec=rec,items=items,pengaju=pengaju.nama if pengaju else 'Tidak tercatat',tiket=t,
                 total_kg=bobot,total_karung=sum(int(x.jumlah) for x in items if x.satuan=='karung'),
                 total_curah_kg=sum((x.bobot_kg for x in items if x.satuan=='kg'),layanan.D(0)),
                 hasil_kg=final,selisih_kg=layanan.D(final)-bobot if final is not None else None,
