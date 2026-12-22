@@ -55,7 +55,7 @@ VERSI = hmu_tampilan.VERSI
 # sini. Bawaan yang kebetulan sama hari ini adalah bawaan yang salah pada hari
 # setelan itu diubah.
 hmu_tampilan.pasang_jinja(templates, app_nama="Pos Produksi", pwa_nama="Pos Produksi",
-                          mode_uji=settings.mode_uji, zona=settings.app_timezone)
+                          mode_uji=settings.mode_uji, zona=settings.app_timezone, font_lokal=True)
 
 # Jinja menerima dict/daftar pasangan; QueryParams Starlette bukan dict.
 # Normalisasi tipe itu saja agar tautan konteks Pekerjaan tetap dapat dirender.

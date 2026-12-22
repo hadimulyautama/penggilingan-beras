@@ -7,6 +7,7 @@ COPY rust-reader/Cargo.toml rust-reader/Cargo.lock ./
 COPY rust-reader/src ./src
 # Modul migrasi baru berada pada tiga lapis backend, dipakai launcher lama.
 COPY backend/src /backend/src
+COPY app/services/threshold_authority.sql /app/services/threshold_authority.sql
 # Release lib tests use the same sealed Native scoring oracle.
 COPY tests/fixtures/qc_giling_score_v1.json /tests/fixtures/qc_giling_score_v1.json
 RUN SOURCE_DATE_EPOCH=0 cargo build --locked --release && SOURCE_DATE_EPOCH=0 cargo test --locked --release --lib
@@ -34,6 +35,14 @@ COPY frontend/riwayat-navigasi/vite.config.ts frontend/riwayat-navigasi/tsconfig
 RUN npm run build
 RUN node -e 'const f=require("node:fs"),c=require("node:crypto");if(c.createHash("sha256").update(f.readFileSync("dist/riwayat-nav.js")).digest("hex")!=="6d227d2ad2b7be7a05003e21471c299dbfff1b02a3981534c148ddfbe72b06d0")process.exit(2)'
 
+WORKDIR /ui-integration
+COPY frontend/integration-settings/package.json frontend/integration-settings/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/integration-settings/src ./src
+COPY frontend/integration-settings/scripts ./scripts
+COPY frontend/integration-settings/vite.config.ts frontend/integration-settings/tsconfig.json ./
+RUN npm run build
+
 FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS pf_giling_sosoh
 
 ENV PYTHONUNBUFFERED=1 \
@@ -42,10 +51,13 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 COPY --from=rust-reader /reader/target/release/padiflow-pelanggan-reader /app/bin/padiflow-pelanggan-reader
+COPY --from=rust-reader /reader/target/release/padiflow-return-out-local /app/bin/padiflow-return-out-local
+COPY --from=rust-reader /reader/target/release/padiflow-ticket-threshold-settings /app/bin/padiflow-ticket-threshold-settings
+COPY --from=rust-reader /reader/target/release/padiflow-ticket-process-requirement /app/bin/padiflow-ticket-process-requirement
 COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-riwayat-navigasi /app/bin/padiflow-riwayat-navigasi
 COPY --from=riwayat-rust /source/backend/modules/riwayat-navigasi/target/release/padiflow-jeda-kondisi /app/bin/padiflow-jeda-kondisi
 COPY --from=riwayat-ui /ui/dist /app/frontend/riwayat-navigasi/dist
-RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': '6d227d2ad2b7be7a05003e21471c299dbfff1b02a3981534c148ddfbe72b06d0', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi','/app/bin/padiflow-jeda-kondisi'))"
+RUN python -c "from pathlib import Path; import hashlib,os; expected={'frontend/riwayat-navigasi/dist/riwayat-nav.js': '6d227d2ad2b7be7a05003e21471c299dbfff1b02a3981534c148ddfbe72b06d0', 'frontend/riwayat-navigasi/dist/THIRD-PARTY-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); assert all(os.access(p,os.X_OK) for p in ('/app/bin/padiflow-pelanggan-reader','/app/bin/padiflow-riwayat-navigasi','/app/bin/padiflow-jeda-kondisi','/app/bin/padiflow-return-out-local','/app/bin/padiflow-ticket-threshold-settings','/app/bin/padiflow-ticket-process-requirement'))"
 
 # Dependensi Python. tzdata dibutuhkan ZoneInfo (APP_TIMEZONE=Asia/Jakarta).
 COPY requirements.txt .
@@ -59,6 +71,9 @@ COPY hmu_core ./hmu_core
 COPY hmu_identitas ./hmu_identitas
 COPY hmu_tampilan ./hmu_tampilan
 COPY app ./app
+COPY --from=riwayat-ui /ui-integration/dist/integration-settings.js /app/app/web/static/integration-settings.js
+COPY --from=riwayat-ui /ui-integration/dist/THIRD-PARTY-LICENSES.txt /app/app/web/static/integration-settings-LICENSES.txt
+RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/integration-settings.js': '7cf12a09b19656fb81ef93776f3555c851533831d7baa9d33e528576b138b2a9', 'app/web/static/integration-settings-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items())"
 COPY migrations ./migrations
 COPY scripts/portal_pelanggan.py ./scripts/portal_pelanggan.py
 COPY scripts/hubungkan_perusahaan_lama.py ./scripts/hubungkan_perusahaan_lama.py
@@ -83,3 +98,6 @@ ENV PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_RUST=0 PADIFLOW_RIWAYAT_JEDA_PENGERINGAN_R
 ENV PADIFLOW_JEDA_KONDISI_RUST=1 PADIFLOW_JEDA_KONDISI_SOSOH_RUST=1 PADIFLOW_JEDA_KONDISI_PENGERINGAN_RUST=1 PADIFLOW_JEDA_HENTIKAN_GILING_RUST=1 PADIFLOW_JEDA_LANJUTKAN_GILING_RUST=1 PADIFLOW_JEDA_HENTIKAN_SOSOH_RUST=1 PADIFLOW_JEDA_LANJUTKAN_SOSOH_RUST=1 PADIFLOW_JEDA_HENTIKAN_PENGERINGAN_RUST=1 PADIFLOW_JEDA_LANJUTKAN_PENGERINGAN_RUST=1 PADIFLOW_QC_SOSOH_HASIL_RUST=1 PADIFLOW_QC_SOSOH_SAMPEL_RUST=1 PADIFLOW_QC_SOSOH_BATAL_RUST=1
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["python", "-m", "app.server"]
+
+# New policy writes stay OFF until the complete release gate and cutover.
+ENV PADIFLOW_TICKET_THRESHOLDS=0 PADIFLOW_RETUR_SUPPLIER_LOCAL=0

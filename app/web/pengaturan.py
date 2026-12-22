@@ -881,3 +881,7 @@ async def ubah_status_dryer(
             d.status = "aktif"
         await db.commit()
     return await _balik_alat(request, akun, "/pengaturan/alat?pesan=alat-diubah")
+
+# Independent integration settings route; existing session/CSRF middleware applies.
+from app.web.pengaturan_integrasi import router as _integration_settings_router
+router.include_router(_integration_settings_router)

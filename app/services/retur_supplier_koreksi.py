@@ -14,6 +14,7 @@ from app.models.retur_supplier import ReturSupplierAktual as A,ReturSupplierItem
 from app.models.retur_supplier_koreksi import ReturSupplierEfektif as E,ReturSupplierPerubahan as P,ReturSupplierDrafKoreksi as F
 from app.services import retur_supplier as s,retur_supplier_selesai as f,retur_supplier_stok as stok,peristiwa as buku,retur_supplier_kembali as kembali
 from app.services.activity_log import log_activity
+from app.services import retur_supplier_basis_lokal as lokal
 from app.services.retur_pemeriksaan import periksa_bobot,BarisBobot
 
 
@@ -93,11 +94,16 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
         keterangan_baru=keterangan.strip(),keberadaan=keberadaan,items=[],penerimaan=receipt)
     if ledger.snapshot.get('penerimaan_tiket_id')!=rec.penerimaan_tiket_id or ledger.snapshot.get('supplier_id')!=rec.supplier_id or ledger.snapshot.get('tiket_id')!=rec.timbangan_transaksi_id:
         raise ValueError('Hubungan penerimaan, supplier atau tiket berubah dari catatan keluar asli.')
+    local_basis=lokal.local(ledger.snapshot)
     snap['efektif_sebelum']=[dict(item_id=i.id,**nilai[i.id],warehouse_id=i.warehouse_id,kunci=i.kunci_sumber) for i in items]
     if jenis!='jumlah':
-        current=await s.tiket(db,rec.timbangan_transaksi_id,kunci=True)
-        if not current:raise ValueError('Tiket terkait belum dapat dibaca. Periksa data terbaru sebelum tindakan.')
-        snap['tiket_terkini']=dict(kode=current['kode'],revisi=current.get('jumlah_revisi'),versi=f.versi_tiket(current))
+        if local_basis:
+            lokal.require_port()
+            snap['tiket_terkini']=None
+        else:
+            current=await s.tiket(db,rec.timbangan_transaksi_id,kunci=True)
+            if not current:raise ValueError('Tiket terkait belum dapat dibaca. Periksa data terbaru sebelum tindakan.')
+            snap['tiket_terkini']=dict(kode=current['kode'],revisi=current.get('jumlah_revisi'),versi=f.versi_tiket(current))
         try:
             _,sources=await s.siapkan(db,rec.penerimaan_tiket_id,user,kunci=True)
             sources={x['kunci']:x for x in sources};snap['error_sumber']=None
@@ -120,9 +126,13 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
         asal,opsi=await s.siapkan(db,rec.penerimaan_tiket_id,user,kunci=True)
         if asal['supplier_id']!=rec.supplier_id:raise ValueError('Supplier penerimaan asal berubah. Periksa relasi sebelum koreksi.')
         opts={x['kunci']:x for x in opsi};original={a.item_id:a for a in (await db.scalars(select(A).where(A.item_id.in_(byid)))).all()}
-        t=await s.tiket(db,rec.timbangan_transaksi_id,kunci=True);s.syarat_tiket(t,rec)
-        if t['status_tiket']!='SELESAI':raise ValueError('Tiket harus selesai timbang kedua sebelum pemeriksaan koreksi.')
-        final=s.angka(t['berat_barang_kg'],'Hasil akhir tiket',1_000_000,'.001')
+        if local_basis:
+            lokal.require_port()
+            t=None;final=None
+        else:
+            t=await s.tiket(db,rec.timbangan_transaksi_id,kunci=True);s.syarat_tiket(t,rec)
+            if t['status_tiket']!='SELESAI':raise ValueError('Tiket harus selesai timbang kedua sebelum pemeriksaan koreksi.')
+            final=s.angka(t['berat_barang_kg'],'Hasil akhir tiket',1_000_000,'.001')
         pools={};batas={};tambahan={};batas_tambahan={}
         for i in items:
             x=opts.get(i.kunci_sumber);old=nilai[i.id]
@@ -165,11 +175,24 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
                 karung_sebelum=x['stok_jumlah'] if i.satuan=='karung' else None,karung_sesudah=D(x['stok_jumlah'] or 0)+old['jumlah']-n if i.satuan=='karung' else None,tara_per_karung_kg=tara))
         if not any(x['jumlah_baru']!=x['jumlah_lama'] for x in snap['items']):raise ValueError('Belum ada perubahan jumlah.')
         if any(pools[k]>batas[k]+D('.000001') for k in pools) or any(tambahan[k]>batas_tambahan[k]+D('.000001') for k in tambahan):raise ValueError('Pemakaian gabungan koreksi melampaui saldo bebas dan alokasi transaksi lain.')
-        lines=[BarisBobot(x['bobot_baru'],int(x['jumlah_baru']) if x['satuan']=='karung' else 0,x['tara_per_karung_kg']) for x in snap['items'] if x['bobot_baru']>0]
-        check=periksa_bobot(lines,tiket_selesai=True,berat_tiket_kg=final,pernah_selisih_besar=bool(state and state.wajib_manual))
-        snap.update(total_lama=sum((x['bobot_lama'] for x in snap['items']),D(0)),total_baru=check.berat_rincian_kg,
-            hasil_kg=final,selisih_kg=check.selisih_kg,toleransi_kg=check.toleransi_kg,status_hitung=check.status,
-            tiket_id=t['id'],kode_tiket=t['kode'],revisi_tiket=t.get('jumlah_revisi',0),versi_tiket=f.versi_tiket(t),bobot_tiket=f.bobot_tiket(t))
+        if local_basis:
+            snap.update(total_lama=sum((x['bobot_lama'] for x in snap['items']),D(0)),
+                total_baru=sum((x['bobot_baru'] for x in snap['items']),D(0)))
+            proof=await lokal.prepare(db,rec,user,operation='correct_quantity',rows=snap['items'],
+                source_basis=s.sidik(f.bersih(snap)),version=versi(state),
+                previous=ledger.snapshot['basis_lokal'],history_manual=rec.wajib_manual or bool(state and state.wajib_manual),weight='bobot_baru')
+            snap.update(proof,status_hitung='lokal')
+        else:
+            lines=[BarisBobot(x['bobot_baru'],int(x['jumlah_baru']) if x['satuan']=='karung' else 0,x['tara_per_karung_kg']) for x in snap['items'] if x['bobot_baru']>0]
+            check=periksa_bobot(lines,tiket_selesai=True,berat_tiket_kg=final,pernah_selisih_besar=bool(state and state.wajib_manual))
+            snap.update(total_lama=sum((x['bobot_lama'] for x in snap['items']),D(0)),total_baru=check.berat_rincian_kg,
+                hasil_kg=final,selisih_kg=check.selisih_kg,toleransi_kg=check.toleransi_kg,status_hitung=check.status,
+                tiket_id=t['id'],kode_tiket=t['kode'],revisi_tiket=t.get('jumlah_revisi',0),versi_tiket=f.versi_tiket(t),bobot_tiket=f.bobot_tiket(t))
+    if local_basis and jenis!='jumlah':
+        proof=await lokal.prepare(db,rec,user,operation='metadata' if jenis=='keterangan' else 'cancel',
+            rows=snap['efektif_sebelum'],source_basis=s.sidik(f.bersih(snap)),version=versi(state),
+            previous=ledger.snapshot['basis_lokal'],history_manual=rec.wajib_manual or bool(state and state.wajib_manual))
+        snap.update(proof)
     snap=f.bersih(snap);snap['dasar']=s.sidik(snap)
     return rec,state,snap
 
@@ -208,8 +231,8 @@ async def periksa(db,*,user,**payload):
             state=E(retur_supplier_id=rec.id,versi=0,dibatalkan=False,wajib_manual=False);db.add(state);await db.flush()
         old=await db.get(F,payload['kunci'])
         if old and (old.retur_supplier_id!=rec.id or old.input_by!=user.id):raise PermissionError('Draf tindakan bukan milik pengajuan atau pelaku ini.')
-        status='siap' if snap['jenis']!='jumlah' else 'terverifikasi_otomatis'
-        if snap['jenis']=='jumlah':
+        status='siap' if snap['jenis']!='jumlah' else 'terverifikasi_lokal' if lokal.local(snap) else 'terverifikasi_otomatis'
+        if snap['jenis']=='jumlah' and not lokal.local(snap):
             if snap['status_hitung']=='perlu_koreksi':
                 state.wajib_manual=True;state.dasar_besar=f.bersih(dict(jumlah=[(x['item_id'],x['jumlah_baru'],x['bobot_baru']) for x in snap['items']],bobot_tiket=snap['bobot_tiket'],revisi_tiket=snap['revisi_tiket'],waktu=now_local().isoformat()))
                 status='perlu_koreksi'
@@ -256,7 +279,11 @@ async def simpan(db,*,user,identitas,kunci,dasar,konfirmasi):
         rec,state,snap=await _rencana(db,user=user,**payload_draf(d))
         if snap['dasar']!=dasar or versi(state)!=d.versi:raise ValueError('Saldo, versi, hubungan sumber atau revisi tiket berubah. Isian tetap tersedia; periksa dampak ulang sebelum konfirmasi.')
         if snap['jenis']=='jumlah':
-            if d.status not in ('terverifikasi_otomatis','terverifikasi_manual') or abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']):raise ValueError('Pemeriksaan koreksi yang sah diperlukan.')
+            if lokal.local(snap):
+                if d.status!='terverifikasi_lokal' or not lokal.local(d.snapshot) or d.snapshot['basis_lokal']!=snap['basis_lokal']:
+                    raise ValueError('Pemeriksaan lokal koreksi terbaru yang sah diperlukan.')
+            else:
+                if d.status not in ('terverifikasi_otomatis','terverifikasi_manual') or abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']):raise ValueError('Pemeriksaan koreksi yang sah diperlukan.')
             if state and state.wajib_manual and (d.status!='terverifikasi_manual' or not await _proof(db,state,snap)):raise ValueError('Koreksi sah dan verifikasi manual masih diperlukan.')
         snap.update(versi_sesudah=d.versi+1,verifikasi=dict(status=d.status,pemeriksa=d.snapshot.get('pemeriksa'),catatan=d.snapshot.get('catatan_manual'),waktu=d.snapshot.get('waktu_manual')),kunci=kunci)
         e=await buku.catat(db,jenis='retur_supplier_batal_administratif' if snap['jenis']=='batal' else 'retur_supplier_koreksi',pelaku_id=user.id,kunci_kiriman='retur_supplier_perubahan:'+kunci,muatan=snap)

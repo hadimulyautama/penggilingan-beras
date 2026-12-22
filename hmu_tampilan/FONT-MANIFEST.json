@@ -1,0 +1,24 @@
+{
+  "family": "IBM Plex Sans",
+  "font_version": "3.201",
+  "source_repository": "google/fonts",
+  "source_commit": "ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9",
+  "source_path": "ofl/ibmplexsans/IBMPlexSans[wdth,wght].ttf",
+  "source_git_blob": "30f837e8b02e8ecddce6cbebc425b1f422392515",
+  "sha256": "3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3",
+  "bytes": 537244,
+  "license": "OFL-1.1",
+  "license_path": "static/fonts/ibm-plex-sans-3.201/OFL.txt",
+  "registration": {
+    "style": "normal",
+    "weights": [
+      400,
+      500,
+      600,
+      700
+    ],
+    "width_percent": 100,
+    "display": "swap"
+  },
+  "opt_in_default": false
+}

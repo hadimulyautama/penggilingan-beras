@@ -213,6 +213,8 @@ async def pemeriksaan_form(identitas:int,request:Request,akun=Depends(butuh_akun
     try:
         async with SessionLocal() as db:
             rec,items,aktual,tiket,opsi,hasil,kemasan=await selesai.data(db,identitas,akun.user)
+            from app.services.retur_supplier_threshold_host import inspection_available
+            pemeriksaan_lokal=await inspection_available(db,rec,akun.user)
             last=await selesai._terbaru(db,rec)
             pelaksana=await db.get(User,hasil.input_by) if hasil else None
             materials={x.id:x.nama for x in (await db.scalars(select(PackagingMaterial))).all()}
@@ -220,9 +222,9 @@ async def pemeriksaan_form(identitas:int,request:Request,akun=Depends(butuh_akun
     except ValueError as exc:raise HTTPException(409,str(exc)) from exc
     from app.config import settings
     response=await render_laci(request,'retur_supplier_selesai.html',layar='barang_masuk',rec=rec,items=items,
-        aktual=aktual,tiket=tiket,opsi=opsi,hasil=hasil,terakhir=last,kemasan=kemasan,materials=materials,
+        aktual=aktual,tiket=tiket,opsi=opsi,hasil=hasil,terakhir=last,kemasan=kemasan,materials=materials,pemeriksaan_lokal=pemeriksaan_lokal,
         pelaksana=pelaksana.nama if pelaksana else None,boleh_tulis=(P.admin_keatas(akun.user.role) or P.operator_saja(akun.user.role)) and rec.status=='diajukan',boleh_manual=P.admin_keatas(akun.user.role),
-        tiket_berubah=bool(hasil and (not tiket or selesai.versi_tiket(tiket)!=hasil.snapshot['versi_tiket'])),
+        tiket_berubah=bool(hasil and hasil.snapshot.get('basis_jenis')!='padi_lokal_v1' and (not tiket or selesai.versi_tiket(tiket)!=hasil.snapshot['versi_tiket'])),
         tera_url=settings.teraflow_web_url.rstrip('/'),kembali=f'/retur-supplier/{identitas}',pemilik_draf=akun.user.id)
     response.headers['Cache-Control']='private, no-store'
     return response

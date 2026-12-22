@@ -2348,7 +2348,7 @@ def spesifikasi(*, g2: bool, fin: bool) -> list[dict]:
             {"akses": "admin", "id": "verifikasi_keluar", "label": "\u2705 Verifikasi barang keluar",
              "post": "/api/actions/verifikasi-keluar",
              "hint": "Tiket armada yang sudah dipilih dipakai otomatis; tidak perlu memasukkan kode timbang lagi. "
-                     "Tiket wajib mulai total muatan normatif 1.000 kg; di bawahnya opsional. Timbang kedua harus selesai di Pos Timbang. Jika selisih bobot besar, tulis sebabnya.",
+                     "Kewajiban tiket mengikuti kebijakan yang tersimpan pada kiriman. Timbang kedua harus selesai di Pos Timbang. Jika selisih bobot besar, tulis sebabnya.",
              "fields": [
                  {"name": "perintah", "label": "Muatan yang menunggu verifikasi",
                   "type": "remote", "source": "/api/actions/keluar-dimuat",

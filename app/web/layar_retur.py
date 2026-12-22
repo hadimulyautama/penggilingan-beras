@@ -31,6 +31,12 @@ def _boleh(akun) -> bool:
 
 async def _siapkan(db, sebelum: int | None = None, *, scope=None):
     """Data layar: tiket retur belum dicatat, SKU valid, dan penerimaan terakhir."""
+    from app.services import ticket_process_policy as policy
+    import os
+    standalone=False
+    if os.environ.get(policy.FLAG)=='1':
+        co=await policy.company(db)
+        standalone=not bool(await db.scalar(text("SELECT aktif FROM hmu_company_integrations WHERE company_id=:co AND kode='padiflow_teraflow'"),{'co':co}))
     tickets = (await db.execute(text("""
         SELECT t.id, t.kode, t.tanggal, t.pelanggan_id,
                COALESCE(p.nama_pelanggan, t.pihak_nama, 'Pelanggan tidak tercatat') AS pelanggan,
@@ -43,7 +49,7 @@ async def _siapkan(db, sebelum: int | None = None, *, scope=None):
           AND t.arah = 'RETUR_MASUK' AND t.status_tiket IN ('TERBUKA', 'SELESAI')
           AND t.status_transaksi = 'AKTIF' AND r.id IS NULL
         ORDER BY t.tanggal DESC, t.id DESC LIMIT 60
-    """), {"pid":scope.reader.pelanggan_id if scope else None})).mappings().all()
+    """), {"pid":scope.reader.pelanggan_id if scope else None})).mappings().all() if not standalone else []
 
     tickets = [dict(t) for t in tickets]
     rincian = (await db.scalars(select(ReturRincian).where(
@@ -141,10 +147,13 @@ async def detail_retur(retur_id: int, request: Request, akun=Depends(butuh_akun)
                    timbang1_kg,timbang2_kg,timbang1_waktu,timbang2_waktu,
                    netto_timbangan_kg,berat_barang_kg
             FROM timbangan_transaksi WHERE id=:id
-        """), {"id": retur.timbangan_transaksi_id})).mappings().first()
+        """), {"id": retur.timbangan_transaksi_id})).mappings().first() if retur.timbangan_transaksi_id is not None else None
         # Nama saat barang diterima tetap dipakai jika master produk berganti.
-        rincian = await db.scalar(select(ReturRincian).where(
-            ReturRincian.timbangan_transaksi_id == retur.timbangan_transaksi_id))
+        rincian = await db.scalar(select(ReturRincian).where(ReturRincian.customer_return_id==retur.id))
+        if rincian is None and retur.timbangan_transaksi_id is not None:
+            # Historical ticket-only relation remains valid; NULL is never an identity.
+            rincian = await db.scalar(select(ReturRincian).where(ReturRincian.customer_return_id.is_(None),
+                ReturRincian.timbangan_transaksi_id==retur.timbangan_transaksi_id))
         nama_snapshot = {(m.get("sku_id"), m.get("quality_id")): m.get("nama")
                          for m in ((rincian.muatan or []) if rincian else [])}
         karung_fisik={m.get('outgoing_item_id'):m.get('jumlah_karung') for m in

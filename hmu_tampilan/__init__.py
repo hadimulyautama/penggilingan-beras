@@ -49,7 +49,7 @@ from jinja2 import ChoiceLoader, FileSystemLoader
 #: Naikkan setiap kali CSS/JS/templat paket berubah. Nomor melanjutkan
 #: hitungan produksi (terakhir 123) supaya cap versi di ponsel operator tak
 #: pernah mundur.
-VERSI = "616"
+VERSI = "619"
 
 AKAR = Path(__file__).resolve().parent
 STATIC_DIR = AKAR / "static"
@@ -152,7 +152,7 @@ def router_pwa(render):
 
 def pasang_jinja(templates, *, app_nama: str, pwa_nama: str,
                  mode_uji: bool = False, mockup: bool = False,
-                 zona: str = "Asia/Jakarta") -> None:
+                 zona: str = "Asia/Jakarta", font_lokal: bool = False) -> None:
     """Pasang pemuat berlapis + global yang dibaca `base.html` paket.
 
     `templates` = `fastapi.templating.Jinja2Templates` milik aplikasi. Pemuat
@@ -179,6 +179,7 @@ def pasang_jinja(templates, *, app_nama: str, pwa_nama: str,
     env.globals["SUBMENU"] = {}
     env.globals["APP_NAMA"] = app_nama
     env.globals["PWA_NAMA"] = pwa_nama
+    env.globals["FONT_LOKAL"] = font_lokal
     env.globals.setdefault("MODE_UJI", mode_uji)
     env.globals.setdefault("MOCKUP", mockup)
 
