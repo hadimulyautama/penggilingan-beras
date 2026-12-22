@@ -415,14 +415,20 @@ class Gate:
         self.reserve('networks',network);self.docker('network','create','--internal','--label',LABEL+'='+self.state['owner'],network);self.state['network']=network;self.save()
         self.phase='postgres';password=secrets.token_hex(24);pg_env=self.env_file('postgres',{'POSTGRES_USER':'fixture','POSTGRES_PASSWORD':password,'POSTGRES_DB':'postgres','PGDATA':'/var/lib/postgresql/18/docker'})
         pg=self.state['owner']+'-pg';self.container(pg,postgres_image,env=pg_env,alias='db',daemon=True,memory='1g',tmpfs=['/var/lib/postgresql:rw,size=1073741824'])
+        self.phase='postgres_readiness'
         ready=False
-        for _ in range(90):
-            code,_=self.docker('exec',pg,'pg_isready','-U','fixture','-d','postgres',allow=True,cap=3)
+        for readiness_attempt in range(90):
+            # The official entrypoint's temporary init server is socket-only.
+            # Require the final TCP listener before the version query.
+            code,_=self.docker('exec',pg,'pg_isready','-h','127.0.0.1','-U','fixture','-d','postgres',allow=True,cap=3)
             if code==0:ready=True;break
             time.sleep(.5)
         if not ready:raise GateFailure('POSTGRES_READINESS')
+        self.phase='postgres_version'
         _,version=self.docker('exec',pg,'psql','-X','-At','-U','fixture','-d','postgres','-c',"SELECT current_setting('server_version_num')")
         if version!='180006':raise GateFailure('POSTGRES_VERSION')
+        self.emit('postgres_ready',dict(transport='tcp_loopback',attempts=readiness_attempt+1,server_version_num=180006))
+        self.phase='image_identity'
         identity=self.out/'identity';identity.mkdir();identity.chmod(0o777)
         name=self.state['owner']+'-identity';self.container(name,self.state['app_image'],args=fixture_argv('inspect'),env=self.env_file('identity',{'PF_GATE_HEAD':self.state['head'],'LAYANAN':'timbangan'}),mounts=[(HERE,'/qa',True),(identity,'/out',False)])
         inspect=json.loads((identity/'inspect.json').read_text())
