@@ -442,6 +442,11 @@
       ["class", "aria-current"].forEach(function (a) {
         if (menuBaru[i].hasAttribute(a)) n.setAttribute(a, menuBaru[i].getAttribute(a)); else n.removeAttribute(a);
       });
+      // Hanya href Riwayat yang sudah dibuktikan chromeSama boleh berubah.
+      if (n.matches('a.pintu[data-pindah-menu="laporan_riwayat"]')
+          && menuBaru[i].matches('a.pintu[data-pindah-menu="laporan_riwayat"]')) {
+        n.setAttribute("href", menuBaru[i].getAttribute("href"));
+      }
       if (menuBaru[i].parentElement && menuBaru[i].parentElement.tagName === "DETAILS" && menuBaru[i].parentElement.open
           && n.parentElement && n.parentElement.tagName === "DETAILS") n.parentElement.open = true;
       n.querySelectorAll(".pintu__jml").forEach(function (badge) { badge.remove(); });
@@ -986,6 +991,13 @@
       var teks = alias && hasil ? hasil.teks : hasil;
       if (nomor !== nomorPindah) { return; }
       if (!teks) {
+        // Popstate telah memilih URL tujuan. Jangan hidupkan isi lama
+        // di bawah alamat lain; GET native mempertahankan entri/query/hash.
+        if (dorong === false) {
+          tujuanPindah = null;
+          location.reload();
+          return;
+        }
         pulihkanNavigasi();
         sibuk(false); tujuanPindah = null;
         if (gagal[(alias ? "alias:" : "") + kunciBaca(alamat, false, kerangkaHalaman || alias)]) { gagalMuat(alamat, judul, dorong); }

@@ -39,6 +39,63 @@ def safe_http_facts(value):
         result.append({k:row[k] for k in ('path','status','method','at')})
     return result
 
+def safe_font_assets(value):
+    bad={'available':False,'passed':False,'checked':0,'contexts':[]}
+    if not isinstance(value,list) or not 1<=len(value)<=8:return bad
+    result=[]
+    for row in value:
+        if not isinstance(row,dict) or set(row)!={'label','local_stylesheet','remote_links_absent','family_expected','loaded_weights'} or row.get('label') not in ('signed_in','return_form'):return bad
+        if any(type(row.get(k)) is not bool for k in ('local_stylesheet','remote_links_absent','family_expected')):return bad
+        weights=row.get('loaded_weights')
+        if not isinstance(weights,list) or len(weights)>4 or any(type(w) is not int or w not in (400,500,600,700) for w in weights) or len(set(weights))!=len(weights):return bad
+        result.append({'label':row['label'],'local_stylesheet':row['local_stylesheet'],'remote_links_absent':row['remote_links_absent'],'family_expected':row['family_expected'],'loaded_weights':list(weights)})
+    passed=all(all(row[k] for k in ('local_stylesheet','remote_links_absent','family_expected')) and row['loaded_weights']==[400,500,600,700] for row in result)
+    return {'available':True,'passed':passed,'checked':len(result),'contexts':result}
+
+def safe_return_operator(value):
+    # The emitted shape is also used on nonzero browser exit before cleanup.
+    unavailable={'available':False,'failure':'RECEIPT_SHAPE'}
+    if not isinstance(value,dict) or type(value.get('version')) is not int or value.get('version')!=1 or value.get('mode')!='desktop_viewport_nojs' or value.get('stock_proof')!='requires_canonical_check':return unavailable
+    out={'available':True,'version':1,'mode':'desktop_viewport_nojs','stock_proof':'requires_canonical_check'}
+    for k in ('passed','url_contract','response_html','visible_message'):
+        if type(value.get(k)) is not bool:return unavailable
+        out[k]=value[k]
+    for k,cap in [('wheel_count',10),('post_request_count',10),('post_response_count',10)]:
+        v=value.get(k)
+        if type(v) is not int or not 0<=v<=cap:return unavailable
+        out[k]=v
+    v=value.get('response_status')
+    if v is not None and (type(v) is not int or not 100<=v<=599):return unavailable
+    out['response_status']=v;failure=value.get('failure')
+    allowed=('ROUTE','AMOUNT','WHEEL_LIMIT','WHEEL_NO_PROGRESS','HIDDEN_TARGET','OBSCURED_TARGET','LAYOUT_MOVING','FORM_INVALID','FOCUS','VALUE','RESPONSE','POST_COUNT','TIMEOUT','WHEEL_UNSUPPORTED','STATE_UNAVAILABLE','OTHER')
+    if failure is not None and failure not in allowed:return unavailable
+    out['failure']=failure;rows=value.get('snapshots')
+    if not isinstance(rows,list) or len(rows)>48:return unavailable
+    out['snapshots']=[]
+    stages=('anchor_ready','anchor_clicked','quantity_ready','quantity_clicked','quantity_typed','submit_ready','submit_clicked','response','message','after_submit','wheel_anchor','wheel_quantity','wheel_submit')
+    bools=('isi_present','isi_auto','wheel_inside','target_inside','target_hit','enabled','form_valid','owner_ok','value_ok','input_focused')
+    scalars=('scroll','scroll_height','client_height','window_x','window_y','visual_x','visual_y')
+    def number(v):return v is None or type(v) in (int,float) and -100000<=v<=100000
+    for index,row in enumerate(rows,1):
+        if not isinstance(row,dict) or type(row.get('ordinal')) is not int or row['ordinal']!=index or row.get('stage') not in stages:return unavailable
+        state=row.get('state')
+        if not isinstance(state,dict) or state.get('kind') not in ('anchor','quantity','submit') or state.get('focus') not in ('quantity','submit','textarea','body','other'):return unavailable
+        if not set(('kind','focus','count')+bools+scalars+('clip','target','panel','wheel_point'))<=set(state):return unavailable
+        if type(state.get('count')) is not int or not 0<=state['count']<=10 or any(type(state.get(k)) is not bool for k in bools) or any(not number(state.get(k)) for k in scalars):return unavailable
+        clean={k:state[k] for k in ('kind','focus','count')+bools+scalars}
+        for key,keys in [('clip',('x','y','w','h')),('target',('x','y','w','h')),('panel',('x','y','w','h')),('wheel_point',('x','y'))]:
+            rect=state.get(key)
+            if rect is not None and (not isinstance(rect,dict) or set(rect)!=set(keys) or any(v is None or not number(v) for v in rect.values())):return unavailable
+            clean[key]=dict(rect) if rect else None
+        out['snapshots'].append({'ordinal':index,'stage':row['stage'],'state':clean})
+    if out['passed']:
+        steps=[r['stage'] for r in out['snapshots'] if not r['stage'].startswith('wheel_')]
+        if steps!=['anchor_ready','anchor_clicked','quantity_ready','quantity_clicked','quantity_typed','submit_ready','submit_clicked','after_submit']:return unavailable
+        before=next(r['state'] for r in out['snapshots'] if r['stage']=='submit_ready')
+        if not all(before[k] for k in ('target_inside','target_hit','enabled','form_valid','owner_ok','value_ok')):return unavailable
+    if out['passed'] and (out['failure'] is not None or not all(out[k] for k in ('url_contract','response_html','visible_message')) or out['response_status']!=200 or out['post_request_count']!=1 or out['post_response_count']!=1):return unavailable
+    return out
+
 def safe_login_boundaries(value):
     if not isinstance(value,list):return []
     result=[]
@@ -123,7 +180,7 @@ def verify_sources(root,manifest):
         if row['path'] in seen:raise GateFailure('SOURCE_DUPLICATE')
         seen.add(row['path']);p=relative_file(root,row['path'])
         if hashlib.sha256(p.read_bytes()).hexdigest()!=row['sha256'] or (p.stat().st_mode&0o777)!=int(row['mode'],8):raise GateFailure('SOURCE_HASH_MODE')
-    if len(seen)!=2222:raise GateFailure('SOURCE_COUNT')
+    if len(seen)!=2226:raise GateFailure('SOURCE_COUNT')
     return seen
 
 def timeout_for(deadline,cap,minimum=1,reserve=120):
@@ -315,6 +372,11 @@ class Gate:
         self.container(name,self.state['browser_image'],args=['python','/qa/browser.py'],env=env,mounts=[(HERE,'/qa',True),(outdir,'/out',False)])
         p=outdir/'evidence'/('BROWSER-'+str(co)+('-floor' if floor else '')+'.json');receipt=json.loads(p.read_text())
         if not receipt['passed']:raise GateFailure('BROWSER_ASSERTION')
+        fonts=safe_font_assets(receipt.get('font_assets'))
+        if not fonts['passed'] or fonts['checked']!=(1 if floor else 5):raise GateFailure('LOCAL_FONT_RECEIPT')
+        if not floor:
+            operator=safe_return_operator(receipt.get('return_operator'))
+            if not operator.get('available') or not operator.get('passed'):raise GateFailure('RETURN_OPERATOR_RECEIPT')
         return len(receipt['cases'])
     def remove_container(self,name):
         meta=self.metadata('container',name)
@@ -364,7 +426,7 @@ class Gate:
             self.phase='startup_active_'+str(co)
             active=self.application(co,self.env_file('active-'+str(co),values),folder)
             self.phase='browser_active_'+str(co);cases=self.browser(co,folder)
-            self.phase='canonical_smoke_'+str(co);self.helper(active,'check');self.helper(active,'smoke');self.sample(active);self.remove_container(active)
+            self.phase='canonical_smoke_'+str(co);self.helper(active,'check');self.emit('return_operator_canonical_check',dict(company=co,passed=True,method='existing_before_ui_fingerprint',stock_writer_unchanged=True));self.helper(active,'smoke');self.sample(active);self.remove_container(active)
             values.update(PADIFLOW_TICKET_THRESHOLDS='0',PADIFLOW_RETUR_SUPPLIER_LOCAL='0')
             self.phase='startup_floor_'+str(co)
             floor=self.application(co,self.env_file('floor-'+str(co),values),folder,True)
@@ -452,7 +514,7 @@ class Gate:
                     for key in ('failure_type','failed_step'):
                         text=value.get(key)
                         if isinstance(text,str) and re.fullmatch(r'[A-Za-z_]{1,64}',text):safe[key]=text
-                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));safe['login_boundaries']=safe_login_boundaries(value.get('login_boundaries'));safe['login_request_events']=safe_login_events(value.get('login_request_events'));safe['blocked_categories']=safe_blocked_categories(value.get('external_requests_blocked'));self.emit('browser_diagnostic',safe)
+                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));safe['login_boundaries']=safe_login_boundaries(value.get('login_boundaries'));safe['login_request_events']=safe_login_events(value.get('login_request_events'));safe['blocked_categories']=safe_blocked_categories(value.get('external_requests_blocked'));safe['return_operator']=safe_return_operator(value.get('return_operator'));safe['font_assets']=safe_font_assets(value.get('font_assets'));self.emit('browser_diagnostic',safe)
     def finish(self,success):
         result=dict(passed=bool(success and self.state and self.state.get('run_complete') and self.state.get('cleanup_ok')),phase=self.phase,head=self.state['head'] if self.state else None,results=self.state['results'] if self.state else [],new_protocol_activated=False,production=False)
         (self.out/'result.json').write_text(json.dumps(result,indent=2));print('THRESHOLDS_IMAGE_RECEIPT '+json.dumps(result,separators=(',',':')))

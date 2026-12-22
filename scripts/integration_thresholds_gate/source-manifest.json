@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "source_candidate_seal": "4f1b11e8478d1d87f6608e3e256d3a8c412c6302713885f32eaa633c1df17fbf",
+  "source_candidate_seal": "00df62e00a79b5b8e465b9232ade3bec269b7bc6d36afb9dab88f8caae59dff6",
   "baseline_commit": "5be8b8f32caf401da7bbdbc060a56577b1aba240",
   "baseline_tree": "f9949195c4dac460020da884861d003f958bf720",
-  "representation": "sealed code source, not historical image identity",
+  "representation": "sealed candidate source; new font delivery opt-in only on private candidate; not historical image identity",
   "files": [
     {
       "path": ".dockerignore",
@@ -3032,7 +3032,7 @@
     },
     {
       "path": "app/web/tampilan.py",
-      "sha256": "85feb94645a9312187fd82fb2b882e8862c25bf15c4986f1fc2f165e094d9b6d",
+      "sha256": "ea5a403c6008c37dc2191993eeef418d74bb3a405c58cc4c344946d4eb03892b",
       "mode": "0o644"
     },
     {
@@ -4156,6 +4156,11 @@
       "mode": "0o644"
     },
     {
+      "path": "backend/src/business/services.rs",
+      "sha256": "aeb01875a2faa6de287f49add34dea2fa60a1d72960beaf451c21b65a700b50b",
+      "mode": "0o644"
+    },
+    {
       "path": "backend/src/business/services/jeda_hentikan_giling.rs",
       "sha256": "a255b31b1acbf03fd210e2092b8768dd7de501a93ad6ca865bf78eedc65d0ae0",
       "mode": "0o644"
@@ -4251,8 +4256,8 @@
       "mode": "0o644"
     },
     {
-      "path": "backend/src/business/services.rs",
-      "sha256": "aeb01875a2faa6de287f49add34dea2fa60a1d72960beaf451c21b65a700b50b",
+      "path": "backend/src/business/use_cases.rs",
+      "sha256": "7e3a2a0fe8069747967b5d80720cc9defe4c17d019513a802b4b13bcb490a648",
       "mode": "0o644"
     },
     {
@@ -4266,13 +4271,13 @@
       "mode": "0o644"
     },
     {
-      "path": "backend/src/business/use_cases.rs",
-      "sha256": "7e3a2a0fe8069747967b5d80720cc9defe4c17d019513a802b4b13bcb490a648",
+      "path": "backend/src/lib.rs",
+      "sha256": "0fbb2d4a5ffc6f221d6bffbdcf3b8687b526ed560a3ee7a776ea5ae3038b02c6",
       "mode": "0o644"
     },
     {
-      "path": "backend/src/lib.rs",
-      "sha256": "0fbb2d4a5ffc6f221d6bffbdcf3b8687b526ed560a3ee7a776ea5ae3038b02c6",
+      "path": "backend/src/persistence/dao.rs",
+      "sha256": "52bacb54776fb72e4b3e6b8551f802c2afbe8bc30b976496738c16209f241c9a",
       "mode": "0o644"
     },
     {
@@ -4401,13 +4406,13 @@
       "mode": "0o644"
     },
     {
-      "path": "backend/src/persistence/dao.rs",
-      "sha256": "52bacb54776fb72e4b3e6b8551f802c2afbe8bc30b976496738c16209f241c9a",
+      "path": "backend/src/persistence/mod.rs",
+      "sha256": "d540d022487da0f8b255e2e2de2bb4889a0231be4554f98e4b1d8e29251a43a2",
       "mode": "0o644"
     },
     {
-      "path": "backend/src/persistence/mod.rs",
-      "sha256": "d540d022487da0f8b255e2e2de2bb4889a0231be4554f98e4b1d8e29251a43a2",
+      "path": "backend/src/persistence/repositories.rs",
+      "sha256": "302c3f700d1a6192f45082cb571a31a2475b2d66ab4f746b3b437d1992ad06aa",
       "mode": "0o644"
     },
     {
@@ -4426,13 +4431,13 @@
       "mode": "0o644"
     },
     {
-      "path": "backend/src/persistence/repositories.rs",
-      "sha256": "302c3f700d1a6192f45082cb571a31a2475b2d66ab4f746b3b437d1992ad06aa",
+      "path": "backend/src/persistence/riwayat_navigasi/mod.rs",
+      "sha256": "38798c3ee3f2516bd5a231bf8d600988a32c3ee610ae6fff16d859d9135b9669",
       "mode": "0o644"
     },
     {
-      "path": "backend/src/persistence/riwayat_navigasi/mod.rs",
-      "sha256": "38798c3ee3f2516bd5a231bf8d600988a32c3ee610ae6fff16d859d9135b9669",
+      "path": "backend/src/presentation/controllers.rs",
+      "sha256": "9dc8f439fac32c3e487d115d67d3c557979c2bb2b055c0ac04109d6a4a5c208a",
       "mode": "0o644"
     },
     {
@@ -4446,8 +4451,8 @@
       "mode": "0o644"
     },
     {
-      "path": "backend/src/presentation/controllers.rs",
-      "sha256": "9dc8f439fac32c3e487d115d67d3c557979c2bb2b055c0ac04109d6a4a5c208a",
+      "path": "backend/src/presentation/endpoints.rs",
+      "sha256": "11a34289ec0ac4ecd514d3947a86c524094d50000eb2c1a8191c8d4f19959950",
       "mode": "0o644"
     },
     {
@@ -4558,11 +4563,6 @@
     {
       "path": "backend/src/presentation/endpoints/ticket_threshold_settings.rs",
       "sha256": "03cfcb197e4cea78a3f76221727367969fc36489f52850031f3346b844a447fa",
-      "mode": "0o644"
-    },
-    {
-      "path": "backend/src/presentation/endpoints.rs",
-      "sha256": "11a34289ec0ac4ecd514d3947a86c524094d50000eb2c1a8191c8d4f19959950",
       "mode": "0o644"
     },
     {
@@ -4696,11 +4696,6 @@
       "mode": "0o644"
     },
     {
-      "path": "docker/entrypoint.sh",
-      "sha256": "847b45860dd627cba93b16c1d94e4eba4980621d746abc06fc61da5192278bd8",
-      "mode": "0o755"
-    },
-    {
       "path": "docker-compose.prod.yml",
       "sha256": "8237d8dd98fefe31a2a0741e3b57854893b67fa6c90807f0097ab8abc4641d99",
       "mode": "0o644"
@@ -4709,6 +4704,11 @@
       "path": "docker-compose.yml",
       "sha256": "56710963f34b5b6b0addb24481850924708fd62537c500d406201c3e16683126",
       "mode": "0o644"
+    },
+    {
+      "path": "docker/entrypoint.sh",
+      "sha256": "847b45860dd627cba93b16c1d94e4eba4980621d746abc06fc61da5192278bd8",
+      "mode": "0o755"
     },
     {
       "path": "docs/AKSES-OPERATOR-TANPA-GUDANG-20261023.md",
@@ -5711,13 +5711,18 @@
       "mode": "0o644"
     },
     {
+      "path": "hmu_tampilan/FONT-MANIFEST.json",
+      "sha256": "2ce1112caf2e760b0e010de4f24dbe2a8032777ec5b1d50701c55b79c7fb90a2",
+      "mode": "0o644"
+    },
+    {
       "path": "hmu_tampilan/MANIFEST.sha256",
-      "sha256": "90523c7959f8f7a5978aa8362033cb49aa6b69e2e63dde2ab8db24bde544f7b7",
+      "sha256": "bfc829aa3ab3999386f08678c6db33c068b20da52095f94b3b137a32acc6937a",
       "mode": "0o644"
     },
     {
       "path": "hmu_tampilan/__init__.py",
-      "sha256": "dddeda325ecc0d00fe03932d2a47285f64bfe05062b048c355c4b37975b6bccf",
+      "sha256": "f857dafda49cfc54c0e562874ce5be6a52fb17569df126d9c33423887237eb5a",
       "mode": "0o644"
     },
     {
@@ -5788,6 +5793,21 @@
     {
       "path": "hmu_tampilan/static/editor-perintah.js",
       "sha256": "0c8014c32f0f00a8caf9c0d64d8129e461216f1fcafb86d47f8f64aa66d3f0cf",
+      "mode": "0o644"
+    },
+    {
+      "path": "hmu_tampilan/static/font-lokal.css",
+      "sha256": "4ab3a776fafbcffd2641bba5270524d27e1e04414eaf02a909ad7ebed204f3d1",
+      "mode": "0o644"
+    },
+    {
+      "path": "hmu_tampilan/static/fonts/ibm-plex-sans-3.201/IBMPlexSans-normal.ttf",
+      "sha256": "3b031aa4216174205bd8471f88a49b91f093169e9e87bd5262242bc5967fe2e3",
+      "mode": "0o644"
+    },
+    {
+      "path": "hmu_tampilan/static/fonts/ibm-plex-sans-3.201/OFL.txt",
+      "sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
       "mode": "0o644"
     },
     {
@@ -5972,7 +5992,7 @@
     },
     {
       "path": "hmu_tampilan/static/pindah.js",
-      "sha256": "ab4d3a5311181721efcc3470848c51872c18d72f61bb18b8edcd51c00a9c5868",
+      "sha256": "981bc62572278aeb7bff3992ec556975a933547231e2caffb8f5be63924d134e",
       "mode": "0o644"
     },
     {
@@ -6357,7 +6377,7 @@
     },
     {
       "path": "hmu_tampilan/templates/base.html",
-      "sha256": "d3fa907c5875ca05d496a7226c39476909ac4e5c134de202e13eb923977cf205",
+      "sha256": "8873f9c5aa062aff5c0243fbfd7d98cf757edbf14881dd095ef59ff09130beda",
       "mode": "0o644"
     },
     {
@@ -11131,5 +11151,9 @@
     "max_disk_growth_gib": 20
   },
   "rollout": "flags remain off until every mandatory release check is satisfied",
-  "new_protocol": "excluded and off"
+  "new_protocol": "excluded and off",
+  "source_parent_seal": "4f1b11e8478d1d87f6608e3e256d3a8c412c6302713885f32eaa633c1df17fbf",
+  "source_seal_algorithm": "SHA256 of UTF-8 compact sorted-key JSON files rows",
+  "product_tree": "de764bb5be20a2ad39bcc08f760f55317db947ac",
+  "font_source_distribution": "google/fonts@ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9"
 }
