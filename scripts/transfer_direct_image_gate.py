@@ -25,6 +25,7 @@ DOCKER_SHA = "5f1a79e527b476a1a59521fa11948d36499d71408f4747fe3918f734cdcc0e19"
 PG = "postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42"
 REF = "refs/heads/codex/padiflow-transfer-direct-image-v1"
 LABEL = "io.hmu.qa.transfer-image"
+HTTP_PROBE = 'import json,sys,urllib.error,urllib.request\npath=sys.argv[1]\nassert path in ("/health","/api/transfer-bertahap")\nclass NoRedirect(urllib.request.HTTPRedirectHandler):\n    def redirect_request(self,req,fp,code,msg,headers,newurl):\n        return None\nopener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())\nstatus=None\nbody=b""\ntry:\n    with opener.open("http://127.0.0.1:9000"+path,timeout=3) as response:\n        status=response.status\n        if path=="/health":\n            body=response.read(32768)\nexcept urllib.error.HTTPError as exc:\n    status=exc.code\nexcept OSError:\n    pass\nschema_ok=False\nif path=="/health" and status==200:\n    try:\n        schema_ok=json.loads(body).get("status")=="ok"\n    except (ValueError,AttributeError):\n        pass\nprint(json.dumps(dict(status=status,schema_ok=schema_ok)))\n'
 BINS = ("padiflow-pelanggan-reader", "padiflow-return-out-local",
         "padiflow-ticket-threshold-settings", "padiflow-ticket-process-requirement",
         "padiflow-riwayat-navigasi", "padiflow-jeda-kondisi")
@@ -37,6 +38,22 @@ def save(path, data):
 
 def emit(stage, **data):
     print(json.dumps(dict(stage=stage, **data), sort_keys=True), flush=True)
+
+def command_error_category(stderr):
+    value = stderr.lower()
+    for marker, category in (
+        ("no public port", "published-port-missing"),
+        ("invalid publish", "publish-argument"),
+        ("range of cpus", "cpu-allocation"),
+        ("minimum memory limit", "memory-allocation"),
+        ("network", "network-unavailable"),
+        ("permission denied", "permission-denied"),
+        ("cannot connect to the docker daemon", "docker-unavailable"),
+        ("exec format error", "entrypoint-format"),
+    ):
+        if marker in value:
+            return category
+    return "unclassified"
 
 def cleanup(out):
     """Hapus hanya resource berlabel UUID job ini; tanpa prune atau wildcard."""
@@ -66,11 +83,12 @@ def cleanup(out):
                               "--format", "{{.Name}}" if kind in ("network", "volume") else "{{.Names}}"])
                 assert listed.returncode == 0
                 if name not in listed.stdout.splitlines():
-                    check = cmd(["docker", kind, "inspect", name])
-                    if check.returncode == 0:
+                    inventory = cmd(["docker", kind, "ls", *(["-a"] if kind == "container" else []),
+                                     "--format", "{{.Name}}" if kind in ("network", "volume") else "{{.Names}}"])
+                    if inventory.returncode != 0:
+                        errors.append(kind + "-inventory")
+                    elif name in inventory.stdout.splitlines():
                         errors.append(kind + "-ownership")
-                    elif "No such" not in check.stderr and "no such" not in check.stderr:
-                        errors.append(kind + "-inspect")
                     continue
                 if kind == "container":
                     details = cmd(["docker", "container", "inspect", name])
@@ -88,17 +106,17 @@ def cleanup(out):
                 if verify.returncode != 0 or name in verify.stdout.splitlines():
                     errors.append(kind + "-still-present")
                 if kind == "volume":
-                    absence = cmd(["docker", "volume", "inspect", name])
-                    if absence.returncode == 0:
+                    inventory = cmd(["docker", "volume", "ls", "--format", "{{.Name}}"])
+                    if inventory.returncode != 0:
+                        errors.append("volume-inventory")
+                    elif name in inventory.stdout.splitlines():
                         errors.append("volume-still-present")
-                    elif "No such" not in absence.stderr and "no such" not in absence.stderr:
-                        errors.append("volume-inspect")
-        for volume in anonymous_volumes:
-            check = cmd(["docker", "volume", "inspect", volume])
-            if check.returncode == 0:
+        if anonymous_volumes:
+            inventory = cmd(["docker", "volume", "ls", "--format", "{{.Name}}"])
+            if inventory.returncode != 0:
+                errors.append("anonymous-volume-inventory")
+            elif anonymous_volumes.intersection(inventory.stdout.splitlines()):
                 errors.append("anonymous-volume-still-present")
-            elif "No such" not in check.stderr and "no such" not in check.stderr:
-                errors.append("anonymous-volume-inspect")
         images = cmd(["docker", "image", "ls", "--filter", "label=" + LABEL + "=" + owner,
                       "--format", "{{.ID}}"])
         assert images.returncode == 0
@@ -134,10 +152,14 @@ def gate(source, out):
     stage = "preflight"
     result = dict(product=PRODUCT, tree=TREE, pass_gate=False, stage=stage)
     out.mkdir(parents=True, exist_ok=True)
-    def run(args, *, timeout=30, cwd=None):
+    def run(args, *, timeout=30, cwd=None, action=None):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("budget")
+        if action is not None:
+            assert action in ("app-create-start", "app-http-probe", "app-restart")
+            result["action"] = action
+            emit("command", action=action, started=True)
         # Saat build belum ada berkas kredensial QA; context hanya source publik.
         # Pertahankan log build resmi agar kegagalan compiler tidak kehilangan bukti.
         if args[:2] == ["docker", "build"]:
@@ -147,25 +169,24 @@ def gate(source, out):
                                timeout=min(timeout, remaining))
         if p.returncode:
             result["command_exit"] = p.returncode
+            if action is not None:
+                result["command_error_category"] = command_error_category(p.stderr or "")
             raise RuntimeError("command-failed")
         return (p.stdout or "").strip()
-    def request(port, path):
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        try:
-            with opener.open("http://127.0.0.1:" + str(port) + path, timeout=3) as response:
-                return response.status, response.read(32768)
-        except urllib.error.HTTPError as exc:
-            return exc.code, exc.read(32768)
-    def health(port):
+    def request(container, path):
+        assert path in ("/health", "/api/transfer-bertahap")
+        value = json.loads(run(["docker", "exec", container, "python", "-c", HTTP_PROBE, path],
+                               timeout=7, action="app-http-probe"))
+        assert set(value) == {"status", "schema_ok"}
+        assert value["status"] is None or type(value["status"]) is int
+        assert type(value["schema_ok"]) is bool
+        return value
+    def health(container):
         stop = min(deadline, time.monotonic() + 180)
         while time.monotonic() < stop:
-            try:
-                status, body = request(port, "/health")
-                data = json.loads(body)
-                if status == 200 and data.get("status") == "ok":
-                    return dict(status=status, schema_ok=True)
-            except (OSError, ValueError, TimeoutError):
-                pass
+            value = request(container, "/health")
+            if value["status"] == 200 and value["schema_ok"]:
+                return dict(status=200, schema_ok=True)
             time.sleep(2)
         raise TimeoutError("health")
     try:
@@ -266,23 +287,17 @@ def gate(source, out):
         emit(stage, started=True)
         run(["docker", "run", "-d", "--name", names[0], "--network", state["network"],
              "--label", LABEL + "=" + owner, "--memory", "2g", "--cpus", "2",
-             "--publish", "127.0.0.1::9000", "--env-file", str(appfile), state["image"]])
-        def mapped_port():
-            mapped = run(["docker", "port", names[0], "9000/tcp"])
-            assert mapped.startswith("127.0.0.1:") and "\n" not in mapped
-            return int(mapped.rsplit(":", 1)[1])
-        port = mapped_port()
-        result["health"] = health(port)
-        status, _ = request(port, "/api/transfer-bertahap")
+             "--env-file", str(appfile), state["image"]], action="app-create-start")
+        result["health"] = health(names[0])
+        status = request(names[0], "/api/transfer-bertahap")["status"]
         assert status == 401
         result["anonymous_api"] = status
         emit(stage, health=200, anonymous_api=401, original_entrypoint=True, original_cmd=True)
         stage = "restart"
-        run(["docker", "restart", "--time", "10", names[0]], timeout=45)
-        port = mapped_port()
-        result["restart_port_rechecked"] = True
-        result["restart_health"] = health(port)
-        status, _ = request(port, "/api/transfer-bertahap")
+        run(["docker", "restart", "--time", "10", names[0]], timeout=45, action="app-restart")
+        result["restart_probe_inside_container"] = True
+        result["restart_health"] = health(names[0])
+        status = request(names[0], "/api/transfer-bertahap")["status"]
         assert status == 401
         for container in names[:2]:
             details = json.loads(run(["docker", "container", "inspect", container]))[0]
@@ -302,7 +317,9 @@ def gate(source, out):
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 result["runtime_state_unavailable"] = True
         emit("failure", stage_failed=stage, error_category=type(exc).__name__,
-             command_exit=result.get("command_exit"))
+             command_exit=result.get("command_exit"), action=result.get("action"),
+             command_error_category=result.get("command_error_category"),
+             runtime_state=result.get("runtime_state"))
     finally:
         save(out / "result.json", result)
         clean = cleanup(out) if state is not None else True
