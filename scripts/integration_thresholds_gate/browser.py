@@ -153,7 +153,10 @@ async def return_operator_validation(page,origin,oid,amount,result,mark):
         anchor=page.get_by_role('tab',name='Barang',exact=True)
         if not return_anchor_valid(await anchor.get_attribute('href'),origin,oid):operator_error('ROUTE')
         state=await operator_ready(page,'anchor',amount,row);operator_record(row,'anchor_ready',state);mark('return_operator_anchor')
-        async with page.expect_navigation(wait_until='domcontentloaded',timeout=5000):await operator_normal_click(page,state)
+        async with page.expect_navigation(wait_until='load',timeout=5000):await operator_normal_click(page,state)
+        # no-JS navigation can expose DOM before render-blocking CSS is ready.
+        # Observe the loaded page/fonts before hit-testing; no DOM or guard changes.
+        await asyncio.wait_for(page.evaluate('async () => { await document.fonts.ready; return true; }'),timeout=3)
         operator_route(page,origin,oid,True);frozen=page.url;row['url_contract']=True
         operator_record(row,'anchor_clicked',await operator_snapshot(page,'quantity',amount))
         state=await operator_ready(page,'quantity',amount,row);operator_record(row,'quantity_ready',state);mark('return_operator_quantity_click')

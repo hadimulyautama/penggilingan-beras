@@ -276,7 +276,7 @@ class Gate:
         if free<24*GIB:raise GateFailure('DISK_INITIAL_MINIMUM')
         owner='pf-thr-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']+'-'+secrets.token_hex(8)
         self.state=dict(owner=owner,deadline=time.time()+3600,initial_free=free,head=os.environ['GITHUB_SHA'],tree=self.cmd(['git','rev-parse','HEAD^{tree}'])[1],containers=[],networks=[],images=[],builder=None,results=[],passed=False)
-        self.save();self.emit('preflight',dict(source_files=2222,initial_free_bytes=free,head=self.state['head'],tree=self.state['tree']))
+        self.save();self.emit('preflight',dict(source_files=len(self.manifest['files']),initial_free_bytes=free,head=self.state['head'],tree=self.state['tree']))
     def emit(self,phase,data):
         # Never emit subprocess output, environment, URLs with credentials, or exceptions.
         safe={'phase':phase,**data};print(json.dumps(safe,separators=(',',':')),flush=True)
