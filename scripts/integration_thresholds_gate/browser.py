@@ -52,6 +52,7 @@ async def open_return_goods(page,origin,oid,mark):
     await expect(page.locator('#form-pengajuan-retur')).to_be_visible()
 
 # Private QA proposal: existing operator flow, no DOM focus/scroll/submit mutation.
+REACT_COMMIT_OBSERVER="(()=>{let current=null;window.__pfQaSettingsCommit=false;new MutationObserver(records=>{const target=document.querySelector(\"[data-integration-settings]\");if(target!==current){current=target;window.__pfQaSettingsCommit=false;}if(!target||location.pathname!==\"/pengaturan/integrasi\")return;for(const r of records)if(r.target===target&&Array.from(r.removedNodes).some(n=>n instanceof Element&&n.matches(\"form[action=\\\"/pengaturan/integrasi\\\"]\")))window.__pfQaSettingsCommit=true;}).observe(document,{childList:true,subtree:true});})();"
 OP_STAGES=('anchor_ready','anchor_clicked','quantity_ready','quantity_clicked','quantity_typed','submit_ready','submit_clicked','response','message','after_submit')
 OP_FAILURES=('ROUTE','AMOUNT','WHEEL_LIMIT','WHEEL_NO_PROGRESS','HIDDEN_TARGET','OBSCURED_TARGET','LAYOUT_MOVING','FORM_INVALID','FOCUS','VALUE','RESPONSE','POST_COUNT','TIMEOUT','WHEEL_UNSUPPORTED','STATE_UNAVAILABLE','OTHER')
 OP_RECT=('x','y','w','h')
@@ -253,7 +254,7 @@ async def layout(page,name):
 async def main():
     info=json.loads((Q/'READY.json').read_text());parts=urlsplit(info['url']);assert parts.scheme=='http' and parts.hostname=='app.test' and parts.port==9000
     origin=info['url'];company=int(os.environ['QA_COMPANY']);kind=os.environ.get('PF_QA_BROWSER','webkit')
-    result={'company':company,'browser':kind,'passed':False,'cases':[],'scope':'WebKit UI of the candidate image on an owned internal network; NOT production','http_facts':[],'login_boundaries':[],'login_request_events':[],'font_assets':[]}
+    result={'company':company,'browser':kind,'passed':False,'cases':[],'scope':'WebKit UI of the candidate image on an owned internal network; NOT production','http_facts':[],'login_boundaries':[],'login_request_events':[],'font_assets':[],'react_validation':[]}
     resources=[];stage='browser_launch'
     def mark(value):
         nonlocal stage
@@ -287,19 +288,26 @@ async def main():
         finally:await context.close()
        for width,height in ([] if os.environ.get('PF_GATE_FLOOR')=='1' else [(1280,900),(390,844),(375,812)]):
         context=await browser.new_context(viewport={'width':width,'height':height},service_workers='block')
+        await context.add_init_script(REACT_COMMIT_OBSERVER)
         await context.route('**/*',own_only);context.on('response',observe);context.on('request',lambda r:observe_request(r,'started'));context.on('requestfailed',lambda r:observe_request(r,'failed'))
         try:
          page=await login(context,origin,mark,result['login_boundaries']);mark('local_font_assets');await record_local_fonts(page,result['font_assets'],'signed_in');mark('menu_open');await page.goto(origin+'/pengaturan')
          link=page.locator('a[href="/pengaturan/integrasi"]');mark('menu_link_visible');await expect(link).to_be_visible();mark('menu_click');await link.click()
          mark('menu_navigation');await page.wait_for_url('**/pengaturan/integrasi')
+         validation={'viewport':width,'commit_observed':False,'response_status':None,'response_kind':'unobserved','alert_visible':False,'value_retained':False,'passed':False}
+         result['react_validation'].append(validation);mark('react_mount_ready')
+         await page.wait_for_function('window.__pfQaSettingsCommit === true',timeout=5000);validation['commit_observed']=True
          form=page.locator('[data-integration-settings] form');out=form.locator('input[name=outgoing_min_kg]');ret=form.locator('input[name=return_min_kg]')
          if width==1280:
           mark('default_thresholds');await expect(out).to_have_value('1000.00');await expect(ret).to_have_value('1000.00')
           result['cases'].append('default_shipping_and_return_thresholds_1000_display')
          stage='react_validation';await out.fill('-1')
          async with page.expect_response(lambda r:r.url==origin+'/pengaturan/integrasi' and r.request.method=='POST') as future:await form.get_by_role('button',name='Simpan',exact=True).click()
-         response=await future.value;assert response.status==422 and 'application/json' in response.headers.get('content-type',''),'React JSON handler did not run'
-         await expect(page.get_by_role('alert')).to_be_visible();await expect(out).to_have_value('-1')
+         response=await future.value
+         validation['response_status']=response.status;kind=response.headers.get('content-type','')
+         validation['response_kind']='json' if 'application/json' in kind else 'html' if 'text/html' in kind else 'other'
+         assert response.status==422 and 'application/json' in kind,'React JSON handler did not run'
+         await expect(page.get_by_role('alert')).to_be_visible();validation['alert_visible']=True;await expect(out).to_have_value('-1');validation['value_retained']=True;validation['passed']=True
          result['cases'].append(str(width)+'_react_server_validation_retains_input')
          outgoing='1200.00' if company==141 else '1700.00';returning='800.00' if company==141 else '900.00'
          stage='react_save';await out.fill(outgoing);await ret.fill(returning)

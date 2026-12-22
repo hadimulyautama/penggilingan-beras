@@ -52,6 +52,23 @@ def safe_font_assets(value):
     passed=all(all(row[k] for k in ('local_stylesheet','remote_links_absent','family_expected')) and row['loaded_weights']==[400,500,600,700] for row in result)
     return {'available':True,'passed':passed,'checked':len(result),'contexts':result}
 
+def safe_react_validation(value):
+    unavailable={'available':False,'passed':False,'checked':0}
+    fields={'viewport','commit_observed','response_status','response_kind','alert_visible','value_retained','passed'}
+    if not isinstance(value,list) or len(value)>3:return unavailable
+    rows=[];seen=set()
+    for row in value:
+        if not isinstance(row,dict) or set(row)!=fields:return unavailable
+        width=row['viewport'];status=row['response_status']
+        if type(width) is not int or width not in (1280,390,375) or width in seen:return unavailable
+        if status is not None and (type(status) is not int or not 100<=status<=599):return unavailable
+        if row['response_kind'] not in ('unobserved','json','html','other'):return unavailable
+        if any(type(row[k]) is not bool for k in ('commit_observed','alert_visible','value_retained','passed')):return unavailable
+        valid=row['commit_observed'] and status==422 and row['response_kind']=='json' and row['alert_visible'] and row['value_retained']
+        if row['passed'] and not valid:return unavailable
+        seen.add(width);rows.append(dict(row))
+    return {'available':True,'passed':seen=={1280,390,375} and all(r['passed'] for r in rows),'checked':len(rows),'contexts':rows}
+
 def safe_return_operator(value):
     # The emitted shape is also used on nonzero browser exit before cleanup.
     unavailable={'available':False,'failure':'RECEIPT_SHAPE'}
@@ -375,6 +392,8 @@ class Gate:
         fonts=safe_font_assets(receipt.get('font_assets'))
         if not fonts['passed'] or fonts['checked']!=(1 if floor else 5):raise GateFailure('LOCAL_FONT_RECEIPT')
         if not floor:
+            react=safe_react_validation(receipt.get('react_validation'))
+            if not react['passed'] or react['checked']!=3:raise GateFailure('REACT_VALIDATION_RECEIPT')
             operator=safe_return_operator(receipt.get('return_operator'))
             if not operator.get('available') or not operator.get('passed'):raise GateFailure('RETURN_OPERATOR_RECEIPT')
         return len(receipt['cases'])
@@ -514,7 +533,7 @@ class Gate:
                     for key in ('failure_type','failed_step'):
                         text=value.get(key)
                         if isinstance(text,str) and re.fullmatch(r'[A-Za-z_]{1,64}',text):safe[key]=text
-                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));safe['login_boundaries']=safe_login_boundaries(value.get('login_boundaries'));safe['login_request_events']=safe_login_events(value.get('login_request_events'));safe['blocked_categories']=safe_blocked_categories(value.get('external_requests_blocked'));safe['return_operator']=safe_return_operator(value.get('return_operator'));safe['font_assets']=safe_font_assets(value.get('font_assets'));self.emit('browser_diagnostic',safe)
+                    safe['completed_assertion_groups']=len(value.get('cases',[]));safe['http_facts']=safe_http_facts(value.get('http_facts'));safe['login_boundaries']=safe_login_boundaries(value.get('login_boundaries'));safe['login_request_events']=safe_login_events(value.get('login_request_events'));safe['blocked_categories']=safe_blocked_categories(value.get('external_requests_blocked'));safe['return_operator']=safe_return_operator(value.get('return_operator'));safe['font_assets']=safe_font_assets(value.get('font_assets'));safe['react_validation']=safe_react_validation(value.get('react_validation'));self.emit('browser_diagnostic',safe)
     def finish(self,success):
         result=dict(passed=bool(success and self.state and self.state.get('run_complete') and self.state.get('cleanup_ok')),phase=self.phase,head=self.state['head'] if self.state else None,results=self.state['results'] if self.state else [],new_protocol_activated=False,production=False)
         (self.out/'result.json').write_text(json.dumps(result,indent=2));print('THRESHOLDS_IMAGE_RECEIPT '+json.dumps(result,separators=(',',':')))
