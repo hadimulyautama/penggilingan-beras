@@ -205,12 +205,13 @@ async def rincian(db,pid):
                 PkGudang2Intake.id==PkTumpukanToSilo.pk_gudang2_intake_id).join(Silo,Silo.id==PkTumpukanToSilo.silo_id).where(
                 PkGudang2Intake.internal_transfer_id==item['transfer_id'],PkTumpukanToSilo.dibatalkan_pada.is_(None)))).all()
             item['pemindahan']=[dict(id=m.id,nama=nama,berat_kg=angka(m.berat_kg)) for m,nama in moves]
-    # The ticket is created by TeraFlow before its first completion callback.
-    # Resolve it even while that callback has not reached PadiFlow yet.
-    columns=await db.run_sync(lambda d:{c['name'] for c in inspect(d.connection()).get_columns('timbangan_transaksi')})
     ticket=None
-    if 'pengiriman_pk_id' in columns:
-        ticket=(await db.execute(text('SELECT id,status_tiket FROM timbangan_transaksi WHERE pengiriman_pk_id=:id LIMIT 1'),{'id':pid})).mappings().first()
+    # Hanya transfer langsung tanpa tautan yang pasti tidak memerlukan tiket.
+    # Tiket armada bisa sudah dibuat sebelum PadiFlow menerima ID dari TeraFlow.
+    if j.pakai_kendaraan is not False or j.tiket_id is not None:
+        columns=await db.run_sync(lambda d:{c['name'] for c in inspect(d.connection()).get_columns('timbangan_transaksi')})
+        if 'pengiriman_pk_id' in columns:
+            ticket=(await db.execute(text('SELECT id,status_tiket FROM timbangan_transaksi WHERE pengiriman_pk_id=:id LIMIT 1'),{'id':pid})).mappings().first()
 
     return dict(id=j.id,waktu=j.waktu.isoformat(),waktu_selesai=j.waktu_selesai.isoformat() if j.waktu_selesai else None,status=j.status,sidik=j.sidik,pakai_kendaraan=j.pakai_kendaraan,nomor_polisi=j.nomor_polisi,nama_sopir=j.nama_sopir,tiket_id=j.tiket_id or (ticket['id'] if ticket else None),status_tiket=ticket['status_tiket'] if ticket else None,total=angka(sum((D(i['berat_kg']) for i in items),D(0))),items=items,
                 lintasan=dict(versi=1,asal=dict(gudang_id=a.id,nama=a.nama_gudang),tujuan=dict(gudang_id=t.id,silo_id=j.silo_id,pilihan='silo:'+str(s.id) if s else 'gudang:'+str(t.id),nama=s.nama_silo+' · '+t.nama_gudang if s else 'Tumpukan · '+t.nama_gudang)),
