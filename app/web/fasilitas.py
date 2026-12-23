@@ -11,7 +11,7 @@ from app.web.pengaturan_alat_simpan import token_baru
 
 router = APIRouter()
 
-async def halaman(request, akun, *, err='', form=None, mode=None, identitas=None, pesan='', pengering_id=None):
+async def halaman(request, akun, *, err='', form=None, mode=None, identitas=None, pesan='', pengering_id=None, asal_isian=None):
     mode = mode or ('jenis' if request.url.path.endswith('/jenis-proses') else 'mesin')
     async with SessionLocal() as db:
         jenis = list((await db.scalars(select(JenisProsesProduksi).order_by(JenisProsesProduksi.id))).all())
@@ -31,13 +31,22 @@ async def halaman(request, akun, *, err='', form=None, mode=None, identitas=None
     if not pesan and request.query_params.get('pesan'):
         from app.web.pengaturan import _PESAN
         pesan = _PESAN.get(request.query_params['pesan'], '')
+    from app.web.fasilitas_view import draf_terbatas, proyeksi
+    import os
+    isian=draf_terbatas(form or {},asal_isian)
+    operasi={'tambahDryer':token_baru(),'editDryer':token_baru()}
+    view=proyeksi(mode=mode,jenis=jenis,lini=lini,gudang=gudang,dryer=dryer,detail=detail,
+        pengering=pengering,target_global=target_global,tungku=tungku,penjalan=PENJALAN,
+        isian=isian,asal_isian=asal_isian,operasi=operasi,err=err,pesan=pesan,
+        tersimpan=bool(request.query_params.get('tersimpan')))
     return await render_laci(request, 'fasilitas.html', layar='pengaturan',
         kembali='/pengaturan/mesin' if detail or pengering else '/pengaturan',
         jenis=jenis, lini=lini, gudang=gudang, dryer=dryer, penjalan=PENJALAN,
         dryer_nama={d.id:d.nama for d in dryer}, jenis_nama={j.id:j.nama for j in jenis}, gudang_nama={w.id:w.nama_gudang for w in gudang},
         detail=detail, pengering=pengering, target_global=target_global, tungku=tungku,
-        mode=mode, err=err, pesan=pesan, isian=form or {},
-        operasi_alat=token_baru)
+        mode=mode, err=err, pesan=pesan, isian=isian, asal_isian=asal_isian,
+        fasilitas_view=view, fasilitas_react=os.getenv('PADIFLOW_FASILITAS_REACT','0')=='1',
+        operasi_alat=lambda: operasi['editDryer' if pengering else 'tambahDryer'])
 
 @router.get('/pengaturan/fasilitas')
 async def lama(request: Request, akun=Depends(butuh_super)):
@@ -96,7 +105,9 @@ async def simpan(request: Request, akun=Depends(butuh_super)):
             await db.commit()
     except (FasilitasError, ValueError, IntegrityError) as exc:
         err = 'Data telah berubah atau kode sudah digunakan. Periksa kembali.' if isinstance(exc, IntegrityError) else str(exc)
+        from app.web.fasilitas_view import asal_draf
         return await halaman(request, akun, err=err, form=form,
+            asal_isian=asal_draf(form.get('objek'),form.get('id')),
             mode='jenis' if form.get('objek') == 'jenis' else 'mesin',
             identitas=int(form['id']) if form.get('objek') == 'lini' and form.get('id', '').isdigit() else None)
     return redirect(await tujuan(form) + '?tersimpan=1')
