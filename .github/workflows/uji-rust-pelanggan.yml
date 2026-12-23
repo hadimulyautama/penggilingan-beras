@@ -349,3 +349,63 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  fasilitas-image:
+    name: fasilitas-image
+    if: github.ref == 'refs/heads/codex/padiflow-fasilitas-react-20261223' && inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact head and public standard runner preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'hadimulyautama/penggilingan-beras'
+          test "$GITHUB_REF" = 'refs/heads/codex/padiflow-fasilitas-react-20261223'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          python3 - <<'PYCODE'
+          import shutil,json,hashlib,subprocess
+          from pathlib import Path
+          free=shutil.disk_usage('.').free
+          print('disk_24_gib_ready='+str(free>=24*1024**3).lower())
+          assert free>=24*1024**3,'Required disk unavailable; no paid/larger fallback'
+          raw=Path('scripts/fasilitas_image_gate/MANIFEST.json').read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='75c9f86e2abbf82d24ae342df0bfa727a36a08e7e21bd71e1ac73218521782c6'
+          seal=json.loads(raw)
+          parent_tree=subprocess.check_output(['git','rev-parse','HEAD^1^{tree}'],text=True).strip()
+          assert parent_tree==seal['product_tree']
+          diff=set(subprocess.check_output(['git','diff','--name-only','HEAD^1','HEAD'],text=True).splitlines())
+          assert diff=={'.github/workflows/uji-rust-pelanggan.yml','scripts/fasilitas_image_gate/MANIFEST.json'}
+          for entry in seal['files']:
+              assert hashlib.sha256(Path(entry['path']).read_bytes()).hexdigest()==entry['sha256'],entry['path']
+              mode=subprocess.check_output(['git','ls-tree','HEAD','--',entry['path']],text=True).split()[0]
+              assert mode==entry['mode'],entry['path']
+          print('product_tree='+parent_tree+';sealed_paths='+str(len(seal['files'])))
+          PYCODE
+          printf 'head=%s\ntree=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+      - name: Official image build and sealed assets without database
+        timeout-minutes: 65
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="pf-fasilitas:$GITHUB_SHA"
+          cleanup() {
+            docker image rm "$image" >/dev/null 2>&1 || true
+            if docker image inspect "$image" >/dev/null 2>&1; then
+              echo 'owned_image_removed=false'; return 1
+            fi
+            echo 'owned_image_removed=true'
+          }
+          trap cleanup EXIT
+          docker build --build-arg "RAILWAY_GIT_COMMIT_SHA=$GITHUB_SHA" --label "qa.fasilitas.head=$GITHUB_SHA" -t "$image" .
+          test "$(docker image inspect --format '{{ index .Config.Labels "qa.fasilitas.head" }}' "$image")" = "$GITHUB_SHA"
+          docker run --rm --network=none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m --entrypoint python "$image" -c 'from pathlib import Path; import ast,hashlib,os; assert os.environ.get("PADIFLOW_FASILITAS_REACT")=="1"; expected={"app/web/static/fasilitas-react.js":"c117fe5f13ac24afd879b5d8e7457820b893d0053bcfda1c9401ecef8e599d73","app/web/static/fasilitas-react-LICENSES.txt":"759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0"}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); ast.parse(Path("app/web/fasilitas_view.py").read_text()); print("sealed_assets_and_mapper_syntax=true;database_started=false")'
+          echo 'image_packaging_pass=true'
