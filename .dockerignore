@@ -15,3 +15,13 @@ README.md
 DEPLOY.md
 docker-compose.yml
 docker-compose.prod.yml
+
+# Facilities packaging uses source and sealed builder output only.
+frontend/fasilitas/node_modules
+frontend/fasilitas/.qa-baseline
+frontend/fasilitas/.qa-modules
+frontend/fasilitas/dist
+frontend/fasilitas/dist-qa
+frontend/fasilitas/qa
+app/web/static/fasilitas-react.js
+app/web/static/fasilitas-react-LICENSES.txt

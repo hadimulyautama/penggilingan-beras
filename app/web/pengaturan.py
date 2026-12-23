@@ -594,7 +594,9 @@ async def _balik_alat(request, akun, url):
         if balik == '/pengaturan/silo':
             return await _halaman_alat(request, akun, isian_alat=form, kesalahan=err)
         identitas = int(balik.rsplit('/', 1)[-1]) if balik.startswith('/pengaturan/mesin/') else None
-        return await halaman(request, akun, err=err, form=dict(form), identitas=identitas,
+        from app.web.fasilitas_view import asal_draf
+        asal = asal_draf('dryer-tambah') if request.url.path=='/pengaturan/alat/dryer' else asal_draf('dryer-edit',form.get('dryer_id')) if request.url.path=='/pengaturan/alat/dryer/edit' else None
+        return await halaman(request, akun, err=err, form=dict(form), identitas=identitas, asal_isian=asal,
             pengering_id=int(balik.rsplit('/',1)[-1]) if balik.startswith('/pengaturan/dryer/') else None)
     return redirect(balik + '?pesan=' + quote(q.get('pesan', ['alat-diubah'])[0]))
 

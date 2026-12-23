@@ -43,6 +43,14 @@ COPY frontend/integration-settings/scripts ./scripts
 COPY frontend/integration-settings/vite.config.ts frontend/integration-settings/tsconfig.json ./
 RUN npm run build
 
+WORKDIR /ui-fasilitas
+COPY frontend/fasilitas/package.json frontend/fasilitas/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/fasilitas/src ./src
+COPY frontend/fasilitas/scripts ./scripts
+COPY frontend/fasilitas/vite.config.ts frontend/fasilitas/tsconfig.json ./
+RUN npm run build
+
 FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS pf_giling_sosoh
 
 ENV PYTHONUNBUFFERED=1 \
@@ -74,6 +82,9 @@ COPY app ./app
 COPY --from=riwayat-ui /ui-integration/dist/integration-settings.js /app/app/web/static/integration-settings.js
 COPY --from=riwayat-ui /ui-integration/dist/THIRD-PARTY-LICENSES.txt /app/app/web/static/integration-settings-LICENSES.txt
 RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/integration-settings.js': '7cf12a09b19656fb81ef93776f3555c851533831d7baa9d33e528576b138b2a9', 'app/web/static/integration-settings-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items())"
+COPY --from=riwayat-ui /ui-fasilitas/dist/fasilitas-react.js /app/app/web/static/fasilitas-react.js
+COPY --from=riwayat-ui /ui-fasilitas/dist/THIRD-PARTY-LICENSES.txt /app/app/web/static/fasilitas-react-LICENSES.txt
+RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/fasilitas-react.js':'c117fe5f13ac24afd879b5d8e7457820b893d0053bcfda1c9401ecef8e599d73','app/web/static/fasilitas-react-LICENSES.txt':'759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items())"
 COPY migrations ./migrations
 COPY scripts/portal_pelanggan.py ./scripts/portal_pelanggan.py
 COPY scripts/hubungkan_perusahaan_lama.py ./scripts/hubungkan_perusahaan_lama.py
@@ -101,3 +112,6 @@ CMD ["python", "-m", "app.server"]
 
 # New policy writes stay OFF until the complete release gate and cutover.
 ENV PADIFLOW_TICKET_THRESHOLDS=0 PADIFLOW_RETUR_SUPPLIER_LOCAL=0
+
+# React Facilities; Native HTML remains available when disabled or JavaScript unavailable.
+ENV PADIFLOW_FASILITAS_REACT=1

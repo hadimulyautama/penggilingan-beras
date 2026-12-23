@@ -16,7 +16,7 @@
 {% elif detail or pengering %}
 <div class="kartu"><dl class="fasilitas-fakta"><dt>Gudang</dt><dd>{{ gudang_nama.get(detail.warehouse_id if detail else pengering.warehouse_id, 'Belum tercatat') }}</dd><dt>Jenis proses</dt><dd>{{ jenis_nama.get(detail.jenis_proses_id, 'Belum tercatat') if detail else 'Pengeringan · line belum ditautkan' }}</dd><dt>Status line</dt><dd>{{ ('Aktif' if detail.aktif else 'Nonaktif') if detail else 'Belum ditautkan' }}</dd>{% if pengering %}<dt>Status dryer</dt><dd>{{ pengering.status }}</dd>{% endif %}</dl></div>
 {% if pengering %}
-{% set d=pengering %}{% set f=isian if isian.get('dryer_id')==d.id|string else {} %}
+{% set d=pengering %}{% set f=isian if asal_isian and asal_isian.formulir=='dryer-edit' and asal_isian.id==d.id else {} %}
 <section class="kartu"><h2>Pengaturan pengering</h2>
 <form method="post" action="/pengaturan/alat/dryer/edit" data-jaga-isian data-simpan-alat>
 <input type="hidden" name="_operasi_alat" value="{{ f.get('_operasi_alat',operasi_alat()) }}">
@@ -41,8 +41,13 @@
 {% for d in dryer if d.warehouse_id==w.id %}{% if not lini|selectattr('dryer_id','equalto',d.id)|list %}<a class="pg-pintu" href="/pengaturan/dryer/{{ d.id }}"><strong>{{ d.nama }}</strong><small>Pengeringan · belum ditautkan ke line</small></a>{% endif %}{% endfor %}
 </section>{% endfor %}
 <details class="kartu" {% if isian.get('objek')=='lini' and not isian.get('id') %}open{% endif %}><summary>Tambah mesin / line</summary><p>Untuk penggilingan atau penyosohan, tambahkan line. Untuk pengeringan, tambahkan dryer beserta line-nya.</p>{{ formulir('lini') }}</details>
-<details class="kartu" {% if isian.get('kapasitas_kg') and not isian.get('dryer_id') %}open{% endif %}><summary>Tambah dryer</summary><form method="post" action="/pengaturan/alat/dryer" data-jaga-isian data-simpan-alat><input type="hidden" name="_operasi_alat" value="{{ isian.get('_operasi_alat',operasi_alat()) }}"><input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kembali_pengaturan" value="/pengaturan/mesin"><div class="fasilitas-isian"><label>Nama dryer<input class="fld" name="nama" minlength="3" maxlength="50" value="{{ isian.get('nama','') if not isian.get('objek') else '' }}" required></label><label>Gudang<select class="fld" name="warehouse_id" required>{% for w in gudang if w.aktif %}<option value="{{ w.id }}" {% if isian.get('warehouse_id')==w.id|string %}selected{% endif %}>{{ w.nama_gudang }}</option>{% endfor %}</select></label><label>Kapasitas (kg)<input class="fld" name="kapasitas_kg" inputmode="decimal" value="{{ isian.get('kapasitas_kg','') }}" required></label></div><button class="btn btn--utama">Tambahkan dryer</button></form></details>
+{% set tambah=isian if asal_isian and asal_isian.formulir=='dryer-tambah' else {} %}
+<details class="kartu" {% if tambah.get('kapasitas_kg') %}open{% endif %}><summary>Tambah dryer</summary><form method="post" action="/pengaturan/alat/dryer" data-jaga-isian data-simpan-alat><input type="hidden" name="_operasi_alat" value="{{ tambah.get('_operasi_alat',operasi_alat()) }}"><input type="hidden" name="_csrf" value="{{ CSRF }}"><input type="hidden" name="kembali_pengaturan" value="/pengaturan/mesin"><div class="fasilitas-isian"><label>Nama dryer<input class="fld" name="nama" minlength="3" maxlength="50" value="{{ tambah.get('nama','') }}" required></label><label>Gudang<select class="fld" name="warehouse_id" required>{% for w in gudang if w.aktif %}<option value="{{ w.id }}" {% if tambah.get('warehouse_id')==w.id|string %}selected{% endif %}>{{ w.nama_gudang }}</option>{% endfor %}</select></label><label>Kapasitas (kg)<input class="fld" name="kapasitas_kg" inputmode="decimal" value="{{ tambah.get('kapasitas_kg','') }}" required></label></div><button class="btn btn--utama">Tambahkan dryer</button></form></details>
 {% endif %}</section>
 <script src="/static/pengaturan-isian.js?v={{ VERSI }}"></script>
-<script src="/static/pengaturan-alat.js?v={{ VERSI }}"></script>
+<script src="/static/pengaturan-alat.js?v={{ VERSI }}&amp;fasilitas=1"></script>
+{% if fasilitas_react %}
+<script id="fasilitas-props" type="application/json">{{ {'view':fasilitas_view,'csrf':CSRF}|tojson }}</script>
+<script type="module" src="/static/fasilitas-react.js?v={{ VERSI }}"></script>
+{% endif %}
 {% endblock %}
