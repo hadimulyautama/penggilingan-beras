@@ -12,6 +12,7 @@ Tiga bagian, dan urutannya mengikuti seberapa sering dipakai:
 from __future__ import annotations
 
 from urllib.parse import quote, urlsplit
+import os
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
@@ -246,6 +247,7 @@ async def halaman_pengaturan(request: Request, akun: ProduksiAkun = Depends(butu
         err=_PESAN.get(request.query_params.get("err", ""))
             or request.query_params.get("err_teks", ""),
         tuan=tuan, sebab_jeda=sebab, mutu_aktif=mutu_aktif,
+        operasional_react=tuan and bagian in ('sebab-berhenti', 'mutu') and os.getenv('PADIFLOW_OPERASIONAL_REACT', '0') == '1',
         kledo=kledo,
         ada_super=ada_super,
         blok_kelola=view == V_SUPER or (tuan and await pemulihan_lama_diizinkan()),

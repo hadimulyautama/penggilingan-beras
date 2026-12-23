@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PadiFlow Operasional View v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "mode",
+    "csrf",
+    "proses",
+    "sebab",
+    "target",
+    "mutu"
+  ],
+  "properties": {
+    "contract": {
+      "const": 1
+    },
+    "mode": {
+      "enum": [
+        "sebab-berhenti",
+        "mutu"
+      ]
+    },
+    "csrf": {
+      "type": "string",
+      "minLength": 1
+    },
+    "proses": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "sebab": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "target": {
+      "type": "string"
+    },
+    "mutu": {
+      "type": "boolean"
+    }
+  }
+}

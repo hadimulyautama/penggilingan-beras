@@ -25,3 +25,9 @@ frontend/fasilitas/dist-qa
 frontend/fasilitas/qa
 app/web/static/fasilitas-react.js
 app/web/static/fasilitas-react-LICENSES.txt
+
+frontend/operasional/node_modules
+frontend/operasional/dist
+frontend/operasional/qa
+app/web/static/operasional-react.js
+app/web/static/operasional-react-LICENSES.txt

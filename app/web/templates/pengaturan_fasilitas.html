@@ -4,3 +4,11 @@
 {{ pintu('/pengaturan/perusahaan-sendiri', 'Perusahaan saya', 'Anggota, lokasi, gudang, dan audit perusahaan Anda', 'factory', true) }}
 {% if blok_perusahaan and console_url %}{{ pintu(console_url, 'Console Center', 'Pengelolaan lintas perusahaan untuk Super Admin sistem', 'factory', true) }}{% endif %}
 {% endblock %}
+
+{% block isi %}
+{{ super() }}
+{% if operasional_react %}
+<script id="operasional-props" type="application/json">{{ {'contract':1,'mode':BAGIAN,'csrf':CSRF,'proses':PROSES,'sebab':sebab_jeda,'target':target_umum|string,'mutu':mutu_aktif}|tojson }}</script>
+<script type="module" src="/static/operasional-react.js?v={{ VERSI }}"></script>
+{% endif %}
+{% endblock %}
