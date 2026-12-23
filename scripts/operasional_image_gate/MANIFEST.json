@@ -1,0 +1,97 @@
+{
+  "files": [
+    {
+      "mode": "100644",
+      "path": ".dockerignore",
+      "sha256": "5d5cccd80f8c6e99ec4f5b05594c215ecbda63742cde5ee815809947934cbb1a"
+    },
+    {
+      "mode": "100644",
+      "path": ".gitignore",
+      "sha256": "4389cbf89294b8a55b3bb625d6adc79dca66be520114c7d07c2200f5e67dea76"
+    },
+    {
+      "mode": "100644",
+      "path": "Dockerfile",
+      "sha256": "e68b173a99f34f36bb66fa79ffb7bc6b1ac77312b234ba9d892ba0933c898cf8"
+    },
+    {
+      "mode": "100644",
+      "path": "app/web/pengaturan.py",
+      "sha256": "ba49e2ba6eafb1f417d037dbc6978ac3b20be6fdbde55d8dee421edf771f72b4"
+    },
+    {
+      "mode": "100644",
+      "path": "app/web/templates/pengaturan_fasilitas.html",
+      "sha256": "56a7af92cd57f16e44e8aa5d994588f4afab538f6addc79ba837ca5f728ecb59"
+    },
+    {
+      "mode": "100644",
+      "path": "contracts/operasional-view.v1.schema.json",
+      "sha256": "ea2ba4eb026583f0abb52d790b81a0d6abb1fac605cf6b3d7af85096ddde06d9"
+    },
+    {
+      "mode": "100644",
+      "path": "docs/migrations/operasional-react.md",
+      "sha256": "526e2050da1cd8d2ebd1cdc2aef0d8b349be99d7f68eb733ee3380dfa6b2e326"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/.gitignore",
+      "sha256": "488d014193ec25869d6c7835e7e91e00a8c80c79a9ff48e43b6988b2aaffbba5"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/README.md",
+      "sha256": "81bf32fa69f9291f3b506280422e0757cd1be812810e7f8983b312cfd2ed868f"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/package-lock.json",
+      "sha256": "20bd84359f7e0663db391a6667dca7581ac253e1e81312fdb5abd9fbe05b8a56"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/package.json",
+      "sha256": "293692864487edff68e32383a5137479db63ae434fc425f931f31bed3f800cc0"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/scripts/copy-licenses.mjs",
+      "sha256": "73d67e46f3e3c2587e8a981eda94601b74560c1c36e058b9e44deec3ba5ab634"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/src/Operasional.tsx",
+      "sha256": "48e1fabbb057cc0c439681e667f39c3bbbd0995cf4fd31b3bc7eddc6cda9b353"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/src/main.tsx",
+      "sha256": "a83803cba8d5934ed9d8b478fd6f526c841bdab66a42abef177992ff20739872"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/src/types.ts",
+      "sha256": "6d27b69fc0e439cf0452addb25c24d752de153351f6a8dae0f312fca165f3a5a"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/tests/contract.test.ts",
+      "sha256": "62bc022e16f58b376210355e5490c94ba5506b5857cdbebf6289e61edde2b8d5"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/tsconfig.json",
+      "sha256": "ad328846d8a7e1c513091c352761dc2646dda8ab933d74ad991faddf0a0681b5"
+    },
+    {
+      "mode": "100644",
+      "path": "frontend/operasional/vite.config.ts",
+      "sha256": "53a26081d4c3893b9aa9f38ba26b28de25ebff933db9298243de34c8b1b845cf"
+    }
+  ],
+  "product_head": "8d0332f31d1a5b9b2ed8484f7c83a052712fcdfa",
+  "product_tree": "2d216e7032ee302f23542bb2b2111b572e914f85",
+  "scope": "Official packaging only; no database, server, browser, stock or feature activation"
+}

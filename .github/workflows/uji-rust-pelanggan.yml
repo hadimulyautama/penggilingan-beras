@@ -349,3 +349,65 @@ jobs:
           name: status-pengiriman-linux-${{ github.sha }}
           path: status-evidence/**/evidence
           if-no-files-found: error
+
+  operasional-image:
+    name: operasional-image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/padiflow-operasional-image-195-20261223' && inputs.cakupan == 'rilis'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact head and public standard runner preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'hadimulyautama/penggilingan-beras'
+          test "$GITHUB_REF" = 'refs/heads/codex/padiflow-operasional-image-195-20261223'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
+          python3 - <<'PYCODE'
+          import shutil,json,hashlib,subprocess
+          from pathlib import Path
+          free=shutil.disk_usage('.').free
+          print('disk_24_gib_ready='+str(free>=24*1024**3).lower())
+          assert free>=24*1024**3,'Required disk unavailable; no paid/larger fallback'
+          raw=Path('scripts/operasional_image_gate/MANIFEST.json').read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=='36179e9a23f1ace40737ee35b76939b89198c2ddd1d53608381e645fafe66b0e'
+          seal=json.loads(raw)
+          parent_tree=subprocess.check_output(['git','rev-parse','HEAD^1^{tree}'],text=True).strip()
+          assert parent_tree==seal['product_tree']
+          parents=subprocess.check_output(['git','rev-list','--parents','-n','1','HEAD'],text=True).split()
+          assert len(parents)==2 and parents[1]==seal['product_head']
+          diff=set(subprocess.check_output(['git','diff','--name-only','HEAD^1','HEAD'],text=True).splitlines())
+          assert diff=={'.github/workflows/uji-rust-pelanggan.yml','scripts/operasional_image_gate/MANIFEST.json'}
+          for entry in seal['files']:
+              assert hashlib.sha256(Path(entry['path']).read_bytes()).hexdigest()==entry['sha256'],entry['path']
+              mode=subprocess.check_output(['git','ls-tree','HEAD','--',entry['path']],text=True).split()[0]
+              assert mode==entry['mode'],entry['path']
+          print('product_tree='+parent_tree+';sealed_paths='+str(len(seal['files'])))
+          PYCODE
+          printf 'head=%s\ntree=%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})"
+      - name: Official image build and sealed assets without database
+        timeout-minutes: 65
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="pf-operasional:$GITHUB_SHA"
+          cleanup() {
+            docker image rm "$image" >/dev/null 2>&1 || true
+            if docker image inspect "$image" >/dev/null 2>&1; then
+              echo 'owned_image_removed=false'; return 1
+            fi
+            echo 'owned_image_removed=true'
+          }
+          trap 'status=$?; cleanup || status=1; exit "$status"' EXIT
+          docker build --build-arg "RAILWAY_GIT_COMMIT_SHA=$GITHUB_SHA" --label "qa.operasional.head=$GITHUB_SHA" -t "$image" .
+          test "$(docker image inspect --format '{{ index .Config.Labels "qa.operasional.head" }}' "$image")" = "$GITHUB_SHA"
+          docker run --rm --network=none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=32m --entrypoint python "$image" -c 'from pathlib import Path; import ast,hashlib,os; assert os.environ.get("PADIFLOW_FASILITAS_REACT")=="1"; assert os.environ.get("PADIFLOW_OPERASIONAL_REACT")=="0"; expected={"app/web/static/operasional-react.js":"4af647d113d7c9441c9b86234963507db80efdae68173d1326a97a8681feba50","app/web/static/operasional-react-LICENSES.txt":"759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0","app/web/static/fasilitas-react.js":"5e43a068f51ffbbafd5e862cc82e16a5b591717d458e281689a58493c5247204"}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items()); ast.parse(Path("app/web/pengaturan.py").read_text()); print("sealed_assets_and_view_syntax=true;default_off=true;database_started=false")'
+          echo 'image_packaging_pass=true'
