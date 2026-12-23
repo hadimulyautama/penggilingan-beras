@@ -1,0 +1,136 @@
+{
+  "base_commit": "c167a81f610be9e93f8b4afc99d78cfd0bc5e758",
+  "feature_default": {
+    "PADIFLOW_FASILITAS_REACT": "1"
+  },
+  "files": [
+    {
+      "git_sha": "ed33cac3b39646abec9e2e8239645333c87c0049",
+      "mode": "100644",
+      "path": ".dockerignore",
+      "sha256": "1378608be562e7f38ac5b563c11da4c0e5401721cd807ccba45d1a958731beb9"
+    },
+    {
+      "git_sha": "ffd75700f481fde9fc92d434fe737cd74ff9ed0a",
+      "mode": "100644",
+      "path": ".gitignore",
+      "sha256": "bb27d4053c09bea5281a68da9724b3fe147efe320850afc35e413d1a97e6c05f"
+    },
+    {
+      "git_sha": "3b5c945b74a0e12da1ecb1d92afc80b6b02f77e4",
+      "mode": "100644",
+      "path": "Dockerfile",
+      "sha256": "34930de022573ccaca617f7a02cb090b0029a25579d50953546f09f11916a52a"
+    },
+    {
+      "git_sha": "82b318889af7dc0b2d42aae52d0426865b1700e0",
+      "mode": "100644",
+      "path": "app/web/fasilitas.py",
+      "sha256": "2ec3f97c468999c8b821ebcf2009a07cf1d78b08ccb03d3a0d77b6a0bc3f800c"
+    },
+    {
+      "git_sha": "81d19130fee4e3db3ece1117b5595666231f462e",
+      "mode": "100644",
+      "path": "app/web/fasilitas_view.py",
+      "sha256": "f8d62fe35748a654a0aad142e5bebc123649a8ef77f79fb170c86850eabe593e"
+    },
+    {
+      "git_sha": "a5f16ed73f572fa44ebbbfd4c06733d3d4eec71d",
+      "mode": "100644",
+      "path": "app/web/pengaturan.py",
+      "sha256": "b6f54bfe0cdf2922b926935d70b96019a12f03f79e5e83b6df2e3263561a6654"
+    },
+    {
+      "git_sha": "09be65fdc5cc4983fbabb1317e84c15c716aacee",
+      "mode": "100644",
+      "path": "app/web/static/pengaturan-alat.js",
+      "sha256": "972bf5f1b29746598bc7bbd63f9f267edcab71bc0e1a28d68a984ed41afd56e7"
+    },
+    {
+      "git_sha": "3ab36eee312cc6b2cdcf2efbabc74df6fc232ff7",
+      "mode": "100644",
+      "path": "app/web/templates/fasilitas.html",
+      "sha256": "6fb4d0f43bb65b42680e09086c7bba5e86a5205fad193e14082567e0d8822077"
+    },
+    {
+      "git_sha": "44d646d5880a54587f049f1d9659a9bef1689525",
+      "mode": "100644",
+      "path": "frontend/fasilitas/.gitignore",
+      "sha256": "36754d5cf1086a44633c734877b4158a98ebebf202fee1915a236edf8dd3b6a5"
+    },
+    {
+      "git_sha": "093f625e56e96e4f8bb2097383a1c994806e7a85",
+      "mode": "100644",
+      "path": "frontend/fasilitas/README.md",
+      "sha256": "94a6fb55901dda13785da2d25b6232c221031714b200a7893e1d8a91cfd2d37d"
+    },
+    {
+      "git_sha": "60226c5121bf0fa369594fe229d89e068fbc20cf",
+      "mode": "100644",
+      "path": "frontend/fasilitas/package.json",
+      "sha256": "b03bbe3de95671e1df21689ef2edb23657b4db491ac0fd3660499ad46e25ef43"
+    },
+    {
+      "git_sha": "4f57f455d883cd41cd60ecf4b638bc4ba896794b",
+      "mode": "100644",
+      "path": "frontend/fasilitas/package-lock.json",
+      "sha256": "c16979b9b8a1741cfb6364c9b23ddc7aae05e19a9f5e2b0426b3b770ae32bee6"
+    },
+    {
+      "git_sha": "3ed87ededd842ca45452ea358ade3d4d35505085",
+      "mode": "100644",
+      "path": "frontend/fasilitas/tsconfig.json",
+      "sha256": "ad328846d8a7e1c513091c352761dc2646dda8ab933d74ad991faddf0a0681b5"
+    },
+    {
+      "git_sha": "de9978d4f3059600eaeda470c95797c7dba4a5be",
+      "mode": "100644",
+      "path": "frontend/fasilitas/vite.config.ts",
+      "sha256": "c02b9a1d64e52373ddcb77f6b318a9b4658950f023ddf75a005a719aadde2ed5"
+    },
+    {
+      "git_sha": "08a718dc7c0734f713d1d1e1c653d8245c925dab",
+      "mode": "100644",
+      "path": "frontend/fasilitas/scripts/copy-licenses.mjs",
+      "sha256": "73d67e46f3e3c2587e8a981eda94601b74560c1c36e058b9e44deec3ba5ab634"
+    },
+    {
+      "git_sha": "d34ef1d7a3c2751fec90b03b96111598c3482e95",
+      "mode": "100644",
+      "path": "frontend/fasilitas/src/Fasilitas.tsx",
+      "sha256": "4c02fc5bd9ec304206bc7d44712d613787847a286e94da80418dbab936054d65"
+    },
+    {
+      "git_sha": "e42612dc0520509c42cbc005205636d8ccc0450b",
+      "mode": "100644",
+      "path": "frontend/fasilitas/src/draft.ts",
+      "sha256": "eb908b6f1156f0a052f90f9b7f6cf80d8d0420043e9f5a6b809322b1d86fa7f4"
+    },
+    {
+      "git_sha": "f923e0cb8b7c1e8f42c2f86c8b0e805813c46587",
+      "mode": "100644",
+      "path": "frontend/fasilitas/src/main.tsx",
+      "sha256": "892920c6f39277a9cf7c66316476c2cbe7ae60c131bc947683a544967f112fd6"
+    },
+    {
+      "git_sha": "c79715d6548a81f8859328a12baf71324fc36b0b",
+      "mode": "100644",
+      "path": "frontend/fasilitas/src/types.ts",
+      "sha256": "396dee94a2317cee36a3791e46d3b986c50e6adaa41be0abacf035857bbd6ce9"
+    },
+    {
+      "git_sha": "e8abf5b30cc68db95ef3e51a7ecfafc958cb7ef9",
+      "mode": "100644",
+      "path": "tests/pg/test_fasilitas_react.py",
+      "sha256": "f532c9a91a56baecd216495024525bfb0410b9ce1cc6d13030b49507aabe6cf3"
+    },
+    {
+      "git_sha": "8cdde0b157d87dbf4192dab7d9bef43097e8311d",
+      "mode": "100644",
+      "path": "tests/test_fasilitas_view.py",
+      "sha256": "7551d055893484c689fd0061625a51bf82b065355c5c26ecee17d0474d83b086"
+    }
+  ],
+  "product_tree": "11e3cc916b675928c089b10396e596b5366c383c",
+  "schema": "fasilitas.image-seal.v1"
+}
