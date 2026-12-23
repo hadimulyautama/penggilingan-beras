@@ -51,6 +51,14 @@ COPY frontend/fasilitas/scripts ./scripts
 COPY frontend/fasilitas/vite.config.ts frontend/fasilitas/tsconfig.json ./
 RUN npm run build
 
+WORKDIR /ui-operasional
+COPY frontend/operasional/package.json frontend/operasional/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/operasional/src ./src
+COPY frontend/operasional/scripts ./scripts
+COPY frontend/operasional/vite.config.ts frontend/operasional/tsconfig.json ./
+RUN npm run build
+
 FROM docker.io/library/python:3.11-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34 AS pf_giling_sosoh
 
 ENV PYTHONUNBUFFERED=1 \
@@ -85,6 +93,9 @@ RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/stat
 COPY --from=riwayat-ui /ui-fasilitas/dist/fasilitas-react.js /app/app/web/static/fasilitas-react.js
 COPY --from=riwayat-ui /ui-fasilitas/dist/THIRD-PARTY-LICENSES.txt /app/app/web/static/fasilitas-react-LICENSES.txt
 RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/fasilitas-react.js':'5e43a068f51ffbbafd5e862cc82e16a5b591717d458e281689a58493c5247204','app/web/static/fasilitas-react-LICENSES.txt':'759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; observed={k:hashlib.sha256(Path(k).read_bytes()).hexdigest() for k in expected}; print(observed); assert observed==expected"
+COPY --from=riwayat-ui /ui-operasional/dist/operasional-react.js /app/app/web/static/operasional-react.js
+COPY --from=riwayat-ui /ui-operasional/dist/THIRD-PARTY-LICENSES.txt /app/app/web/static/operasional-react-LICENSES.txt
+RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/operasional-react.js':'4af647d113d7c9441c9b86234963507db80efdae68173d1326a97a8681feba50','app/web/static/operasional-react-LICENSES.txt':'759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; observed={k:hashlib.sha256(Path(k).read_bytes()).hexdigest() for k in expected}; print(observed); assert observed==expected"
 COPY migrations ./migrations
 COPY scripts/portal_pelanggan.py ./scripts/portal_pelanggan.py
 COPY scripts/hubungkan_perusahaan_lama.py ./scripts/hubungkan_perusahaan_lama.py
@@ -115,3 +126,6 @@ ENV PADIFLOW_TICKET_THRESHOLDS=0 PADIFLOW_RETUR_SUPPLIER_LOCAL=0
 
 # React Facilities; Native HTML remains available when disabled or JavaScript unavailable.
 ENV PADIFLOW_FASILITAS_REACT=1
+
+# Presentation candidate stays Native until application and release gates pass.
+ENV PADIFLOW_OPERASIONAL_REACT=0
