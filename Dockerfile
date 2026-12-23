@@ -84,7 +84,7 @@ COPY --from=riwayat-ui /ui-integration/dist/THIRD-PARTY-LICENSES.txt /app/app/we
 RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/integration-settings.js': '7cf12a09b19656fb81ef93776f3555c851533831d7baa9d33e528576b138b2a9', 'app/web/static/integration-settings-LICENSES.txt': '759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items())"
 COPY --from=riwayat-ui /ui-fasilitas/dist/fasilitas-react.js /app/app/web/static/fasilitas-react.js
 COPY --from=riwayat-ui /ui-fasilitas/dist/THIRD-PARTY-LICENSES.txt /app/app/web/static/fasilitas-react-LICENSES.txt
-RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/fasilitas-react.js':'c117fe5f13ac24afd879b5d8e7457820b893d0053bcfda1c9401ecef8e599d73','app/web/static/fasilitas-react-LICENSES.txt':'759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; assert all(hashlib.sha256(Path(k).read_bytes()).hexdigest()==v for k,v in expected.items())"
+RUN python -c "from pathlib import Path; import hashlib; expected={'app/web/static/fasilitas-react.js':'5e43a068f51ffbbafd5e862cc82e16a5b591717d458e281689a58493c5247204','app/web/static/fasilitas-react-LICENSES.txt':'759f02b5afb6ca84446d9c811992e8a7709c4a9a145aad5544e84959a2aacfa0'}; observed={k:hashlib.sha256(Path(k).read_bytes()).hexdigest() for k in expected}; print(observed); assert observed==expected"
 COPY migrations ./migrations
 COPY scripts/portal_pelanggan.py ./scripts/portal_pelanggan.py
 COPY scripts/hubungkan_perusahaan_lama.py ./scripts/hubungkan_perusahaan_lama.py
