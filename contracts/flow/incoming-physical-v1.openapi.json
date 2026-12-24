@@ -1,0 +1,17 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Flow physical domain proposal",
+    "version": "1.0.0-draft.1",
+    "description": "Components only. No host, route, server, authentication or runtime admission."
+  },
+  "paths": {},
+  "components": {
+    "schemas": {
+      "IncomingPhysicalFact": {
+        "$ref": "./incoming-physical-v1.schema.json"
+      }
+    }
+  },
+  "x-runtime-admitted": false
+}

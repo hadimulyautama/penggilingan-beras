@@ -1,0 +1,15 @@
+[package]
+name = "padiflow-incoming-receipt-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+path = "../../src/business/use_cases/incoming_receipt.rs"
+
+[dependencies]
+teraflow-physical-facts = { path = "../../contracts/physical-facts" }
+serde_json = "=1.0.157"
+
+[workspace]
