@@ -1,0 +1,424 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "contract": {
+      "const": "hmu.flow.physical.v1-draft.1"
+    },
+    "family": {
+      "const": "incoming"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "ticket": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "const": "teraflow.ticket"
+        },
+        "instance": {
+          "$ref": "#/$defs/Token"
+        },
+        "key": {
+          "$ref": "#/$defs/Token"
+        }
+      },
+      "required": [
+        "namespace",
+        "instance",
+        "key"
+      ]
+    },
+    "ticket_number": {
+      "$ref": "#/$defs/Token"
+    },
+    "physical_cycle_ref": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "event_id": {
+      "$ref": "#/$defs/Token"
+    },
+    "version": {
+      "$ref": "#/$defs/Token"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 18446744073709551615
+    },
+    "predecessor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "published_at_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223372036854775807
+    },
+    "actor": {
+      "$ref": "#/$defs/Actor"
+    },
+    "stage": {
+      "enum": [
+        "open",
+        "provisional",
+        "final"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "two_reading",
+        "partai"
+      ]
+    },
+    "observations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Observation"
+      }
+    },
+    "selected_observation_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/Token"
+      }
+    },
+    "result": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ResultSnapshot"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "correction_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "contract",
+    "family",
+    "scope",
+    "ticket",
+    "ticket_number",
+    "physical_cycle_ref",
+    "event_id",
+    "version",
+    "sequence",
+    "predecessor",
+    "published_at_ms",
+    "actor",
+    "stage",
+    "mode",
+    "observations",
+    "selected_observation_ids",
+    "result",
+    "correction_reason"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hmu:flow:physical:v1-draft.1",
+  "title": "IncomingPhysicalFact \u2014 domain proposal, not an endpoint or grant",
+  "$defs": {
+    "Token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^(?![\\s\\S]*[\\x00-\\x1F\\x7F-\\x9F])[^ \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000](?:[\\s\\S]*[^ \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000])?$"
+    },
+    "Gram": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99999999999999
+    },
+    "EntityRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "$ref": "#/$defs/Token"
+        },
+        "instance": {
+          "$ref": "#/$defs/Token"
+        },
+        "key": {
+          "$ref": "#/$defs/Token"
+        }
+      },
+      "required": [
+        "namespace",
+        "instance",
+        "key"
+      ]
+    },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "issuer_instance": {
+          "$ref": "#/$defs/Token"
+        },
+        "company_ref": {
+          "$ref": "#/$defs/Token"
+        },
+        "room_ref": {
+          "$ref": "#/$defs/Token"
+        }
+      },
+      "required": [
+        "issuer_instance",
+        "company_ref",
+        "room_ref"
+      ]
+    },
+    "Actor": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "human"
+            },
+            "subject": {
+              "$ref": "#/$defs/EntityRef"
+            }
+          },
+          "required": [
+            "kind",
+            "subject"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "service"
+            },
+            "subject": {
+              "$ref": "#/$defs/EntityRef"
+            }
+          },
+          "required": [
+            "kind",
+            "subject"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "legacy_unknown"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "Observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Token"
+        },
+        "role": {
+          "enum": [
+            "first",
+            "second",
+            "partai"
+          ]
+        },
+        "mass_g": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99999999999999
+        },
+        "recorded_at_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "mass_g",
+        "recorded_at_ms",
+        "actor"
+      ]
+    },
+    "ResultSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bridge_net_g": {
+          "$ref": "#/$defs/Gram"
+        },
+        "tare_total_g": {
+          "$ref": "#/$defs/Gram"
+        },
+        "goods_net_g": {
+          "$ref": "#/$defs/Gram"
+        },
+        "reference_g": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 99999999999999
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "difference_g": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -99999999999999,
+              "maximum": 99999999999999
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calculation_ref": {
+          "$ref": "#/$defs/Token"
+        }
+      },
+      "required": [
+        "bridge_net_g",
+        "tare_total_g",
+        "goods_net_g",
+        "reference_g",
+        "difference_g",
+        "calculation_ref"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "reference_g": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "difference_g": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "difference_g": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sequence": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "predecessor": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "predecessor": {
+            "$ref": "#/$defs/Token"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "open"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "stage": {
+            "const": "final"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/ResultSnapshot"
+          }
+        }
+      }
+    }
+  ]
+}

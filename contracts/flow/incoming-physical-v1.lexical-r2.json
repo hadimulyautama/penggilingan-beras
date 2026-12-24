@@ -1,0 +1,14 @@
+[
+  {
+    "name": "integral_decimal_token",
+    "raw_json": "{\"contract\":\"hmu.flow.physical.v1-draft.1\",\"family\":\"incoming\",\"scope\":{\"issuer_instance\":\"synthetic.tf\",\"company_ref\":\"demo-A\",\"room_ref\":\"room-A\"},\"ticket\":{\"namespace\":\"teraflow.ticket\",\"instance\":\"synthetic.tf\",\"key\":\"ticket-A\"},\"ticket_number\":\"SYNTH-001\",\"physical_cycle_ref\":null,\"event_id\":\"evt-open-A\",\"version\":\"opaque:one\",\"sequence\":1,\"predecessor\":null,\"published_at_ms\":1798077600000,\"actor\":{\"kind\":\"human\",\"subject\":{\"namespace\":\"hmu-identity.akun\",\"instance\":\"synthetic.identity\",\"key\":\"demo-operator\"}},\"stage\":\"open\",\"mode\":\"two_reading\",\"observations\":[{\"id\":\"read-1\",\"role\":\"first\",\"mass_g\":15000000.0,\"recorded_at_ms\":null,\"actor\":{\"kind\":\"legacy_unknown\"}}],\"selected_observation_ids\":[\"read-1\"],\"result\":null,\"correction_reason\":null}",
+    "expected": "ParseError",
+    "note": "Shape validators may accept integral numeric values; typed raw decoder must reject decimal/exponent token."
+  },
+  {
+    "name": "integral_exponent_token",
+    "raw_json": "{\"contract\":\"hmu.flow.physical.v1-draft.1\",\"family\":\"incoming\",\"scope\":{\"issuer_instance\":\"synthetic.tf\",\"company_ref\":\"demo-A\",\"room_ref\":\"room-A\"},\"ticket\":{\"namespace\":\"teraflow.ticket\",\"instance\":\"synthetic.tf\",\"key\":\"ticket-A\"},\"ticket_number\":\"SYNTH-001\",\"physical_cycle_ref\":null,\"event_id\":\"evt-open-A\",\"version\":\"opaque:one\",\"sequence\":1,\"predecessor\":null,\"published_at_ms\":1798077600000,\"actor\":{\"kind\":\"human\",\"subject\":{\"namespace\":\"hmu-identity.akun\",\"instance\":\"synthetic.identity\",\"key\":\"demo-operator\"}},\"stage\":\"open\",\"mode\":\"two_reading\",\"observations\":[{\"id\":\"read-1\",\"role\":\"first\",\"mass_g\":15e6,\"recorded_at_ms\":null,\"actor\":{\"kind\":\"legacy_unknown\"}}],\"selected_observation_ids\":[\"read-1\"],\"result\":null,\"correction_reason\":null}",
+    "expected": "ParseError",
+    "note": "Shape validators may accept integral numeric values; typed raw decoder must reject decimal/exponent token."
+  }
+]

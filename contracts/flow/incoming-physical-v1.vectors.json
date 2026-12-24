@@ -1,0 +1,4669 @@
+[
+  {
+    "name": "initial_open",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "raw_second_pending_tara",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-raw-A",
+      "version": "opaque:two",
+      "sequence": 2,
+      "predecessor": "opaque:one",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "provisional",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "final_after_raw",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "lost_ack_replay_same_fact",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "Replay"
+  },
+  {
+    "name": "historical_exact_replay",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Replay"
+  },
+  {
+    "name": "event_id_changed_body",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "changed",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "ImmutableConflict"
+  },
+  {
+    "name": "version_reused_new_event",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "different-event",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "VersionReuse"
+  },
+  {
+    "name": "unknown_stale_is_not_ack",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "unknown-old-event",
+      "version": "unknown-old-version",
+      "sequence": 2,
+      "predecessor": "opaque:one",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "provisional",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Stale"
+  },
+  {
+    "name": "out_of_order_wait_predecessor",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "MissingPredecessor"
+  },
+  {
+    "name": "wrong_predecessor",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "wrong-source",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "MissingPredecessor"
+  },
+  {
+    "name": "scope_company_denied",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-B",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "ScopeMismatch"
+  },
+  {
+    "name": "scope_room_denied",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-B"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "ScopeMismatch"
+  },
+  {
+    "name": "valid_second_company_separate",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-B",
+      "room_ref": "room-B"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-B",
+        "room_ref": "room-B"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "new_cycle_different_ticket_equal_weights",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-B"
+      },
+      "ticket_number": "SYNTH-002",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-B",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "correction_append_only_candidate",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-correction-A",
+      "version": "opaque:four",
+      "sequence": 4,
+      "predecessor": "opaque:three",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-3",
+          "role": "second",
+          "mass_g": 5100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-3"
+      ],
+      "result": {
+        "bridge_net_g": 9900000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9890000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v2"
+      },
+      "correction_reason": "Bacaan ulang disahkan pemilik"
+    },
+    "expected": "CorrectionCandidate"
+  },
+  {
+    "name": "correction_without_reason",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-correction-A",
+      "version": "opaque:four",
+      "sequence": 4,
+      "predecessor": "opaque:three",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-3",
+          "role": "second",
+          "mass_g": 5100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-3"
+      ],
+      "result": {
+        "bridge_net_g": 9900000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9890000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v2"
+      },
+      "correction_reason": null
+    },
+    "expected": "ReasonRequired"
+  },
+  {
+    "name": "prior_observation_cannot_be_rewritten",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-correction-A",
+      "version": "opaque:four",
+      "sequence": 4,
+      "predecessor": "opaque:three",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 14000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-3",
+          "role": "second",
+          "mass_g": 5100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-3"
+      ],
+      "result": {
+        "bridge_net_g": 9900000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9890000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v2"
+      },
+      "correction_reason": "Bacaan ulang disahkan pemilik"
+    },
+    "expected": "ObservationChanged"
+  },
+  {
+    "name": "prior_observation_cannot_disappear",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-final-A",
+        "version": "opaque:three",
+        "sequence": 3,
+        "predecessor": "opaque:two",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "final",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": {
+          "bridge_net_g": 10000000,
+          "tare_total_g": 10000,
+          "goods_net_g": 9990000,
+          "reference_g": null,
+          "difference_g": null,
+          "calculation_ref": "canonical:stored-v1"
+        },
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-correction-A",
+      "version": "opaque:four",
+      "sequence": 4,
+      "predecessor": "opaque:three",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-3",
+          "role": "second",
+          "mass_g": 5100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-3"
+      ],
+      "result": {
+        "bridge_net_g": 9900000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9890000,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v2"
+      },
+      "correction_reason": "Bacaan ulang disahkan pemilik"
+    },
+    "expected": "ObservationChanged"
+  },
+  {
+    "name": "ticket_number_cannot_move",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-OTHER",
+      "physical_cycle_ref": null,
+      "event_id": "evt-raw-A",
+      "version": "opaque:two",
+      "sequence": 2,
+      "predecessor": "opaque:one",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "provisional",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "IdentityChanged"
+  },
+  {
+    "name": "cycle_not_backfilled_implicitly",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": "new-guessed-cycle",
+      "event_id": "evt-raw-A",
+      "version": "opaque:two",
+      "sequence": 2,
+      "predecessor": "opaque:one",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "provisional",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "IdentityChanged"
+  },
+  {
+    "name": "final_requires_canonical_result",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "InvalidStage"
+  },
+  {
+    "name": "rounded_independent_results",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000,
+        "tare_total_g": 13,
+        "goods_net_g": 9988,
+        "reference_g": null,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "reference_unknown_is_not_zero",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": 0,
+        "difference_g": 9990000,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "InvalidResult"
+  },
+  {
+    "name": "reference_requires_difference",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-open-A",
+        "version": "opaque:one",
+        "sequence": 1,
+        "predecessor": null,
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "open",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1"
+        ],
+        "result": null,
+        "correction_reason": null
+      },
+      {
+        "contract": "hmu.flow.physical.v1-draft.1",
+        "family": "incoming",
+        "scope": {
+          "issuer_instance": "synthetic.tf",
+          "company_ref": "demo-A",
+          "room_ref": "room-A"
+        },
+        "ticket": {
+          "namespace": "teraflow.ticket",
+          "instance": "synthetic.tf",
+          "key": "ticket-A"
+        },
+        "ticket_number": "SYNTH-001",
+        "physical_cycle_ref": null,
+        "event_id": "evt-raw-A",
+        "version": "opaque:two",
+        "sequence": 2,
+        "predecessor": "opaque:one",
+        "published_at_ms": 1798077600000,
+        "actor": {
+          "kind": "human",
+          "subject": {
+            "namespace": "hmu-identity.akun",
+            "instance": "synthetic.identity",
+            "key": "demo-operator"
+          }
+        },
+        "stage": "provisional",
+        "mode": "two_reading",
+        "observations": [
+          {
+            "id": "read-1",
+            "role": "first",
+            "mass_g": 15000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          },
+          {
+            "id": "read-2",
+            "role": "second",
+            "mass_g": 5000000,
+            "recorded_at_ms": null,
+            "actor": {
+              "kind": "legacy_unknown"
+            }
+          }
+        ],
+        "selected_observation_ids": [
+          "read-1",
+          "read-2"
+        ],
+        "result": null,
+        "correction_reason": null
+      }
+    ],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-final-A",
+      "version": "opaque:three",
+      "sequence": 3,
+      "predecessor": "opaque:two",
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "final",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "read-2",
+          "role": "second",
+          "mass_g": 5000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1",
+        "read-2"
+      ],
+      "result": {
+        "bridge_net_g": 10000000,
+        "tare_total_g": 10000,
+        "goods_net_g": 9990000,
+        "reference_g": 10000000,
+        "difference_g": null,
+        "calculation_ref": "canonical:stored-v1"
+      },
+      "correction_reason": null
+    },
+    "expected": "InvalidResult"
+  },
+  {
+    "name": "partai_equal_weight_lines_remain_distinct",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "partai",
+      "observations": [
+        {
+          "id": "line-1",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "line-2",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "line-1",
+        "line-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "Advance"
+  },
+  {
+    "name": "duplicate_observation_ids",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "partai",
+      "observations": [
+        {
+          "id": "line-1",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "line-1",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "line-1",
+        "line-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "InvalidObservation"
+  },
+  {
+    "name": "same_observation_selected_twice",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "partai",
+      "observations": [
+        {
+          "id": "line-1",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "line-2",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "line-1",
+        "line-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "InvalidObservation"
+  },
+  {
+    "name": "partai_role_not_bridge",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "partai",
+      "observations": [
+        {
+          "id": "line-1",
+          "role": "first",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        },
+        {
+          "id": "line-2",
+          "role": "partai",
+          "mass_g": 100000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "line-1",
+        "line-2"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "InvalidObservation"
+  },
+  {
+    "name": "float_grams_rejected",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 1.25,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "ParseError"
+  },
+  {
+    "name": "negative_grams_rejected",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": -1,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "ParseError"
+  },
+  {
+    "name": "unknown_qc_field_rejected",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null,
+      "qc_status": "accepted"
+    },
+    "expected": "ParseError"
+  },
+  {
+    "name": "foreign_family_not_enabled",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "shipping",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "ParseError"
+  },
+  {
+    "name": "missing_nullable_result_rejected",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 15000000,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "correction_reason": null
+    },
+    "expected": "ParseError"
+  },
+  {
+    "name": "zero_reading_rejected",
+    "scope": {
+      "issuer_instance": "synthetic.tf",
+      "company_ref": "demo-A",
+      "room_ref": "room-A"
+    },
+    "journal": [],
+    "event": {
+      "contract": "hmu.flow.physical.v1-draft.1",
+      "family": "incoming",
+      "scope": {
+        "issuer_instance": "synthetic.tf",
+        "company_ref": "demo-A",
+        "room_ref": "room-A"
+      },
+      "ticket": {
+        "namespace": "teraflow.ticket",
+        "instance": "synthetic.tf",
+        "key": "ticket-A"
+      },
+      "ticket_number": "SYNTH-001",
+      "physical_cycle_ref": null,
+      "event_id": "evt-open-A",
+      "version": "opaque:one",
+      "sequence": 1,
+      "predecessor": null,
+      "published_at_ms": 1798077600000,
+      "actor": {
+        "kind": "human",
+        "subject": {
+          "namespace": "hmu-identity.akun",
+          "instance": "synthetic.identity",
+          "key": "demo-operator"
+        }
+      },
+      "stage": "open",
+      "mode": "two_reading",
+      "observations": [
+        {
+          "id": "read-1",
+          "role": "first",
+          "mass_g": 0,
+          "recorded_at_ms": null,
+          "actor": {
+            "kind": "legacy_unknown"
+          }
+        }
+      ],
+      "selected_observation_ids": [
+        "read-1"
+      ],
+      "result": null,
+      "correction_reason": null
+    },
+    "expected": "InvalidObservation"
+  }
+]
