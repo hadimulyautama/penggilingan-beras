@@ -34,6 +34,7 @@ async def test_katalog_dan_konteks(pg, pabrik, role):
         menu=(await c.get('/api/actions/menu')).json()
         ada={a['id']:a for a in menu}
         katalog_ids={a['id'] for a in menu if not a.get('kartu')}
+        assert ada['tolak_pk_manual']['kartu'] and ada['tolak_pk_manual_jasa']['kartu']
         assert katalog_ids=={'beli_kemasan','transfer_pk','rekonsiliasi_timbang','auto_taut_keluar','sesuaikan_stok_pk_lama','masukkan_kemasan_silo','undo',
                              'catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk',
                              'catat_penerimaan_manual_beras','catat_penerimaan_manual_samping',

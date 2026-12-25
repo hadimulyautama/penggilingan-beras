@@ -486,6 +486,19 @@ SUMBER_TIKET_MASUK = {"/api/actions/timbang-masuk-aktif", "/api/actions/timbang-
                       "/api/actions/produk-timbang-masuk-aktif"}
 
 
+HINT_TOLAK_PK_MANUAL = (
+    "Hanya untuk truk yang TIDAK punya tiket timbang. Barangnya kembali ke truk "
+    "dan stok tidak bertambah. Yang tersimpan hanya catatan penolakannya, di "
+    "Barang Masuk.")
+#: Jenis PK & mutu tidak ditanya: PK yang ditolak tak pernah jadi stok.
+ISIAN_TOLAK_PK_MANUAL = (
+    {"name": "no_polisi", "label": "Plat nomor truk", "type": "text", "wajib": True},
+    {"name": "alasan", "label": "Alasan menolak", "type": "text", "wajib": True},
+    {"name": "berat_kg", "label": "Berat (kg, kosongkan bila tidak ditimbang)",
+     "type": "number", "optional": True},
+)
+
+
 @router.get("/actions/menu")
 async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Katalog induk yang sama; tiap aksi membawa izin peran efektif."""
@@ -1364,6 +1377,28 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                  {"name": "berat_kg", "label": "Berat (kg)", "type": "number", "wajib": True},
                  {"name": "no_polisi", "label": "Plat nomor truk", "type": "text", "wajib": True},
                  {"name": "kadar_air", "label": "Kadar air (%, opsional)", "type": "number"},
+                 # Tombol, bukan menu sendiri: sama dengan `catat_pk_luar`
+                 # (keputusan pemilik 5 Oktober 2026).
+                 {"type": "tombol_aksi", "aksi": "tolak_pk_manual", "bawa": "warehouse_id",
+                  "label": "⛔ Tolak PK luar"},
+             ]},
+            {"akses": "admin", "id": "tolak_pk_manual", "label": "⛔ Tolak PK luar (tanpa tiket)",
+             "post": "/api/actions/tolak-pk-manual",
+             "kiriman_silo_idempoten": True,
+             "hint": HINT_TOLAK_PK_MANUAL,
+             "fields": [
+                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 *(dict(f) for f in ISIAN_TOLAK_PK_MANUAL),
+             ]},
+            {"akses": "admin", "id": "tolak_pk_manual_jasa", "label": "⛔ Tolak PK titipan (tanpa tiket)",
+             "post": "/api/actions/tolak-pk-manual",
+             "kiriman_silo_idempoten": True,
+             "hint": HINT_TOLAK_PK_MANUAL,
+             "fields": [
+                 {"name": "pemilik", "label": "Pelanggan atau pesanan berjalan", "type": "kombo",
+                  "source": "/api/actions/titipan-jasa",
+                  "placeholder": "Ketik nama pelanggan atau kode pesanan…"},
+                 *(dict(f) for f in ISIAN_TOLAK_PK_MANUAL),
              ]},
             {"akses": "admin", "id": "catat_penerimaan_manual_beras",
              "label": "✍️ Catat penerimaan beras manual (tanpa tiket)",
@@ -1423,6 +1458,8 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                  {"name": "no_polisi", "label": "Plat nomor truk", "type": "text", "wajib": True},
                  {"name": "kadar_air", "label": "Kadar air (%, khusus gabah & PK, opsional)",
                   "type": "number"},
+                 {"type": "tombol_aksi", "aksi": "tolak_pk_manual_jasa", "bawa": "warehouse_id",
+                  "label": "⛔ Tolak PK titipan"},
              ]},
             {"akses": "admin", "id": "catat_beras_timbang_masuk", "label": "📦 Terima beras sebagai stok",
              "post": "/api/actions/catat-produk-timbang-masuk",
@@ -1617,8 +1654,9 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
         "wajib":True,"options":[["","— pilih gudang penerima —"]]+[[w.id,w.nama_gudang] for w in daftar_gudang]}
     if len(daftar_gudang)==1:gudang_field['bawaan']=daftar_gudang[0].id
     for aksi in actions:
-        if aksi['id'].startswith('terima_samping_') or aksi['id'] in {'gabah_masuk','catat_pk_luar','catat_beras_timbang_masuk','catat_broken_timbang_masuk','catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk','catat_penerimaan_manual_beras','catat_penerimaan_manual_samping','catat_penerimaan_manual_jasa'}:
-            aksi['fields'].insert(1,dict(gudang_field))
+        if aksi['id'].startswith('terima_samping_') or aksi['id'] in {'gabah_masuk','catat_pk_luar','catat_beras_timbang_masuk','catat_broken_timbang_masuk','catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk','catat_penerimaan_manual_beras','catat_penerimaan_manual_samping','catat_penerimaan_manual_jasa','tolak_pk_manual','tolak_pk_manual_jasa'}:
+            tolak = aksi['id'].startswith('tolak_pk_manual')
+            aksi['fields'].insert(1, gudang_field | ({'label': 'Gudang tujuan'} if tolak else {}))
 
     _lengkapi_formulir_jeda(actions)
 
@@ -1803,6 +1841,8 @@ for _a in (
     "pindah_kepemilikan_produk", "pindah_kepemilikan_karung", "ambil_jasa",
     # PK dari luar & pencocokan — berkartu di Menunggu keputusan / Mutu & QC.
     "masukkan_pk", "catat_pk_luar", "tolak_pk_luar", "qc_pk_luar",
+    # Dibuka dari tombol di formulir penerimaan manual PK dan titipan.
+    "tolak_pk_manual", "tolak_pk_manual_jasa",
     "betulkan_bobot_giling",
     # Bekatul curah — tombolnya di kartu bekatul pada Stok Produk sejak 30
     # September 2026, tepat di sebelah angka "belum dicatat" yang menagihnya.
@@ -1870,6 +1910,7 @@ _ACTION_WH = {
     "catat_penerimaan_manual_gabah": "g1", "catat_penerimaan_manual_pk": "g2",
     "catat_penerimaan_manual_beras": "g2", "catat_penerimaan_manual_samping": "g2",
     "catat_penerimaan_manual_jasa": "g2",
+    "tolak_pk_manual": "g2", "tolak_pk_manual_jasa": "g2",
     # Inventory: packing & bekatul lahir di Gudang 2. Pembelian karung, harga
     # hasil samping, dan seluruh barang keluar dikelompokkan ke G2 pula —
     # barang jadi memang berdiri di sana, dan dari sanalah ia berangkat.
@@ -3318,6 +3359,47 @@ async def act_penerimaan_manual_pk(req: PenerimaanManualPkReq,
         kode = r.batch.kode_batch
         ekor = await _tumpuk_pk_manual(db, user, kode)
     return {"ok": True, "pesan": f"✓ PK luar *{kode}* diterima dari {r.supplier_nama}.{ekor}"}
+
+
+class TolakPkManualReq(BaseModel):
+    """Dua formulir, satu pintu: tepat satu dari `nama_supplier` (pembelian)
+    dan `pemilik` (titipan, bentuknya sama dengan `PenerimaanManualJasaReq`)."""
+
+    warehouse_id: int | None = None
+    nama_supplier: str | None = Field(default=None, max_length=150)
+    pemilik: str | None = Field(default=None, pattern=r"^(pelanggan|jasa):[1-9][0-9]{0,8}$")
+    no_polisi: str = Field(max_length=20)
+    alasan: str = Field(max_length=255)
+    berat_kg: PositifOpsional = None
+    kunci_kiriman: str = Field(min_length=16, max_length=120)
+
+
+@router.post("/actions/tolak-pk-manual")
+async def act_tolak_pk_manual(req: TolakPkManualReq, user: User = Depends(pengguna_aksi)) -> dict:
+    """Tolak PK luar yang datang TANPA tiket timbang; tidak menambah stok."""
+    _require(can_see_financials(user))
+    from app.penggilingan.gudang2.service import create_pk_rejection_manual
+    from app.services.cakupan_fasilitas import pilih_gudang_penerima
+    from app.services.fasilitas import FasilitasError
+    titipan = None
+    if req.pemilik:
+        asal, nomor = req.pemilik.split(":")
+        titipan = {"jasa_id" if asal == "jasa" else "pelanggan_id": int(nomor)}
+    async with SessionLocal() as db:
+        try:
+            wid = await pilih_gudang_penerima(db, user, req.warehouse_id, legacy="g2")
+        except FasilitasError as exc:
+            raise HTTPException(403, str(exc))
+        try:
+            r = await create_pk_rejection_manual(
+                db, user=user, warehouse_id=wid, nama_supplier=req.nama_supplier, titipan=titipan,
+                alasan=req.alasan, no_polisi=req.no_polisi, berat_kg=req.berat_kg,
+                kunci_kiriman=req.kunci_kiriman)
+        except Exception as e:  # noqa: BLE001
+            raise _err(e, "Gagal mencatat penolakan PK luar.")
+    return {"ok": True, "pesan": f"⛔ PK luar *{r.rejection.kode}* ditolak — {r.pihak_nama}, "
+                                 f"truk {r.rejection.no_polisi_truk}. {r.rejection.alasan} "
+                                 "Stok tidak bertambah; catatannya ada di Barang Masuk."}
 
 
 class PenerimaanManualJasaReq(BaseModel):

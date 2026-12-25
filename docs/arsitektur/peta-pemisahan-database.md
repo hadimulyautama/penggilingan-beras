@@ -25,7 +25,7 @@ Saat integrasi mati, tiket masuk yang tersisa masih ditawarkan dan masih bisa di
 - tiket masuk tidak ditawarkan di antrean maupun formulir;
 - penerimaan gabah, PK luar, beras, broken, dan hasil samping dari tiket ditolak dengan arahan ke Penerimaan manual;
 - tiket yang sudah pernah diterima tetap dijawab "sudah diterima", bukan disuruh mencatat manual;
-- penolakan PK luar tetap bisa dicatat server karena tidak menambah stok;
+- penolakan PK luar tetap bisa dicatat server karena tidak menambah stok, dan bisa dicatat tanpa tiket dari formulir penerimaan manual;
 - halaman tiket lama tetap bisa dibaca.
 
 Dijaga oleh `tests/pg/test_masuk_mode_mandiri.py`. Barang keluar, retur, dan Transfer PK sudah punya penjaga yang sama sebelumnya.
