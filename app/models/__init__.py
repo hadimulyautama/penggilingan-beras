@@ -7,7 +7,7 @@ from app.database import Base
 from app.penggilingan.gudang1.model_qc_kiriman import QcGabahKiriman
 from app.penggilingan.gudang2.model_qc_kiriman import QcPkLuarKiriman
 from app.penggilingan.gudang2.model_qc import SampelQcSosoh
-from app.models.klaim_tiket import KlaimTiket
+from app.models.klaim_tiket import KlaimTiket, SambunganTeraflow
 from app.models.master import (
     Armada,
     Dryer,

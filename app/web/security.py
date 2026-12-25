@@ -180,6 +180,8 @@ async def akun_opsional(request: Request) -> ProduksiAkun | None:
         _ = akun.peran
     # Objek telah lepas dari sesi; peran produk tidak disimpan ke users.role.
     akun.user.role=akses_produk.peran
+    from app.services import pelaku_kini
+    pelaku_kini.setel(akun.user)
     request.state.akses_produk=akses_produk
 
     # ── Melihat sebagai peran lain ──

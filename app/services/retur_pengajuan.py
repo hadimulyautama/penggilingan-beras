@@ -62,6 +62,8 @@ async def kunci_asal(db, pengiriman_id):
 
 
 async def kunci_tiket(db, tiket_id, pelanggan_id, *, penerimaan_id=None):
+    from app.services import klaim_tiket
+    await klaim_tiket.ikat(db, tiket_id, 'retur_pelanggan')
     tiket = (await db.execute(text('''
         SELECT t.*, p.nama_pelanggan FROM timbangan_transaksi t
         LEFT JOIN pelanggan p ON p.id=t.pelanggan_id

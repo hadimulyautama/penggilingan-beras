@@ -32,8 +32,10 @@ class Tiruan(httpx.AsyncBaseTransport):
 
     async def handle_async_request(self, r):
         jalan, isi = r.url.path.split("/internal/v1/")[1].split("/"), json.loads(r.content or b"{}")
+        if jalan == ["pemakaian"]:
+            return self._pemakaian(r, isi)
         if r.method == "GET":
-            return httpx.Response(200, json={"kontrak": 1, "versi": 1})
+            return httpx.Response(200, json={"kontrak": 1, "versi": 1, "penjaga": "lama", "basis": "uji"})
         if jalan[0] == "tiket":
             k = self.klaim.get(isi["kunci"])
             lain = [x for x in self.klaim.values() if x["tiket_id"] == int(jalan[1]) and x["status"] != "dilepas"]
@@ -43,12 +45,17 @@ class Tiruan(httpx.AsyncBaseTransport):
                 return self._tolak("SUDAH_DIPAKAI", klaim=lain[0])
             k = self.klaim.setdefault(isi["kunci"], {"kunci": isi["kunci"], "tiket_id": int(jalan[1]),
                                                      "status": "dipegang", "acuan": None})
-        else:
-            k = self.klaim.get(jalan[1])
-            if k is None:
-                return self._tolak("KLAIM_TIDAK_ADA", 404)
-            k.update({"status": "tercatat", "acuan": isi["acuan"]} if jalan[2] == "tercatat" else {"status": "dilepas"})
         return httpx.Response(200, json={"kontrak": 1, "versi": 1, "klaim": k})
+
+    def _pemakaian(self, r, isi):
+        if r.method == "GET":
+            daftar = [k for k in self.klaim.values() if k["status"] != "dilepas" and k["kunci"] > r.url.params["sesudah"]]
+            return httpx.Response(200, json={"kontrak": 1, "klaim": daftar})
+        for b in isi["baris"]:
+            self.klaim[b["kunci"]] = {**b, "status": b["keadaan"]}
+        hidup = sum(k["status"] != "dilepas" for k in self.klaim.values())
+        return httpx.Response(200, json={"kontrak": 1, "hasil": {b["kunci"]: "ok" for b in isi["baris"]},
+                                         "hidup": hidup, "cocok": hidup == isi["hidup"]})
 
     @staticmethod
     def _tolak(kode, status=409, **lain):
@@ -188,4 +195,4 @@ async def test_selain_api_tidak_pernah_menahan_petugas(pg, contoh, tf, monkeypat
         tf.putus = False
         await tuakan(pg)
         await klaim_tiket.sekali()
-        assert await keadaan(pg, contoh) == (1, ["selisih"])
+        assert await keadaan(pg, contoh) == (1, ["selesai"])

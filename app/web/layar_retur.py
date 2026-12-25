@@ -227,6 +227,8 @@ async def terima_retur(request: Request, akun=Depends(butuh_akun)):
         try:
             if await mode_timbang.mandiri(db):
                 raise ValueError(mode_timbang.PESAN_TAUTAN_RETUR)
+            from app.services import klaim_tiket
+            await klaim_tiket.ikat(db, ticket_id, 'retur_pelanggan')
             ticket = (await db.execute(text("""
                 SELECT t.id, t.kode, t.pelanggan_id,
                        COALESCE(p.nama_pelanggan, t.pihak_nama) AS pelanggan,

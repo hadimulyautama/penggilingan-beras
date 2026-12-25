@@ -55,13 +55,19 @@ async def baca(tid: int) -> dict:
     return await minta("GET", f"/tiket/{tid}")
 
 
-async def ajukan(tid: int, *, kunci: str, pemakai: str, versi: int) -> dict:
-    return await minta("POST", f"/tiket/{tid}/klaim", {"kunci": kunci, "pemakai": pemakai, "versi": versi})
+async def ajukan(tid: int, *, kunci: str, pemakai: str, versi: int, pelaku: dict | None = None) -> dict:
+    return await minta("POST", f"/tiket/{tid}/klaim", {"kunci": kunci, "pemakai": pemakai, "versi": versi,
+                                                      **({"pelaku": pelaku} if pelaku else {})})
 
 
-async def tercatat(kunci: str, acuan: str) -> dict:
-    return await minta("POST", f"/klaim/{kunci}/tercatat", {"acuan": acuan})
+async def laporkan(baris: list[dict], hidup: int | None = None) -> dict:
+    """Pemakaian tiket apa adanya, paling banyak 200 sekali kirim. Aman diulang."""
+    return await minta("POST", "/pemakaian", {"baris": baris, "hidup": hidup})
 
 
-async def lepas(kunci: str, alasan: str) -> dict:
-    return await minta("POST", f"/klaim/{kunci}/lepas", {"alasan": alasan})
+async def daftar_hidup(sesudah: str = "") -> list[dict]:
+    return (await minta("GET", "/pemakaian?sesudah=" + sesudah))["klaim"]
+
+
+async def sambungan() -> dict:
+    return await minta("GET", "/sambungan")
