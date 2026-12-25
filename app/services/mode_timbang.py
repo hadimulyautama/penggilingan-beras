@@ -14,6 +14,8 @@ PESAN_TAUTAN = ("Integrasi Pos Timbang tidak aktif, jadi tiket timbang tidak dap
                 "Kosongkan pilihan tiket; isi nomor polisi langsung pada pengiriman.")
 PESAN_TAUTAN_RETUR = ("Integrasi Pos Timbang tidak aktif, jadi tiket timbang tidak dapat ditautkan. "
                       "Lanjutkan retur berdasarkan jumlah barang yang sebenarnya.")
+PESAN_PERJALANAN_LAMA = ("Integrasi Pos Timbang tidak aktif. Batalkan perjalanan lama ini, lalu catat transfer "
+                         "dengan jumlah yang benar-benar dipindahkan; tiket timbang tidak diperlukan.")
 ALASAN_TANPA_TIKET = "Integrasi Pos Timbang tidak aktif; ditutup berdasarkan jumlah aktual yang dimuat."
 
 

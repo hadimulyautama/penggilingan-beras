@@ -1045,6 +1045,8 @@ class PkRejectionResult:
     #: sudah ditutup lebih dulu) — bukan kegagalan, cuma tak ada yang perlu
     #: ditutup lagi.
     tiket_ditutup: bool
+    #: True bila integrasi mati: tiketnya sengaja dibiarkan untuk TeraFlow.
+    tiket_dibiarkan: bool = False
 
 
 async def create_pk_rejection_dari_timbang(
@@ -1165,13 +1167,17 @@ async def create_pk_rejection_dari_timbang(
     # Tiketnya sudah TERKUNCI `FOR UPDATE` sejak `kunci_tiket_untuk_ditaut` di
     # atas, dalam transaksi yang SAMA — jadi ditutup di sini, bukan sesudah
     # commit, supaya batch ini dan penutupan tiketnya gagal/berhasil bersama.
-    ditutup = await tutup_paksa_pk_ditolak(db, tid=timbangan_transaksi_id,
-                                           alasan=alasan.strip())
+    # Integrasi mati: tiket milik TeraFlow tidak disentuh dari sini. Petugas
+    # timbang menyelesaikannya sendiri; penolakan di PadiFlow tetap tercatat.
+    from app.services import mode_timbang
+    dibiarkan = await mode_timbang.mandiri(db)
+    ditutup = False if dibiarkan else await tutup_paksa_pk_ditolak(
+        db, tid=timbangan_transaksi_id, alasan=alasan.strip())
     await db.commit()
     await db.refresh(batch)
     await db.refresh(rejection)
     return PkRejectionResult(batch=batch, rejection=rejection, pihak_nama=pihak_nama,
-                             tiket_ditutup=ditutup)
+                             tiket_ditutup=ditutup, tiket_dibiarkan=dibiarkan)
 
 
 async def _pk_batch_dari_kunci(db: AsyncSession, kunci_kiriman: str) -> PkPurchaseBatch | None:

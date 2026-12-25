@@ -209,8 +209,9 @@ function bukaDetail(jenis,id){
   if(r.pakai_kendaraan)html+=dl([['Nomor polisi',r.nomor_polisi],['Sopir',r.nama_sopir],['Hasil timbang',r.bobot_timbang_kg===null?'Belum tersedia':fmt(r.bobot_timbang_kg)],['Selisih',r.selisih_kg===null?'Belum tersedia':fmt(r.selisih_kg)]]);
   html+='<div class="tp-detail-lot">'+r.items.map(i=>`<h3>${esc(i.lot)}</h3><p>${qfmt(i,i.jumlah??i.berat_kg)}${i.satuan==='karung'?' · '+fmt(i.berat_kg):''}</p><div class="tp-actions"><button class="btn" type="button" data-detail="permintaan" data-id="${i.permintaan_id}">Lihat ${esc(ref(data.permintaan.find(r=>r.id===i.permintaan_id)||{id:i.permintaan_id}))}</button>${i.transfer_id&&data.boleh_kirim?`<a class="btn" href="/riwayat-transfer/${i.transfer_id}">Rincian stok & bahan</a>`:''}${i.can_correct?`<button class="btn" type="button" data-koreksi="transfer" data-id="${i.id}">Koreksi jumlah</button>`:''}</div>`).join('')+'</div>';
   if(r.alasan)html+=`<p>Alasan: ${esc(r.alasan)}</p>`;
+  if(data.pesan_mandiri&&r.allowed_actions?.includes('batal'))html+=`<p class="bantu">${esc(data.pesan_mandiri)}</p>`;
   html+='<div class="tp-actions">';
-  if(r.pakai_kendaraan&&root.dataset.tera&&(r.tiket_id||r.status==='dalam_perjalanan'))html+=`<a class="btn" href="${esc(root.dataset.tera)}/timbangan/${r.tiket_id?'transaksi/'+r.tiket_id:'timbang/TRANSFER?pengiriman_pk_id='+r.id}">${r.tiket_id?'Lihat tiket timbang':'Buka timbang perjalanan'}</a>`;
+  if(r.pakai_kendaraan&&!data.pesan_mandiri&&root.dataset.tera&&(r.tiket_id||r.status==='dalam_perjalanan'))html+=`<a class="btn" href="${esc(root.dataset.tera)}/timbangan/${r.tiket_id?'transaksi/'+r.tiket_id:'timbang/TRANSFER?pengiriman_pk_id='+r.id}">${r.tiket_id?'Lihat tiket timbang':'Buka timbang perjalanan'}</a>`;
   if(r.allowed_actions?.includes('terima-selisih'))html+=`<button class="btn" type="button" data-action="terima-selisih" data-id="${r.id}">Periksa & terima selisih</button>`;
   if(r.allowed_actions?.includes('batal'))html+=`<button class="btn" type="button" data-action="batal" data-id="${r.id}">Batalkan perjalanan</button>`;
   html+='</div>';

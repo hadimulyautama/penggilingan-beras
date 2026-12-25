@@ -10,6 +10,7 @@ from app.database import SessionLocal
 from app.models import User,Warehouse,Silo,PermintaanPk,MillingProcess,PengirimanPk
 from app.web.deps import pengguna_aksi
 from app.web.security import butuh_akun
+from app.web.internal import perusahaan_integrasi
 from app.web.tampilan import render_laci
 from app.services import pengiriman_pk as s
 from app.services.transfer import TransferError
@@ -190,7 +191,9 @@ async def daftar(request:Request,user=Depends(pengguna_aksi)):
                 pending=set((await db.scalars(select(PengirimanPkItem.permintaan_id).join(PengirimanPk,PengirimanPk.id==PengirimanPkItem.pengiriman_id).where(PengirimanPkItem.permintaan_id.in_(selection['request_pk']),PengirimanPk.status=='menunggu_admin'))).all())
                 for row in requests:row['perjalanan_perlu_admin']=row['id'] in pending
             from app.services.transfer_tindakan import lengkapi as tindakan
-            data=tindakan(dict(admin=is_admin,boleh_kirim=is_admin or w.kode_fungsi=='g1',permintaan=requests,pengiriman=journeys,tujuan=tujuan,tujuan_pk=destinos_pk,tujuan_barang=umum['tujuan_barang'],boleh_minta_barang=umum['boleh_minta_barang'],boleh_perintah=is_admin,gudang_kerja=locations.get(w.id,{}) if w else None,koreksi=audits,gudang_tujuan=dict(id=target.id if target else None,nama=target.nama_gudang if target else 'Tujuan belum ditetapkan')))
+            from app.services import mode_timbang
+            mandiri=await mode_timbang.mandiri(db)
+            data=tindakan(dict(pesan_mandiri=mode_timbang.PESAN_PERJALANAN_LAMA if mandiri else None,admin=is_admin,boleh_kirim=is_admin or w.kode_fungsi=='g1',permintaan=requests,pengiriman=journeys,tujuan=tujuan,tujuan_pk=destinos_pk,tujuan_barang=umum['tujuan_barang'],boleh_minta_barang=umum['boleh_minta_barang'],boleh_perintah=is_admin,gudang_kerja=locations.get(w.id,{}) if w else None,koreksi=audits,gudang_tujuan=dict(id=target.id if target else None,nama=target.nama_gudang if target else 'Tujuan belum ditetapkan')))
             from hmu_identitas.ruang_data import RuangData
             from app.services.kepemilikan import fingerprint
             room=RuangData.lingkungan()
@@ -286,7 +289,9 @@ async def akun_internal(db,token,ident,lihat):
     if P.operator_saja(role) and wh and P.boleh_ganti_gudang(u.role):wid=await db.scalar(select(Warehouse.id).where(Warehouse.kode_fungsi==wh,Warehouse.aktif.is_(True)))
     return SimpleNamespace(id=u.id,role=role,status=u.status,default_warehouse_id=wid)
 
-@router.get('/internal/pk/pengiriman/{pid}')
+# Kedua pintu ini hanya melayani TeraFlow, jadi ikut sakelar integrasi yang
+# sama dengan pintu internal lain; perintah pengguna PadiFlow tidak lewat sini.
+@router.get('/internal/pk/pengiriman/{pid}',dependencies=[Depends(perusahaan_integrasi)])
 async def plan(pid:int,x_internal_token:str|None=Header(default=None),x_operator_akun:int|None=Header(default=None),x_produksi_lihat:str|None=Header(default=None)):
     try:
         async with SessionLocal() as db:
@@ -297,7 +302,7 @@ async def plan(pid:int,x_internal_token:str|None=Header(default=None),x_operator
             return jawab(data)
     except (s.PengirimanError,TransferError,Gudang2Error,PermissionError) as e:raise galat(e)
 
-@router.post('/internal/pk/pengiriman/{pid}/sinkron/{tid}')
+@router.post('/internal/pk/pengiriman/{pid}/sinkron/{tid}',dependencies=[Depends(perusahaan_integrasi)])
 async def sinkron(pid:int,tid:int,x_internal_token:str|None=Header(default=None)):
     from app.web.internal import _pastikan_token
     _pastikan_token(x_internal_token)

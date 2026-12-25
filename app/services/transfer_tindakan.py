@@ -37,5 +37,5 @@ def lengkapi(data):
     for j in data['pengiriman']:
         for item in j['items']:
             item['can_correct']=bool(admin and not j['pakai_kendaraan'] and (item.get('id',0)<0 or j['status']=='selesai' and D(item.get('berat_kg'))>0))
-        j['allowed_actions']=(['terima-selisih'] if admin and j['status']=='menunggu_admin' else [])+(['batal'] if admin and j['status']=='dalam_perjalanan' and not j.get('tiket_id') else [])
+        j['allowed_actions']=(['terima-selisih'] if admin and j['status']=='menunggu_admin' else [])+(['batal'] if admin and j['status']=='dalam_perjalanan' and (not j.get('tiket_id') or data.get('pesan_mandiri')) else [])
     return data
