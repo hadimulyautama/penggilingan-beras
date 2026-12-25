@@ -524,10 +524,14 @@ async def _pengiriman(db,d,ids,*,read_scope=None):
         g=grouped.setdefault(o.id,dict(id=o.id,kode=o.kode,status=o.status,href=f'/barang-keluar/{o.id}',item=[]))
         g['item'].append(dict(jenis=i.item_type,kg=i.berat_kg,pesanan_id=i.jasa_id))
     d['pengiriman']=list(grouped.values())
-    rs=(await db.scalars(select(CustomerReturn).join(CustomerReturnItem,CustomerReturnItem.customer_return_id==CustomerReturn.id)
+    # Dipilih lewat ID, bukan DISTINCT atas seluruh baris: satu retur berisi
+    # beberapa item, dan PostgreSQL tak bisa membandingkan kolom `json`
+    # (`dasar_bobot_lokal`), jadi DISTINCT mematikan halaman ini seluruhnya.
+    cocok=(select(CustomerReturn.id).join(CustomerReturnItem,CustomerReturnItem.customer_return_id==CustomerReturn.id)
         .where(or_(dalam(db, CustomerReturnItem.jasa_id, ids),CustomerReturn.pelanggan_id==d['id']),
-               dalam(db, CustomerReturn.id, read_scope.ids(CustomerReturn)) if read_scope is not None else True)
-        .distinct().order_by(CustomerReturn.id.desc()))).all()
+               dalam(db, CustomerReturn.id, read_scope.ids(CustomerReturn)) if read_scope is not None else True))
+    rs=(await db.scalars(select(CustomerReturn).where(CustomerReturn.id.in_(cocok))
+        .order_by(CustomerReturn.id.desc()))).all()
     # Relasi item adalah bukti asal; nama pelanggan/tanggal/bobot bukan.
     # Dibaca sekaligus agar banyak retur tidak menambah satu query per asal.
     asal_per_retur={}
