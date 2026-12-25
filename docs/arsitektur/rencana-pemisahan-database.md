@@ -1,7 +1,7 @@
 # Rencana langkah 3: memisahkan database PadiFlow dan TeraFlow
 
 25 Desember 2026. Dibaca dari kode live PadiFlow `9fbcb02c` dan TeraFlow `70a8e272`.
-Data produksi tidak dibaca dan tidak diubah. Status: **keempat saran disetujui pemilik pada 25 Desember 2026**; tahap 1 dikerjakan di TeraFlow, belum dirilis.
+Data produksi tidak dibaca dan tidak diubah. Status: **keempat saran disetujui pemilik pada 25 Desember 2026**; tahap 1 live di TeraFlow (`c8fcc8ce`); tahap 2 siap diperiksa, belum dirilis.
 
 Daftar lengkap ketergantungannya ada di [peta-pemisahan-database.md](peta-pemisahan-database.md).
 
@@ -42,6 +42,15 @@ Sekarang satu kunci baris di database bersama menjaga dua hal sekaligus: tiket t
 Kemungkinan terburuknya tiket tertahan, bukan stok ganda. Klaim **tidak pernah** dilepas hanya karena waktu habis: PadiFlow harus menjawab "tidak tercatat" lebih dulu.
 
 Klaim juga menggantikan penjaga di TeraFlow (`tautan_produksi.py`), sehingga TeraFlow tidak perlu bertanya ke PadiFlow saat tiket akan dibatalkan. Klaim untuk semua tiket lama yang sudah dipakai wajib diisi sebelum penjaga lama dilepas.
+
+### Dua keputusan sebelum penjaga baru dipakai
+
+Pengaduan kedua penjaga di tahap 2 menemukan dua beda di aturan yang sekarang. Keduanya hanya dicatat; tombol petugas belum berubah.
+
+| Keadaan | Sekarang | Usulan |
+|---|---|---|
+| Penerimaan sudah dibatalkan di PadiFlow, lalu tiketnya hendak dibatalkan di TeraFlow | Ditolak, dan tidak ada cara melepasnya | Boleh dibatalkan; menghapus permanen tetap ditolak |
+| Barang retur supplier sudah tercatat keluar gudang, lalu tiketnya hendak dibatalkan | Boleh, padahal stoknya sudah berkurang | Ditolak sampai barang keluarnya dikoreksi di PadiFlow |
 
 ## Versi tiket
 
