@@ -1659,6 +1659,13 @@ simpan ulang menggandakan stok. Kunci tidak mengenali truk yang dicatat manual
 LALU diterima lagi dari tiketnya. Gabah menunggu di Tempatkan gabah; PK
 langsung ditumpuk.
 
+PK luar tanpa tiket juga bisa DITOLAK (`create_pk_rejection_manual`), lewat
+tombol di formulir penerimaan manual PK dan titipan jasa. Hasilnya batch
+berstatus `ditolak` dan `pk_rejections`, tanpa stok, lewat peristiwa
+`pk_luar_ditolak` yang TIDAK berproyeksi. Berat boleh kosong. Seperti
+penolakan bertiket, tidak ada pembatalannya. Uji:
+`tests/pg/test_tolak_pk_manual.py`.
+
 Semuanya tampil di Barang Masuk → Diterima bersama tiket
 (`penerimaan_manual_halaman`), dengan `id = -peristiwa_id` supaya tak
 bertabrakan dengan nomor tiket, dan detailnya di `/barang-masuk/manual/<id>`.

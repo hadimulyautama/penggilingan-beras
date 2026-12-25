@@ -38,6 +38,9 @@ GABAH_MASUK = "gabah_masuk"
 GABAH_MASUK_DIBATALKAN = "gabah_masuk_dibatalkan"
 PK_LUAR_MASUK = "pk_luar_masuk"
 PK_LUAR_MASUK_DIBATALKAN = "pk_luar_masuk_dibatalkan"
+#: Hanya penolakan TANPA tiket. Tak berproyeksi: PK yang ditolak bukan stok.
+#: Peristiwanya memberi kunci kiriman dan identitas di daftar Barang Masuk.
+PK_LUAR_DITOLAK = "pk_luar_ditolak"
 PK_MASUK_G2 = "pk_masuk_g2"
 PK_MASUK_G2_DIBATALKAN = "pk_masuk_g2_dibatalkan"
 PK_DIPINDAH_G1G2 = "pk_dipindah_g1g2"

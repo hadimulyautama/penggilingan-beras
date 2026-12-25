@@ -20,7 +20,7 @@ import json
 from app.performa import baca_sekali, boleh_memo
 
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 from functools import lru_cache
 
@@ -52,7 +52,7 @@ from app.models import (
     Warehouse,
 )
 from app.models.peristiwa import (
-    PK_LUAR_MASUK, PK_MASUK_G2, PK_MASUK_G2_KOREKSI_BOBOT,
+    PK_LUAR_DITOLAK, PK_LUAR_MASUK, PK_MASUK_G2, PK_MASUK_G2_KOREKSI_BOBOT,
     PK_TUMPUKAN_KE_SILO, PK_TUMPUKAN_KE_SILO_KOREKSI_BOBOT,
 )
 from app.services import peristiwa as buku
@@ -803,6 +803,8 @@ async def create_pk_purchase(
         await buku.antre_kiriman(db, kunci_kiriman)
         ada = await _pk_batch_dari_kunci(db, kunci_kiriman)
         if ada is not None:
+            if ada.status_batch == "ditolak":
+                raise Gudang2Error("Formulir ini sudah dipakai untuk menolak PK. Buka formulir baru.")
             pemasok = await db.get(Supplier, ada.supplier_id) if ada.supplier_id else None
             pesanan = await db.get(Jasa, ada.jasa_id) if ada.jasa_id else None
             return PkPurchaseResult(
@@ -1070,6 +1072,120 @@ class PkRejectionResult:
     tiket_dibiarkan: bool = False
 
 
+async def _catat_penolakan(
+    db: AsyncSession, *, user: User, batch: PkPurchaseBatch, plat: str | None, alasan: str,
+    now: datetime, pihak_nama: str, sumber: str, asal: str,
+) -> PkRejection:
+    """Register, jejak, dan kabar penolakan; sama untuk yang bertiket maupun tidak."""
+    berat = batch.berat_total_kg
+    kode_rej = await next_rejection_code(db, now.date())
+    rejection = PkRejection(
+        kode=kode_rej, pk_purchase_batch_id=batch.id,
+        berat_kg=berat or 0, no_polisi_truk=plat,
+        alasan=alasan, tanggal=now.date(), waktu=now, created_by=user.id,
+    )
+    db.add(rejection)
+    await db.flush()
+
+    b_str = f"{berat:.0f}kg ({sumber})" if berat is not None else "bobot belum diketahui"
+    await log_activity(
+        db, table_name="pk_rejections", record_id=rejection.id, action="INSERT",
+        changed_by=user.id,
+        new_value=f"{kode_rej} | batch {batch.kode_batch} | {pihak_nama} | {b_str} | {alasan}",
+    )
+    await create_notification(
+        db, tipe="pk_luar_ditolak",
+        pesan=f"⛔ PK luar {kode_rej} ({pihak_nama}, {b_str}, {asal}) DITOLAK — {alasan}",
+        target_role="admin", prioritas="kuning",
+        table_name="pk_rejections", record_id=rejection.id,
+    )
+    return rejection
+
+
+async def create_pk_rejection_manual(
+    db: AsyncSession, *, user: User, warehouse_id: int, alasan: str, no_polisi: str,
+    kunci_kiriman: str, nama_supplier: str | None = None, titipan: dict | None = None,
+    berat_kg: float | None = None,
+) -> PkRejectionResult:
+    """Tolak PK luar yang datang TANPA tiket timbang. Tidak menambah stok.
+
+    Kembaran `create_pk_rejection_dari_timbang`; `titipan` sama dengan
+    `create_pk_purchase`. Tanpa tiket, `kunci_kiriman`-lah yang menahan satu
+    truk tercatat dua kali, jadi yang ini lewat peristiwa.
+
+    `berat_kg` boleh kosong: truk yang ditolak di gerbang tidak ditimbang, dan
+    angka karangan lebih buruk daripada angka yang memang tidak ada."""
+    if user.role not in PERAN_ADMIN_KEATAS:
+        raise Gudang2Error("🔒 Input PK dari luar hanya bisa oleh Staff/Admin.")
+    alasan = (alasan or "").strip()
+    if not alasan:
+        raise Gudang2Error("Sebutkan alasan menolaknya.")
+    if not (no_polisi or "").strip():
+        raise Gudang2Error("Isi plat nomor truk.")
+    if (titipan is None) == (not (nama_supplier or "").strip()):
+        raise Gudang2Error("Isi nama pemasok atau pilih pemilik titipannya, salah satu saja.")
+
+    await buku.antre_kiriman(db, kunci_kiriman)
+    ada = await _pk_batch_dari_kunci(db, kunci_kiriman)
+    if ada is not None:
+        rejection = await db.scalar(select(PkRejection).where(PkRejection.pk_purchase_batch_id == ada.id))
+        if rejection is None:
+            raise Gudang2Error("Formulir ini sudah dipakai untuk menerima PK. Buka formulir baru.")
+        pemasok = await db.get(Supplier, ada.supplier_id) if ada.supplier_id else None
+        pesanan = await db.get(Jasa, ada.jasa_id) if ada.jasa_id else None
+        return PkRejectionResult(
+            batch=ada, rejection=rejection, tiket_ditutup=False,
+            pihak_nama=pemasok.nama_supplier if pemasok else f"JASA {pesanan.kode}")
+
+    now = input_time(None, None)
+    supplier, jasa_ini, jasa_baru, pelanggan = None, None, False, None
+    try:
+        armada = await armada_dari_nomor_polisi(db, no_polisi.strip())
+        if titipan is None:
+            supplier, _ = await find_or_create_supplier(db, nama_supplier.strip())
+            pihak_nama = supplier.nama_supplier
+        else:
+            from app.penggilingan.gudang1.services.purchase import pesanan_jasa_manual
+            jasa_ini, jasa_baru, pelanggan = await pesanan_jasa_manual(db, user=user, **titipan)
+            pihak_nama = f"JASA {jasa_ini.kode} {pelanggan}"
+    except ValueError as e:
+        raise Gudang2Error(str(e)) from e
+    plat = armada.nomor_polisi if armada else no_polisi.strip()
+    kode = await next_pk_purchase_code(db, now.date())
+    e = await buku.catat(
+        db, jenis=PK_LUAR_DITOLAK, pelaku_id=user.id, kunci_kiriman=kunci_kiriman, waktu=now,
+        muatan={"warehouse_id": warehouse_id, "kode_batch": kode, "timbangan_transaksi_id": None,
+                "supplier_id": supplier.id if supplier else None,
+                "nama_supplier": supplier.nama_supplier if supplier else None,
+                "jasa_id": jasa_ini.id if jasa_ini else None,
+                "jasa_kode": jasa_ini.kode if jasa_ini else None,
+                "pelanggan_id": jasa_ini.pelanggan_id if jasa_ini else None,
+                "nama_pelanggan": pelanggan, "berat_kg": berat_kg, "sumber_berat": "manual",
+                "no_polisi": plat, "alasan": alasan, "tanggal": now.date(), "waktu": now})
+    if not e.baru:
+        raise Gudang2Error("Formulir ini sudah pernah dipakai. Buka formulir baru.")
+    batch = PkPurchaseBatch(
+        warehouse_id=warehouse_id, peristiwa_id=e.id, kode_batch=kode,
+        supplier_id=supplier.id if supplier else None,
+        jasa_id=jasa_ini.id if jasa_ini else None, berat_total_kg=berat_kg,
+        no_polisi_truk=plat, armada_id=armada.id if armada else None, jenis_pk=None,
+        tanggal_pembelian=now.date(), waktu_pembelian=now, input_by=user.id,
+        status_batch="ditolak", flag_unverified=False, sumber_berat="manual",
+    )
+    db.add(batch)
+    await db.flush()
+    if jasa_baru:
+        jasa_ini.peristiwa_id = e.id
+    rejection = await _catat_penolakan(
+        db, user=user, batch=batch, plat=plat, alasan=alasan, now=now,
+        pihak_nama=pihak_nama, sumber="manual", asal="tanpa tiket timbang")
+    await db.commit()
+    await db.refresh(batch)
+    await db.refresh(rejection)
+    return PkRejectionResult(batch=batch, rejection=rejection, pihak_nama=pihak_nama,
+                             tiket_ditutup=False)
+
+
 async def create_pk_rejection_dari_timbang(
     db: AsyncSession, *, user: User, timbangan_transaksi_id: int, alasan: str,
     tanggal: date | None = None, jam: time | None = None,
@@ -1163,28 +1279,9 @@ async def create_pk_rejection_dari_timbang(
         await db.rollback()
         raise Gudang2Error(_pesan_integritas(e_, "pk_purchase_batches", kode))
 
-    kode_rej = await next_rejection_code(db, now.date())
-    rejection = PkRejection(
-        kode=kode_rej, pk_purchase_batch_id=batch.id,
-        berat_kg=berat or 0, no_polisi_truk=tiket.get("nomor_polisi"),
-        alasan=alasan.strip(), tanggal=now.date(), waktu=now, created_by=user.id,
-    )
-    db.add(rejection)
-    await db.flush()
-
-    b_str = f"{berat:.0f}kg ({sumber})" if berat is not None else "bobot belum diketahui"
-    await log_activity(
-        db, table_name="pk_rejections", record_id=rejection.id, action="INSERT",
-        changed_by=user.id,
-        new_value=f"{kode_rej} | batch {kode} | {pihak_nama} | {b_str} | {alasan.strip()}",
-    )
-    await create_notification(
-        db, tipe="pk_luar_ditolak",
-        pesan=(f"⛔ PK luar {kode_rej} ({pihak_nama}, {b_str}, dari timbang "
-               f"{tiket['kode']}) DITOLAK — {alasan.strip()}"),
-        target_role="admin", prioritas="kuning",
-        table_name="pk_rejections", record_id=rejection.id,
-    )
+    rejection = await _catat_penolakan(
+        db, user=user, batch=batch, plat=tiket.get("nomor_polisi"), alasan=alasan.strip(),
+        now=now, pihak_nama=pihak_nama, sumber=sumber, asal=f"dari timbang {tiket['kode']}")
     # Tiketnya sudah TERKUNCI `FOR UPDATE` sejak `kunci_tiket_untuk_ditaut` di
     # atas, dalam transaksi yang SAMA — jadi ditutup di sini, bukan sesudah
     # commit, supaya batch ini dan penutupan tiketnya gagal/berhasil bersama.

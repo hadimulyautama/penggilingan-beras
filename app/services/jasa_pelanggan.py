@@ -277,7 +277,7 @@ async def _pelanggan(db,pid,*,rinci=True,pk=None,read_scope=None,ringkasan_pesan
                 d['penerimaan'].append(dict(id=None,kode=b.kode_batch,jenis='Gabah '+b.kondisi_gabah,
                     catatan=[dict(berat=b.berat_total_kg,sumber_berat=b.sumber_berat,waktu=b.waktu_pembelian,status=b.status_batch)],
                     pesanan=kode[b.jasa_id],status=status_tanpa_tiket(b),href=''))
-        for pkl in (await db.scalars(select(PkPurchaseBatch).where(dalam(db, PkPurchaseBatch.jasa_id, ids),PkPurchaseBatch.timbangan_transaksi_id.is_(None)).limit(1) if kebutuhan=='beranda' else
+        for pkl in (await db.scalars(select(PkPurchaseBatch).where(dalam(db, PkPurchaseBatch.jasa_id, ids),PkPurchaseBatch.timbangan_transaksi_id.is_(None),PkPurchaseBatch.status_batch!='ditolak').limit(1) if kebutuhan=='beranda' else
                 select(PkPurchaseBatch).where(dalam(db,PkPurchaseBatch.jasa_id,ids),PkPurchaseBatch.timbangan_transaksi_id.is_(None)))).all():
             d['penerimaan'].append(dict(id=None,kode=pkl.kode_batch,jenis='PK',
                 catatan=[dict(berat=pkl.berat_total_kg,sumber_berat=pkl.sumber_berat,waktu=pkl.waktu_pembelian,status=pkl.status_batch)],

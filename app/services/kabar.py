@@ -301,6 +301,9 @@ async def tujuan(db, user, n):
         tid = obj.timbangan_transaksi_id
         if tid:
             return f'/barang-masuk/{tid}'
+        # Penolakan tak punya riwayat QC; catatannya ada di Barang Masuk.
+        if n.table_name == 'pk_rejections' and obj.peristiwa_id:
+            return f'/barang-masuk/manual/{obj.peristiwa_id}'
         jenis = ('pk-luar' if n.table_name != 'purchase_batches' else
                  'gabah-kering' if obj.kondisi_gabah == 'kering' else 'gabah-basah')
         return f'/riwayat-qc/{jenis}/{quote(obj.kode_batch, safe="")}'
