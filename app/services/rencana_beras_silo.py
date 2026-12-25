@@ -33,6 +33,7 @@ async def identitas(db, proc_id, source_type, source_id, row_id=None):
     proc = await db.get(PolishingProcess, proc_id) if proc_id is not None else None
     kode = proc.kode_proses if proc else None
     asal = {'polishing': 'Hasil penyosohan', 'timbangan': 'Penerimaan timbang',
+            'manual': 'Penerimaan manual',
             'customer_return': 'Retur pelanggan', 'retur': 'Retur pelanggan'}.get(
                 source_type, source_type or 'Asal belum tercatat')
     # Identitas asal mengikuti catatan nyata. Penerimaan/retur tidak diberi

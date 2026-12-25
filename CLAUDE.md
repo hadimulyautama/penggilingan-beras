@@ -1659,4 +1659,13 @@ simpan ulang menggandakan stok. Kunci tidak mengenali truk yang dicatat manual
 LALU diterima lagi dari tiketnya. Gabah menunggu di Tempatkan gabah; PK
 langsung ditumpuk. Belum tampil di daftar Diterima, sebab daftar itu berbasis
 `timbangan_transaksi`; pemilik menetapkan tampilannya pekerjaan terpisah.
+
+Beras, broken, dan hasil samping aktif di master menyusul pada hari yang sama:
+peristiwa `produk_masuk_manual`, stok `source_type='manual'` dengan `source_id`
+= id peristiwa, selalu milik pabrik. Barisnya ditulis
+`penerimaan_produk.tambah_stok`, penulis yang SAMA dengan jalur bertiket.
+Tabel stoknya tak punya kolom pemasok/plat; keduanya di muatan peristiwa.
+Jejaknya bertag `produk_manual_masuk`, JANGAN `produk_timbang_masuk` (bukti
+tiket diterima). Bisa dibatalkan 48 jam selama stoknya utuh; tabelnya sengaja
+tidak masuk `_UNDOABLE` supaya packing tak ikut bisa dibatalkan.
 Uji: `tests/pg/test_penerimaan_manual.py`.

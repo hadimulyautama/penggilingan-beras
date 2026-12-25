@@ -2084,6 +2084,14 @@ async def barang_jadi_g2(db: AsyncSession, *, user=None) -> BarangJadiG2:
             select(CustomerReturn).where(CustomerReturn.id.in_(retur_ids))
         )).scalars().all()}
 
+    # Tanpa tiket: pemasok & platnya cuma ada di peristiwanya.
+    from app.models import Peristiwa
+    manual_ids = {fg.source_id for fg, *_ in baris
+                  if fg.source_type == "manual" and fg.source_id is not None}
+    manual_asal = dict((await db.execute(
+        select(Peristiwa.id, Peristiwa.muatan).where(Peristiwa.id.in_(manual_ids))
+    )).all()) if manual_ids else {}
+
     kartu: dict[tuple, dict] = {}
     for fg, sku, merk, kemasan, ukuran, mutu_kode, mutu_nama, pol in baris:
         kunci = (sku.id, fg.rice_quality_standard_id, fg.jasa_id)
@@ -2156,6 +2164,13 @@ async def barang_jadi_g2(db: AsyncSession, *, user=None) -> BarangJadiG2:
             k["asal"].append((f"Tiket {kode}",
                               f"{float(fg.berat_total_kg):,.0f} kg".replace(",", "."),
                               f"Masuk dari Timbangan · {_tgl(fg.waktu)}"))
+        elif fg.source_type == "manual":
+            asal = manual_asal.get(fg.source_id) or {}
+            k["asal"].append((
+                " · ".join(x for x in (asal.get("nama_supplier") or "Penerimaan manual",
+                                       asal.get("no_polisi")) if x),
+                f"{float(fg.berat_total_kg):,.0f} kg".replace(",", "."),
+                f"Dicatat manual tanpa tiket · {_tgl(fg.waktu)}"))
         elif fg.source_type == "retur" and fg.source_id is not None:
             retur = retur_asal.get(fg.source_id)
             if retur:

@@ -35,7 +35,8 @@ async def test_katalog_dan_konteks(pg, pabrik, role):
         ada={a['id']:a for a in menu}
         katalog_ids={a['id'] for a in menu if not a.get('kartu')}
         assert katalog_ids=={'beli_kemasan','transfer_pk','rekonsiliasi_timbang','auto_taut_keluar','sesuaikan_stok_pk_lama','masukkan_kemasan_silo','undo',
-                             'catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk'}
+                             'catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk',
+                             'catat_penerimaan_manual_beras','catat_penerimaan_manual_samping'}
         for id_ in (('masukkan_beras_silo','tutup_jasa','batalkan_jasa') if role=='superadmin' else ('tutup_jasa','batalkan_jasa')):
             assert ada[id_]['kartu'] and ada[id_]['fields'] and ada[id_]['post']
         for path in ('/aksi-lain','/aksi-lain?buka=beli_kemasan&nilai=25'):
