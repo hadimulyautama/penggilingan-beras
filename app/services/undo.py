@@ -411,6 +411,8 @@ async def _undo_purchase(db: AsyncSession, batch_id: int) -> str:
     # `app/models/cermin.py`, dan tiketnya bebas dicatat lagi (indeks parsial).
     from app.database import now_local as _now
     b.dibatalkan_pada = _now()
+    from app.services import klaim_tiket
+    await klaim_tiket.dibatalkan(db, b.timbangan_transaksi_id)
 
     # ── PESANAN JASA YANG JADI YATIM ──
     #
@@ -986,6 +988,8 @@ async def _undo_pk_purchase(db: AsyncSession, batch_id: int) -> str:
                                                     "alasan": "Dibatalkan lewat Batalkan input terakhir"})
     from app.database import now_local as _now
     b.dibatalkan_pada = _now()   # cermin bertanda, bukan dihapus
+    from app.services import klaim_tiket
+    await klaim_tiket.dibatalkan(db, b.timbangan_transaksi_id)
     from app.services.jasa import batalkan_bila_kosong
     sebut_jasa = await batalkan_bila_kosong(db, b.jasa_id) if b.jasa_id is not None else ""
     return f"✓ Dibatalkan: catat PK luar {kode}.{sebut_jasa}"

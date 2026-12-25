@@ -821,6 +821,10 @@ class TiketTidakDipakai(TiketSudahDipakai):
     """
 
 
+class TiketBelumPasti(TiketSudahDipakai):
+    """Klaim ke TeraFlow belum terjawab. Tak ada yang tersimpan; coba lagi."""
+
+
 _SQL_KUNCI_TIKET = text("SELECT id FROM timbangan_transaksi WHERE id = :tid FOR UPDATE")
 
 #: Siapa, kapan, dan jadi batch apa. Ketiganya ikut ke pesan penolakan.
@@ -864,7 +868,19 @@ async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int, *, diterima: bool
 
     `diterima=False` untuk PENOLAKAN: ia tak menambah stok, jadi tetap boleh
     dicatat walau integrasi mati.
+
+    Klaim ke TeraFlow diminta SEBELUM kunci dipasang: TeraFlow mengunci baris
+    yang sama, dan menunggunya sambil memegang kunci itu berarti saling
+    menunggu. Lihat `app/services/klaim_tiket.py`.
     """
+    from app.services import klaim_tiket, klien_timbangan
+    pemakai = "penerimaan" if diterima else "penolakan"
+    try:
+        galat = await klaim_tiket.sebelum(db, tid, pemakai)
+    except klaim_tiket.BelumPasti as e:
+        raise TiketBelumPasti(str(e)) from e
+    except klien_timbangan.DitolakTimbangan as e:
+        raise TiketSudahDipakai(e.pesan) from e
     await db.execute(_SQL_KUNCI_TIKET, {"tid": tid})
     baris = (await db.execute(_SQL_PEMAKAI_TIKET, {"tid": tid})).first()
     if baris is not None:
@@ -885,6 +901,10 @@ async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int, *, diterima: bool
     from app.services import mode_timbang
     if diterima and await mode_timbang.mandiri(db):
         raise TiketTidakDipakai(mode_timbang.PESAN_TERIMA_MANUAL)
+    try:
+        await klaim_tiket.sahkan(db, tid, pemakai, galat)
+    except klaim_tiket.BelumPasti as e:
+        raise TiketBelumPasti(str(e)) from e
 
 
 # ⚠⚠ SATU-SATUNYA PENULIS di berkas ini — lihat peringatan di kepala berkas.
