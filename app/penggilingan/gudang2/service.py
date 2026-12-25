@@ -771,10 +771,14 @@ async def create_pk_purchase(
     db: AsyncSession, *, user: User, nama_supplier: str | None, berat_kg: float | None,
     jenis_pk: str | None = None, kadar_air: float | None = None,
     no_polisi: str | None = None, tanggal: date | None = None, jam: time | None = None,
+    warehouse_id: int | None = None, kunci_kiriman: str | None = None,
 ) -> PkPurchaseResult:
     """Catat PK dari luar yang MASUK (Gudang 2). PK yang masuk = PASTI diterima
     (tak ada penolakan). Selanjutnya catat KUALITAS bila diperlukan.
     Verifikasi harga sudah tidak dikerjakan melalui PadiFlow.
+
+    `kunci_kiriman`: lihat `gudang1…purchase.create_purchase_batch` — tanpa
+    tiket, kunci inilah yang menahan satu truk tercatat dua kali.
 
     Master §2: input PK dari luar = STAFF/ADMIN saja (bukan operator).
     Wajib: supplier, berat, plat truk, jenis PK (ks/kl/campuran/semi_ks).
@@ -792,6 +796,14 @@ async def create_pk_purchase(
     jenis = norm_jenis_pk(jenis_pk)
     if jenis is None:
         raise Gudang2Error("Sebutkan jenis PK: KS, KL, Campuran, atau Semi KS.")
+
+    if kunci_kiriman:
+        await buku.antre_kiriman(db, kunci_kiriman)
+        ada = await _pk_batch_dari_kunci(db, kunci_kiriman)
+        if ada is not None:
+            pemasok = await db.get(Supplier, ada.supplier_id)
+            return PkPurchaseResult(batch=ada, supplier_nama=pemasok.nama_supplier,
+                                    supplier_created=False)
     now = input_time(tanggal, jam)  # BackdateError bila di masa depan
     try:
         armada = await armada_dari_nomor_polisi(db, no_polisi)
@@ -799,9 +811,24 @@ async def create_pk_purchase(
         raise Gudang2Error(str(e)) from e
     supplier, created = await find_or_create_supplier(db, nama_supplier)
     kode = await next_pk_purchase_code(db, now.date())
+    plat = armada.nomor_polisi if armada else no_polisi
+    e = None
+    if kunci_kiriman:
+        e = await buku.catat(
+            db, jenis=PK_LUAR_MASUK, pelaku_id=user.id, kunci_kiriman=kunci_kiriman, waktu=now,
+            muatan={"warehouse_id": warehouse_id, "kode_batch": kode,
+                    "timbangan_transaksi_id": None, "supplier_id": supplier.id,
+                    "nama_supplier": supplier.nama_supplier, "jasa_id": None,
+                    "berat_kg": berat_kg, "sumber_berat": "manual", "jenis_pk": jenis,
+                    "kadar_air": kadar_air, "no_polisi": plat,
+                    "tanggal": now.date(), "waktu": now})
+        if not e.baru:
+            raise Gudang2Error("Penerimaan ini sudah pernah dicatat lalu dibatalkan. "
+                               "Buka formulir baru untuk mencatat lagi.")
     batch = PkPurchaseBatch(
+        warehouse_id=warehouse_id, peristiwa_id=e.id if e else None,
         kode_batch=kode, supplier_id=supplier.id, berat_total_kg=berat_kg,
-        no_polisi_truk=armada.nomor_polisi if armada else no_polisi,
+        no_polisi_truk=plat,
         jenis_pk=jenis, kadar_air_awal_persen=kadar_air,
         armada_id=armada.id if armada else None,
         tanggal_pembelian=now.date(), waktu_pembelian=now, input_by=user.id,
@@ -810,6 +837,8 @@ async def create_pk_purchase(
     )
     db.add(batch)
     await db.flush()
+    if e is not None:
+        e.proyeksi.pk_purchase_batch_id = batch.id
     await log_activity(
         db, table_name="pk_purchase_batches", record_id=batch.id, action="INSERT",
         changed_by=user.id,
