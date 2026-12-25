@@ -46,8 +46,11 @@ async def test_perjalanan_lama_bertiket_dibatalkan_lalu_dicatat_sekali(pg, siap)
     # Integrasi hidup lagi: hasil timbang lama tidak boleh menambah stok kedua.
     await sakelar(pg, True)
     async with pg() as db:
+        jawab = await s.sinkron(db, pid=j['id'], tid=tid)
+        assert jawab == dict(ok=True, status='dibatalkan', ulang=True)
+    async with pg() as db:  # keputusan Admin atas perjalanan batal tetap ditolak
         with pytest.raises(s.PengirimanError, match='tidak aktif'):
-            await s.sinkron(db, pid=j['id'], tid=tid)
+            await s.sinkron(db, pid=j['id'], tid=tid, user=await db.get(User, w['admin']), alasan='terima')
     async with pg() as db:
         assert await db.scalar(select(func.sum(InternalTransfer.berat_kg))) == Decimal('1990')
         assert await transfer.saldo_pk(db, w['proses_id']) == 4010
