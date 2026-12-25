@@ -17,7 +17,7 @@ pytestmark=pytest.mark.asyncio
 async def _klien(pg,uid,name,mode='admin'):
     # Existing legacy helper predates mandatory company membership; provide
     # real grants in this owned tenant rather than bypassing authorization.
-    from hmu_core import Perusahaan,ProdukAplikasiPerusahaan,KeanggotaanPerusahaan,AksesProdukAnggota,LokasiPabrik,PenempatanGudang
+    from hmu_core import IntegrasiProdukPerusahaan,Perusahaan,ProdukAplikasiPerusahaan,KeanggotaanPerusahaan,AksesProdukAnggota,LokasiPabrik,PenempatanGudang
     from app.models import SetelanPabrik,Warehouse
     from hmu_identitas.ruang_data import RuangData,KUNCI
     from app.models import ProduksiAkun
@@ -34,6 +34,9 @@ async def _klien(pg,uid,name,mode='admin'):
         if not await db.get(Perusahaan,company):
             db.add(Perusahaan(id=company,kode='UJI-TIKET-'+str(company),nama='Perusahaan sintetis',aktif=True));await db.flush()
             db.add(ProdukAplikasiPerusahaan(company_id=company,produk='padiflow',aktif=True,warisan=False))
+            # Kewajiban tiket hanya berlaku saat integrasi aktif.
+            db.add(ProdukAplikasiPerusahaan(company_id=company,produk='teraflow',aktif=True,warisan=False))
+            db.add(IntegrasiProdukPerusahaan(company_id=company,kode='padiflow_teraflow',aktif=True))
         if not await db.get(SetelanPabrik,KUNCI):
             site=LokasiPabrik(company_id=company,kode='uji-tiket',nama='Lokasi sintetis');db.add(site);await db.flush()
             for wid in await db.scalars(select(Warehouse.id)):db.add(PenempatanGudang(warehouse_id=wid,company_id=company,lokasi_pabrik_id=site.id))

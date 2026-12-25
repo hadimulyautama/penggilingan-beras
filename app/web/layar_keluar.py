@@ -145,6 +145,9 @@ async def halaman_barang_keluar(request: Request, akun=Depends(butuh_akun),
             """).bindparams(bindparam("ids", expanding=True)),
                 {"ids": ids})).mappings().all()
             tiket_timbang = {t["id"]: dict(t) for t in rows}
+        from app.services import mode_timbang
+        # Portal pelanggan tidak perlu tahu keadaan sambungan internal pabrik.
+        mandiri = not is_customer_read(request) and await mode_timbang.mandiri(db)
         dasar_perintah = {r.id: (await svc.ringkasan_muat(db, r))["dasar"]
                           for r, _ in baris if transaksi_id is not None and r.status in OUT_HIDUP}
         from sqlalchemy import select
@@ -213,7 +216,7 @@ async def halaman_barang_keluar(request: Request, akun=Depends(butuh_akun),
             kata = "Menunggu penyerahan · <200 kg"
         from app.services.status_pengiriman import ringkasan as status_pengiriman
         kartu.append({
-            'tahap_pengiriman':status_pengiriman([p['rec'].status for p in bersama] if bersama else [rec.status],tiket_timbang.get(rec.timbangan_transaksi_id),tertaut=bool(rec.timbangan_transaksi_id),dibatasi=bool(is_customer_read(request) and rec.kiriman_id),cepat=(not rec.kiriman_id and svc.boleh_keluar_cepat(items))),
+            'tahap_pengiriman':status_pengiriman([p['rec'].status for p in bersama] if bersama else [rec.status],tiket_timbang.get(rec.timbangan_transaksi_id),tertaut=bool(rec.timbangan_transaksi_id),dibatasi=bool(is_customer_read(request) and rec.kiriman_id),cepat=(not rec.kiriman_id and svc.boleh_keluar_cepat(items)),mandiri=mandiri),
             "riwayat_nama": ' · '.join(p['rec'].nama_pembeli or 'Pelanggan belum tercatat' for p in bersama) if bersama else rec.nama_pembeli,
             "riwayat_total": total_armada,
             "riwayat_jumlah": len(bersama) if bersama else 1,
@@ -242,7 +245,9 @@ async def halaman_barang_keluar(request: Request, akun=Depends(butuh_akun),
             # memilih ulang transaksi yang barusan ia baca.
             "tombol": _tombol(rec, boleh_perintah=boleh_perintah,
                               boleh_muat=boleh_muat, dasar=dasar_perintah.get(rec.id, ""),
-                              cepat=(not rec.kiriman_id and svc.boleh_keluar_cepat(items))),
+                              cepat=(not rec.kiriman_id and svc.boleh_keluar_cepat(items)),
+                              mandiri=mandiri),
+            "mandiri": mandiri,
             "total_perintah": sum(x["perintah"] for x in isi),
             "batas_selisih": svc.ambang_selisih(total_armada),
             "total_dimuat": sum(x["dimuat"] for x in isi),
@@ -336,7 +341,8 @@ async def halaman_barang_keluar(request: Request, akun=Depends(butuh_akun),
     )
 
 
-def _tombol(rec, *, boleh_perintah: bool, boleh_muat: bool, dasar: str = "", cepat: bool = False) -> list[tuple]:
+def _tombol(rec, *, boleh_perintah: bool, boleh_muat: bool, dasar: str = "", cepat: bool = False,
+            mandiri: bool = False) -> list[tuple]:
     """(buka, nilai, label, utama) untuk satu kartu — sesuai keadaan & peran.
 
     `utama` menandai tombol yang paling mungkin ditekan: yang satu itu digambar
@@ -358,7 +364,10 @@ def _tombol(rec, *, boleh_perintah: bool, boleh_muat: bool, dasar: str = "", cep
         t.append(("verifikasi_keluar", n, "Verifikasi & tutup", True))
     if rec.status in OUT_HIDUP and boleh_perintah:
         t.append(("tambah_barang_keluar", n, "Tambah barang", not t))
-        if not rec.timbangan_transaksi_id:
+        if not rec.timbangan_transaksi_id and mandiri:
+            # Plat biasanya datang dari tiket; tanpa integrasi ia diketik.
+            t.append(("koreksi_plat_pengiriman", n, "Koreksi plat" if rec.no_polisi else "Isi nomor polisi", False))
+        elif not rec.timbangan_transaksi_id:
             t.append(("pilih_tiket_armada", n, "Pilih tiket armada", False))
         if rec.timbangan_transaksi_id:
             t.append(("lepas_tiket_armada", f"{n}|{rec.timbangan_transaksi_id}|{dasar}", "Lepas tiket armada", False))

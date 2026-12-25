@@ -130,23 +130,39 @@ def wajib_tiket_verifikasi(total_kg):
     return Decimal(str(total_kg)) >= Decimal(MUATAN_WAJIB_TIKET_KG)
 
 
-async def periksa_tiket_wajib(db, anggota, total_kg, tiket_id):
-    from app.services import ticket_process_policy as policy
+async def periksa_tiket_wajib(db, anggota, total_kg, tiket_id) -> bool:
+    """Tolak bila tiket wajib belum ada. → True bila kewajiban itu dilonggarkan
+    karena integrasi dimatikan, supaya jejaknya menyebutkan sebabnya.
+
+    Snapshot kebijakan proses TIDAK diubah: ia tetap menyimpan aturan saat
+    perintah dibuat. Yang berubah hanya keadaan sekarang, yaitu tidak ada Pos
+    Timbang yang bisa memberi tiket. Berlaku juga untuk perintah lama.
+    """
+    from app.services import mode_timbang, ticket_process_policy as policy
     try:
         frozen = await policy.shipping(db, anggota, tiket_id is not None)
     except (ValueError, PermissionError, RuntimeError):
         raise BarangKeluarError("Kebijakan tiket kiriman belum dapat dipastikan. Transaksi tidak dilanjutkan.") from None
     required = frozen['ticket_required'] if frozen is not None else wajib_tiket_verifikasi(total_kg)
     if not required:
-        return
+        return False
+    from app.models.siklus_timbang import SiklusTimbang
+    if tiket_id is None and await mode_timbang.mandiri(db):
+        # Siklus yang sudah terikat tiket masih punya hasil timbang sendiri;
+        # menutupnya tanpa tiket akan memutus bukti itu.
+        if await db.scalar(select(SiklusTimbang.id).where(
+                SiklusTimbang.perintah_id.in_([r.id for r in anggota]),
+                SiklusTimbang.tiket_id.isnot(None)).limit(1)):
+            raise BarangKeluarError("Pengiriman ini sudah terikat tiket timbang melalui siklus muat resmi. Selesaikan siklusnya saat integrasi aktif; jangan ditutup tanpa tiket.")
+        return True
     if tiket_id is None:
         raise BarangKeluarError("Total muatan normatif mencapai ambang kebijakan kiriman. Tautkan tiket timbang keluar yang sah dan selesai sebelum verifikasi.")
     # Writer lama tidak boleh menutup pengiriman bersiklus dengan tiket bebas
     # yang tidak terikat siklus tersebut. Binding/ACK resmi tetap milik V2.
-    from app.models.siklus_timbang import SiklusTimbang
     if await db.scalar(select(SiklusTimbang.id).where(
             SiklusTimbang.perintah_id.in_([r.id for r in anggota])).limit(1)):
         raise BarangKeluarError("Pengiriman ini memakai siklus muat resmi. Tautkan dan verifikasi tiket melalui siklus yang sama, bukan formulir verifikasi lama.")
+    return False
 
 
 class BarangKeluarError(Exception):
@@ -689,6 +705,9 @@ async def _armada_dari_tiket(db: AsyncSession, tid: int, pelanggan_id: int | Non
                             *, rec_id: int | None = None, kiriman_id: int | None = None):
     """Kunci satu tiket armada agar tidak dipilih dua pengiriman sekaligus."""
     from sqlalchemy import text
+    from app.services import mode_timbang
+    if await mode_timbang.mandiri(db):
+        raise BarangKeluarError(mode_timbang.PESAN_TAUTAN)
     from app.services.pilihan_tiket_armada import tiket_terikat_siklus
     if await tiket_terikat_siklus(db,[tid]):
         raise BarangKeluarError("Tiket sudah terikat siklus muat resmi; gunakan verifikasi siklus yang sama, jangan tautkan ulang lewat formulir lama.")
@@ -1710,7 +1729,8 @@ async def konfirmasi_keluar_cepat(db: AsyncSession, *, user, rec_id: int,
         stored = list(await db.scalars(text("SELECT CAST(value AS numeric(12,2)) FROM jsonb_array_elements_text(CAST(:rows AS jsonb))"),
             {'rows':json.dumps([str(x[2]) for x in rencana])}))
         frozen = await policy.shipping(db,[rec],False,stored_weights=stored)
-        if frozen is not None and frozen['ticket_required']:
+        from app.services import mode_timbang
+        if frozen is not None and frozen['ticket_required'] and not await mode_timbang.mandiri(db):
             raise BarangKeluarError('Bobot aktual mencapai ambang kebijakan perintah. Gunakan alur muat dan verifikasi dengan tiket yang sah; penyerahan belum dicatat.')
     except (ValueError,PermissionError,RuntimeError):
         raise BarangKeluarError('Kebijakan tiket penyerahan belum dapat dipastikan. Tidak ada stok yang dicatat.') from None
@@ -1935,7 +1955,11 @@ async def verifikasi(db: AsyncSession, *, user, rec_id: int,
         if timbangan_transaksi_id not in (None, rec.timbangan_transaksi_id):
             raise BarangKeluarError("Tiket berbeda dari armada yang sudah dipilih.")
         timbangan_transaksi_id = rec.timbangan_transaksi_id
-    await periksa_tiket_wajib(db, anggota, total, timbangan_transaksi_id)
+    from app.services import mode_timbang
+    if (timbangan_transaksi_id is not None and rec.timbangan_transaksi_id is None
+            and await mode_timbang.mandiri(db)):
+        raise BarangKeluarError(mode_timbang.PESAN_TAUTAN)
+    tanpa_tiket = await periksa_tiket_wajib(db, anggota, total, timbangan_transaksi_id)
     if otomatis and (timbangan_transaksi_id is None or total <= 0):
         raise VerifikasiOtomatisDitahan("Verifikasi otomatis memerlukan tiket armada dan muatan aktual lebih dari nol.")
     if dasar is not None:
@@ -1999,8 +2023,10 @@ async def verifikasi(db: AsyncSession, *, user, rec_id: int,
                 ringkas=f"{anggota_rec.kode} ditutup {_kg(aktual_pelanggan)} kg"
                     + (f" · total kiriman {_kg(total)} kg" if rec.kiriman_id else "")
                     + (" + tiket timbang" if timbangan_transaksi_id else "")
+                    + (" · tanpa tiket timbang" if tanpa_tiket else "")
                     + (" · otomatis ±0,2% setelah tara" if otomatis else ""),
-                alasan="Verifikasi otomatis: selisih setelah tara dalam ±0,2% muatan aktual." if otomatis else sebab_selisih or None)
+                alasan="Verifikasi otomatis: selisih setelah tara dalam ±0,2% muatan aktual." if otomatis
+                    else sebab_selisih or (mode_timbang.ALASAN_TANPA_TIKET if tanpa_tiket else None))
         await db.flush()
     try:
         await db.commit()

@@ -435,7 +435,11 @@ async def tiket_keluar_aktif(db: AsyncSession) -> list[dict]:
     ditawarkan di langkah verifikasi, bukan saat perintah dibuat.
     """
     from app.penggilingan.peta_jenis import keluar_dari_jenis
+    from app.services import mode_timbang
 
+    # Integrasi mati: tiket TeraFlow bukan pekerjaan yang perlu ditautkan.
+    if await mode_timbang.mandiri(db):
+        return []
     out = []
     for r in (await db.execute(_SQL_KELUAR_AKTIF)).mappings().all():
         d = dict(r)

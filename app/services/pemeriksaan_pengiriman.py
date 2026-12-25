@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from app.database import berzona
 from app.models import OutgoingRecord,OutgoingItem,ActivityLog,User,KoreksiPengiriman
 from app.services import barang_keluar as bk
+from app.services import mode_timbang
 from app.penggilingan.gudang1.services.timbang_link import SQL_REAL_TIKET
 
 
@@ -82,6 +83,9 @@ async def baca(db,rec):
             pelaksana=pelaksana.nama if pelaksana else None,waktu=waktu(r.waktu_verifikasi),sebab_selisih=r.sebab_selisih))
     verified=bool(anggota) and all(r.status=='selesai' for r in anggota)
     siap=bool(anggota) and all(r.status=='dimuat' for r in anggota)
+    mandiri=await mode_timbang.mandiri(db)
+    # Tiket lama yang belum selesai tidak boleh menyandera pengiriman.
+    if mandiri and pesan_tiket:pesan_tiket+=' Integrasi Pos Timbang tidak aktif: lepas tiket armada ini bila pengiriman ditutup tanpa tiket.'
     halangan=None
     if not siap and not verified:halangan='Selesaikan muat setiap pelanggan dalam kiriman sebelum verifikasi armada bersama.'
     if not verified and not halangan:
@@ -95,7 +99,8 @@ async def baca(db,rec):
             halangan=halangan or 'Tiket armada sudah tertaut ke pengiriman lain. Satu tiket hanya untuk satu kiriman.'
     auto_note=halangan
     if not verified and not auto_note:
-        if not raw:auto_note='Verifikasi otomatis memerlukan tiket armada dan muatan aktual lebih dari nol.'
+        if not raw and mandiri:auto_note='Integrasi Pos Timbang tidak aktif. Admin memverifikasi berdasarkan jumlah aktual yang dimuat; tiket timbang tidak diperlukan.'
+        elif not raw:auto_note='Verifikasi otomatis memerlukan tiket armada dan muatan aktual lebih dari nol.'
         else:
             try:
                 snapshot=raw.get('pengiriman_snapshot')
@@ -121,7 +126,7 @@ async def baca(db,rec):
         snapshot_tiket=raw.get('pengiriman_snapshot') if raw else None)
     dasar=hashlib.sha256(json.dumps(fingerprint,sort_keys=True,default=str,ensure_ascii=False).encode()).hexdigest()
     from app.services.status_pengiriman import ringkasan
-    tahap=ringkasan([r.status for r in anggota],tiket,tertaut=bool(rec.timbangan_transaksi_id))
+    tahap=ringkasan([r.status for r in anggota],tiket,tertaut=bool(rec.timbangan_transaksi_id),mandiri=mandiri)
     return dict(tahap_pengiriman=tahap,perintah_id=rec.id,kiriman_id=rec.kiriman_id,perintah_ids=ids,tiket=tiket,kemasan=kemasan,
         **angka,dasar=dasar,sidik_sumber=sidik,terverifikasi=verified,boleh_manual=siap and not halangan,
         halangan=halangan,status=judul,catatan_otomatis=None if verified else auto_note,

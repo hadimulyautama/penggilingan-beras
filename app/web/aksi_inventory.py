@@ -1499,7 +1499,10 @@ async def tiket_armada(induk: str = "", user: User = Depends(pengguna_aksi)) -> 
     from app.services.pilihan_tiket_armada import tanggal_awal_pilihan_tiket, SQL_SUDAH_DIGANTIKAN
     wajib(can_see_financials(user))
     sejak = tanggal_awal_pilihan_tiket()
+    from app.services import mode_timbang
     async with SessionLocal() as db:
+        if await mode_timbang.mandiri(db):
+            return []
         pid = None
         rec_id = int(induk) if induk.strip().isdigit() else None
         if rec_id is not None:
@@ -1933,7 +1936,7 @@ def _bidang_kirim() -> list[dict]:
                      ["diambil", "Diambil sendiri"], ["ekspedisi", "Ekspedisi"]]},
         {"name": "tiket_armada", "label": "Tiket timbang armada (boleh menyusul)",
          "type": "remote", "optional": True, "source": "/api/actions/tiket-armada",
-         "kosong": "Armada belum datang? Simpan perintah dahulu, pilih tiket setelah timbang pertama."},
+         "kosong": "Belum ada tiket yang bisa dipilih. Simpan perintah dahulu; tiket atau nomor polisi dapat dilengkapi sebelum verifikasi."},
         {"name": "nama_ekspedisi", "label": "Ekspedisi (bila ada)", "type": "text"},
         # ⚠ HARGA DICABUT 28 September 2026. Keputusan pemilik, dua kali:
         # "HARGA & HPP KELUAR DARI POS PRODUKSI", lalu — saat PK dikeluarkan
@@ -2329,7 +2332,7 @@ def spesifikasi(*, g2: bool, fin: bool) -> list[dict]:
              ]},
             {"akses": "admin", "id": "koreksi_plat_pengiriman", "label": "Koreksi plat pengiriman",
              "post": "/api/actions/koreksi-plat-pengiriman",
-             "hint": "Perbaiki plat truk sebelum verifikasi. Muatan tetap sama dan alasan koreksi dicatat.",
+             "hint": "Isi atau perbaiki plat truk sebelum verifikasi. Muatan tetap sama dan alasannya dicatat.",
              "fields": [
                  {"name": "perintah", "label": "Perintah pengiriman", "type": "remote",
                   "source": "/api/actions/perintah-bisa-ditambah"},
