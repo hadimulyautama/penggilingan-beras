@@ -455,6 +455,9 @@ async def putaran() -> None:
         keadaan = f"ok; penjaga={s['penjaga']}; basis-teraflow={s['basis']}"
     except tf.TimbanganTakTerjangkau as e:
         keadaan = "putus-" + str(e).replace(" ", "-")[:40]
+    except Exception as e:  # noqa: BLE001 — jenisnya saja; laporannya tetap jalan
+        log.exception("Jawaban sambungan TeraFlow tidak dikenal")
+        keadaan = f"galat-{type(e).__name__}"
     async with database.SessionLocal() as db:
         await db.execute(insert(SambunganTeraflow).values(nama="keadaan", nilai=keadaan, waktu=func.now())
                          .on_conflict_do_update(index_elements=["nama"], set_={"nilai": keadaan, "waktu": func.now()}))
@@ -502,4 +505,10 @@ async def ringkasan() -> str:
     return (f"{settings.klaim_masuk}; selesai={n.get(SELESAI, 0)}; "
             f"tertunda={sum(n.get(s, 0) for s in (DIMINTA, DIPEGANG, MENCATAT, MELEPAS))}; "
             f"macet={macet}; selisih={n.get(SELISIH, 0)}; "
-            f"basis-padiflow={basis}; sambungan={s or 'pekerja-diam'}")
+            f"basis-padiflow={basis}; sambungan={s or _sebab_diam()}")
+
+
+def _sebab_diam() -> str:
+    # Tanpa ini, variabel yang lupa disetel terlihat sama dengan pekerja rusak.
+    kurang = tf.belum_disetel()
+    return "belum-disetel-" + "+".join(kurang) if kurang else "pekerja-diam"
