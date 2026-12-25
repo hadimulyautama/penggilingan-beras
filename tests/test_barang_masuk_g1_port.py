@@ -22,7 +22,7 @@ class Sesi:
  async def execute(self,stmt,params):
   self.sql.append((str(stmt),dict(params)))
   ids=list(range(self.count,0,-1))[params['offset']:params['offset']+params['limit']]
-  return Hasil([SimpleNamespace(id=i) for i in ids])
+  return Hasil([SimpleNamespace(id=i,urut=i,eid=0) for i in ids])
 
 @pytest.fixture
 def readers(monkeypatch):

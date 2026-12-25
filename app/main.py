@@ -39,6 +39,7 @@ from app.web.kemas_ulang import router as kemas_ulang_router
 from app.web.draf_keluar import router as draf_keluar_router
 from app.web.layar_retur import router as retur_router
 from app.web.layar_retur_asal import router as retur_asal_router
+from app.web.penerimaan_manual import router as penerimaan_manual_router
 from app.web.retur_supplier import router as retur_supplier_router
 from app.web.riwayat_retur_supplier import router as riwayat_retur_supplier_router
 from app.web.retur_supplier_koreksi import router as retur_supplier_koreksi_router
@@ -142,6 +143,7 @@ from app.web.verifikasi_pengiriman import router as verifikasi_pengiriman_router
 app.include_router(verifikasi_pengiriman_router)
 app.include_router(retur_router)
 app.include_router(retur_asal_router)
+app.include_router(penerimaan_manual_router)
 app.include_router(retur_supplier_router)
 app.include_router(riwayat_retur_supplier_router)
 app.include_router(retur_supplier_koreksi_router)

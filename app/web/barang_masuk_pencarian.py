@@ -62,11 +62,12 @@ async def halaman(request, akun):
     konteks='/barang-masuk?'+urlencode(q)
     def detail(tid):
         kembali=konteks+('&' if '?' in konteks else '?')+'posisi_tiket='+str(tid)
-        return '/barang-masuk/'+str(tid)+'?'+urlencode(dict(kembali_kerja=kembali))
+        alamat='/barang-masuk/'+(str(tid) if tid>0 else 'manual/'+str(-tid))
+        return alamat+'?'+urlencode(dict(kembali_kerja=kembali))
     from app.web.barang_masuk_detail_bertahap import katalog
     # Gunakan hanya hasil halaman yang telah digate reader native. Tiket
     # produk tanpa sumber aktif bisa beralih menjadi arsip: jangan ditebak.
-    targets=[detail(t['id']) for t in d['riwayat'] if not t.get('historis')]
+    targets=[detail(t['id']) for t in d['riwayat'] if not t.get('historis') and not t.get('manual')]
     if antrean:
         targets += [detail(v['id']) for v in antrean['meta_tiket'].values() if v.get('jenis') in {'gabah_basah','gabah_kering','pk'}]
     catalog = await katalog(request, akun, targets[:100], navigasi=nav) if nav and not gagal else None

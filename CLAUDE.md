@@ -1657,8 +1657,15 @@ yang sama dengan jalur tiket, `timbangan_transaksi_id` NULL dan `sumber_berat`
 `manual`. `kunci_kiriman` wajib: tanpa tiket unik, hanya itu yang menahan
 simpan ulang menggandakan stok. Kunci tidak mengenali truk yang dicatat manual
 LALU diterima lagi dari tiketnya. Gabah menunggu di Tempatkan gabah; PK
-langsung ditumpuk. Belum tampil di daftar Diterima, sebab daftar itu berbasis
-`timbangan_transaksi`; pemilik menetapkan tampilannya pekerjaan terpisah.
+langsung ditumpuk.
+
+Semuanya tampil di Barang Masuk → Diterima bersama tiket
+(`penerimaan_manual_halaman`), dengan `id = -peristiwa_id` supaya tak
+bertabrakan dengan nomor tiket, dan detailnya di `/barang-masuk/manual/<id>`.
+Yang dibatalkan tidak tampil. Urutan antartiket JANGAN berubah: baris manual
+diselipkan di atas tiket terakhir yang sudah ditimbang saat ia dicatat.
+Berat beras/hasil samping dibaca dari peristiwanya, bukan dari baris stok.
+Uji: `tests/pg/test_diterima_manual.py`.
 
 Beras, broken, dan hasil samping aktif di master menyusul pada hari yang sama:
 peristiwa `produk_masuk_manual`, stok `source_type='manual'` dengan `source_id`

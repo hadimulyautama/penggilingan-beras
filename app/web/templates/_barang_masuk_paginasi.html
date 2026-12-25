@@ -1,5 +1,5 @@
 <footer class="bm-pagination" data-bm-pagination>
- <span data-bm-range>{% if bm_loading or gagal %}Jumlah hasil belum tersedia{% elif jumlah %}{{ (halaman-1)*batas+1 }}–{{ [halaman*batas,jumlah]|min }} dari {{ jumlah }} tiket{% else %}0 tiket{% endif %}</span>
+ <span data-bm-range>{% if bm_loading or gagal %}Jumlah hasil belum tersedia{% elif jumlah %}{{ (halaman-1)*batas+1 }}–{{ [halaman*batas,jumlah]|min }} dari {{ jumlah }} penerimaan{% else %}0 penerimaan{% endif %}</span>
  <form method="get" action="/barang-masuk" data-bm-size-form>
   {% for key,value in (bm_query if bm_query is defined else request.query_params).items() if key not in ['halaman','batas','buka','nilai','posisi_tiket','status','tab'] %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
   <input type="hidden" name="status" value="{{ status }}">
