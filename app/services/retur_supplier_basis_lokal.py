@@ -35,7 +35,7 @@ async def prepare(db,rec,user,*,operation,rows,source_basis,version,previous=Non
     company=RuangData.lingkungan(wajib=True).company_id
     bound=dict(company_id=company,record_id=rec.id,actor_id=effective.id,
         actor_role=effective.role,actor_warehouse_id=effective.default_warehouse_id,supplier_id=rec.supplier_id,
-        origin_id=rec.penerimaan_tiket_id,operation=operation,version=version,
+        origin_id=rec.penerimaan_tiket_id or rec.penerimaan_peristiwa_id,operation=operation,version=version,
         source_basis=source_basis,items_digest=sumber.sidik(rows),
         linked_ticket_id=rec.timbangan_transaksi_id,history_manual=bool(history_manual))
     answer=await _official_port(db,rec,effective,bound=bound,rows=rows,weight=weight,previous=previous)

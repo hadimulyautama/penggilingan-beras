@@ -1,4 +1,5 @@
 """Empat tahap Retur ke Supplier; semua perubahan hanya pada pengajuan."""
+from urllib.parse import urlencode
 from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -8,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from hmu_identitas import peran as P
 from app.database import SessionLocal
-from app.models.retur_supplier import ReturSupplier
+from app.models.retur_supplier import AsalManual, ReturSupplier
 from app.services import retur_supplier as svc
 from app.services import retur_supplier_detail as pembaca
 from app.web.security import butuh_akun
@@ -16,6 +17,7 @@ from app.web.portal.scope import is_customer_read
 from app.web.tampilan import render_laci
 
 router=APIRouter(tags=['webapp'])
+MANUAL='/barang-masuk/manual'
 
 
 def pekerja(request):
@@ -36,6 +38,22 @@ def bersih(item):
 
 def tidak_boleh(exc):
     raise HTTPException(403,str(exc)) from exc
+
+
+def asal_penerimaan(request:Request):
+    """Penerimaan yang dituju alamat ini: nomor tiket, atau catatan manual."""
+    p=request.path_params
+    return AsalManual(p['eid']) if 'eid' in p else p['tid']
+
+
+def syarat_asal(asal):
+    if isinstance(asal,AsalManual):return ReturSupplier.penerimaan_peristiwa_id==asal.peristiwa_id
+    return ReturSupplier.penerimaan_tiket_id==asal
+
+
+def alamat_asal(asal,t):
+    if isinstance(asal,AsalManual):return MANUAL+'?'+urlencode({'q':t['kode']})
+    return f'/barang-masuk/{asal}'
 
 
 class ItemReq(BaseModel):
@@ -66,46 +84,65 @@ class BatalReq(BaseModel):
     alasan:StrictStr
 
 
+@router.get(MANUAL)
+async def daftar_manual(request:Request,q:str='',halaman:int=1,akun=Depends(butuh_akun)):
+    """Penerimaan tanpa tiket: pintu masuk returnya, sebab tak punya halaman tiket."""
+    pekerja(request)
+    from app.services.penerimaan_manual_daftar import daftar
+    try:
+        async with SessionLocal() as db:
+            data=await daftar(db,akun.user,q=q[:200],halaman=halaman)
+    except PermissionError as exc:tidak_boleh(exc)
+    response=await render_laci(request,'penerimaan_manual.html',layar='barang_masuk',data=data,q=q[:200],
+        kembali='/riwayat-retur-supplier')
+    response.headers['Cache-Control']='private, no-store'
+    return response
+
+
 @router.get('/barang-masuk/{tid:int}/retur-supplier')
-async def formulir(tid:int,request:Request,akun=Depends(butuh_akun)):
+@router.get(MANUAL+'/{eid:int}/retur-supplier')
+async def formulir(request:Request,asal=Depends(asal_penerimaan),akun=Depends(butuh_akun)):
     pekerja(request)
     try:
         async with SessionLocal() as db:
-            t,opsi=await svc.siapkan(db,tid,akun.user)
+            t,opsi=await svc.siapkan(db,asal,akun.user)
             from app.services import mode_timbang
             mandiri=await mode_timbang.mandiri(db)
-            daftar=(await db.scalars(select(ReturSupplier).where(ReturSupplier.penerimaan_tiket_id==tid)
+            daftar=(await db.scalars(select(ReturSupplier).where(syarat_asal(asal))
                                      .order_by(ReturSupplier.id.desc()))).all()
     except PermissionError as exc:tidak_boleh(exc)
     except ValueError as exc:raise HTTPException(409,str(exc)) from exc
     response=await render_laci(request,'retur_supplier.html',layar='barang_masuk',penerimaan=t,opsi=opsi,
         opsi_json=[bersih(x) for x in opsi],pengajuan=daftar,mandiri=mandiri,boleh_tulis=P.admin_keatas(akun.user.role),
-        kunci=uuid4().hex,pemilik_draf=akun.user.id,kembali=f'/barang-masuk/{tid}')
+        kunci=uuid4().hex,pemilik_draf=akun.user.id,awalan=request.url.path,
+        manual=isinstance(asal,AsalManual),kembali=alamat_asal(asal,t))
     response.headers['Cache-Control']='private, no-store'
     return response
 
 
 @router.get('/barang-masuk/{tid:int}/retur-supplier/status')
-async def status_draf(tid:int,kunci:str,request:Request,akun=Depends(butuh_akun)):
+@router.get(MANUAL+'/{eid:int}/retur-supplier/status')
+async def status_draf(kunci:str,request:Request,asal=Depends(asal_penerimaan),akun=Depends(butuh_akun)):
     pekerja(request)
     try:
         async with SessionLocal() as db:
             rec=await db.scalar(select(ReturSupplier).where(ReturSupplier.kunci==kunci,
-                ReturSupplier.input_by==akun.user.id,ReturSupplier.penerimaan_tiket_id==tid))
+                ReturSupplier.input_by==akun.user.id,syarat_asal(asal)))
             if rec:await svc.ambil(db,rec.id,akun.user)
-            else:await svc.siapkan(db,tid,akun.user)
+            else:await svc.siapkan(db,asal,akun.user)
             return json(dict(ditemukan=bool(rec),alamat=f'/retur-supplier/{rec.id}' if rec else None))
     except PermissionError as exc:tidak_boleh(exc)
     except ValueError as exc:return json(dict(detail=str(exc)),409)
 
 
 @router.post('/barang-masuk/{tid:int}/retur-supplier/periksa')
-async def periksa(tid:int,data:PeriksaReq,request:Request,akun=Depends(butuh_akun)):
+@router.post(MANUAL+'/{eid:int}/retur-supplier/periksa')
+async def periksa(data:PeriksaReq,request:Request,asal=Depends(asal_penerimaan),akun=Depends(butuh_akun)):
     pekerja(request)
     try:
         async with SessionLocal() as db:
             await svc.pelaku(db,akun.user,tulis=True)
-            hasil=await svc.periksa(db,tid,akun.user,[x.model_dump() for x in data.jumlah],data.alasan,data.catatan)
+            hasil=await svc.periksa(db,asal,akun.user,[x.model_dump() for x in data.jumlah],data.alasan,data.catatan)
             return json(dict(dasar=hasil['dasar'],items=[bersih(x) for x in hasil['items']],
                 total_kg=hasil['total_kg'],total_karung=hasil['total_karung'],total_curah_kg=hasil['total_curah_kg'],
                 alasan=hasil['alasan'],catatan=hasil['catatan']))
@@ -113,24 +150,25 @@ async def periksa(tid:int,data:PeriksaReq,request:Request,akun=Depends(butuh_aku
     except ValueError as exc:
         try:
             async with SessionLocal() as baru:
-                _,opsi=await svc.siapkan(baru,tid,akun.user)
+                _,opsi=await svc.siapkan(baru,asal,akun.user)
         except (ValueError,PermissionError):opsi=[]
         return json(dict(detail=str(exc),opsi=[bersih(x) for x in opsi]),409)
 
 
 @router.post('/barang-masuk/{tid:int}/retur-supplier/simpan')
-async def simpan(tid:int,data:SimpanReq,request:Request,akun=Depends(butuh_akun)):
+@router.post(MANUAL+'/{eid:int}/retur-supplier/simpan')
+async def simpan(data:SimpanReq,request:Request,asal=Depends(asal_penerimaan),akun=Depends(butuh_akun)):
     pekerja(request)
     try:
         async with SessionLocal() as db:
             try:
-                rec=await svc.simpan(db,user=akun.user,tid=tid,**data.model_dump())
+                rec=await svc.simpan(db,user=akun.user,tid=asal,**data.model_dump())
                 await db.commit()
                 return json(dict(ok=True,alamat=f'/retur-supplier/{rec.id}'))
             except ValueError as exc:
                 await db.rollback()
                 try:
-                    _,opsi=await svc.siapkan(db,tid,akun.user)
+                    _,opsi=await svc.siapkan(db,asal,akun.user)
                 except ValueError:
                     opsi=[]
                 return json(dict(detail=str(exc),opsi=[bersih(x) for x in opsi]),409)
@@ -150,7 +188,7 @@ async def detail(identitas:int,request:Request,akun=Depends(butuh_akun)):
     from app.config import settings
     response=await render_laci(request,'retur_supplier_detail.html',layar='barang_masuk',**data,kandidat=kandidat,
         boleh_tulis=P.admin_keatas(akun.user.role),tera_url=settings.teraflow_web_url.rstrip('/'),
-        kembali=f"/barang-masuk/{data['rec'].penerimaan_tiket_id}")
+        kembali=data['rec'].alamat_penerimaan)
     response.headers['Cache-Control']='private, no-store'
     return response
 

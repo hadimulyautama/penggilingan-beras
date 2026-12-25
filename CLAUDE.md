@@ -1680,3 +1680,21 @@ oleh gabah dan PK bertiket). Beras/hasil samping titipan kini dihitung
 `pernah_ada_barang`; di nota dan tab Penerimaan pelanggan ia dibaca dari
 peristiwanya. Yang BERTIKET belum masuk "Dibawa" di nota.
 Uji: `tests/pg/test_penerimaan_manual.py`.
+
+### Retur ke Supplier dari penerimaan manual
+
+Pengajuan (`retur_supplier`) punya TEPAT SATU asal: `penerimaan_tiket_id` atau
+`penerimaan_peristiwa_id` (migrasi 0142, dijaga CHECK). Layanan menerima
+`rec.asal`: nomor tiket, atau `AsalManual(peristiwa_id)`. Tipe tersendiri
+karena nomor peristiwa bisa sama dengan nomor tiket. Semua aturan saldo, tiket
+retur, ambang, dan koreksi tetap satu jalur; yang bercabang hanya
+`retur_supplier_sumber.penerimaan`. Titipan jasa, penerimaan yang dibatalkan,
+dan batch yang ternyata bertiket ditolak. Selama integrasi aktif, retur ini
+tetap mengikuti kewajiban tiket RETUR_SUPPLIER. Pintunya
+`/barang-masuk/manual`, dari tab Retur ke Supplier.
+
+Kunci sumber retur untuk SEMUA hasil samping adalah `broken:<id>`, bukan
+`bekatul:<id>` dst. Tiga pembaca saldo dulu mengira sebaliknya, atau tidak
+mengurangi retur supplier sama sekali (bekatul, menir, reject), sehingga
+barang yang sudah kembali ke pemasok masih terhitung stok.
+Uji: `tests/pg/test_retur_supplier_manual.py`.

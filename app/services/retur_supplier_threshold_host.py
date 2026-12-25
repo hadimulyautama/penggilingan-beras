@@ -131,7 +131,7 @@ async def decide(db, rec, effective, *, bound, rows, weight, previous):
     if (bound['company_id'] != ruang.company_id or bound['record_id'] != rec.id
         or bound['actor_id'] != effective.id or bound['actor_role'] != effective.role
         or bound['actor_warehouse_id'] != effective.default_warehouse_id
-        or bound['origin_id'] != rec.penerimaan_tiket_id or bound['supplier_id'] != rec.supplier_id
+        or bound['origin_id'] != (rec.penerimaan_tiket_id or rec.penerimaan_peristiwa_id) or bound['supplier_id'] != rec.supplier_id
         or bound['linked_ticket_id'] != rec.timbangan_transaksi_id):
         raise PermissionError('Konteks retur tidak sesuai penulis kanonis.')
     row = (await db.execute(text("""SELECT snapshot_id::text,company_id,process_namespace,process_id,

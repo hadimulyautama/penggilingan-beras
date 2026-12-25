@@ -88,15 +88,16 @@ async def bebas(db,row,jenis):
         keluar=D(await once(db,('bulk_dispatched',row.jenis_produk,row.jasa_id,wid),lambda:db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==row.jenis_produk,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid))))
         pending=D(await once(db,('bulk_pending',row.jenis_produk,row.jasa_id,wid),lambda:db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_perintah_kg-OutgoingItem.berat_kg),0)).join(OutgoingRecord).where(OutgoingRecord.status=='perintah',OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==row.jenis_produk,OutgoingItem.jasa_id==row.jasa_id,lokasi(OutgoingItem)==wid))))
         from app.services.retur_supplier_stok import keluar_banyak
-        retur=await once(db,('bulk_returns',row.jenis_produk,row.jasa_id),lambda:keluar_banyak(db,[f'{row.jenis_produk}:{r.id}' for r in rows])) if row.jasa_id is None else {}
+        # Kunci sumber retur untuk SEMUA hasil samping memang 'broken:<id>'.
+        retur=await once(db,('bulk_returns',row.jenis_produk,row.jasa_id),lambda:keluar_banyak(db,[f'broken:{r.id}' for r in rows])) if row.jasa_id is None else {}
         for r in rows:
             if wh[r.id]['warehouse_id']!=wid:continue
             model=BrokenKeSilo if r.jenis_produk=='broken' else HasilSampingKeSilo
             dipakai=D(await once(db,('bulk_silo',model.__tablename__,r.id),lambda:db.scalar(select(func.coalesce(func.sum(model.berat_kg),0)).where(model.byproduct_stock_id==r.id))))
-            n=max(D(0),D(r.berat_kg)-dipakai-retur.get(f'{r.jenis_produk}:{r.id}',(D(0),0))[0])
+            n=max(D(0),D(r.berat_kg)-dipakai-retur.get(f'broken:{r.id}',(D(0),0))[0])
             used=min(n,keluar);keluar-=used;n-=used
             held=min(n,pending);pending-=held;n-=held
-            n=max(D(0),n-await once(db,('supplier_held',r.jenis_produk,r.id),lambda:terikat(db,sumber=f'{r.jenis_produk}:{r.id}')))
+            n=max(D(0),n-await once(db,('supplier_held',r.jenis_produk,r.id),lambda:terikat(db,sumber=f'broken:{r.id}')))
             if r.id==row.id:return n
         return D(0)
     if jenis=='gabah':

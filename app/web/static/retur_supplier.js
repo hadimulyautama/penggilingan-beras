@@ -35,7 +35,7 @@
   finally{kunci(false);}
  }));
  const form=root.querySelector('[data-rsp-isian]');if(!form)return;
- const prefix='/barang-masuk/'+root.dataset.tid+'/retur-supplier';
+ const prefix=root.dataset.alamat;
  const ruang='rsp:v1:'+root.dataset.actor+':'+root.dataset.tid;
  let opsi=JSON.parse(root.querySelector('[data-rsp-data]').textContent),key=root.dataset.key,dasar='',tidakPasti=false;
  const status=root.querySelector('[data-rsp-status]');

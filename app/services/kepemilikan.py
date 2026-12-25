@@ -174,16 +174,17 @@ async def free_rows(db,kind,identity,ident,*,allocating=False):
         # Bekatul outgoing is pooled. FIFO consumes the same ordered source rows;
         # no inference from the owner's remaining combined balance alone.
         outgoing=D(await db.scalar(select(func.coalesce(func.sum(OutgoingItem.berat_kg),0)).where(OutgoingItem.item_type=='byproduct_curah',OutgoingItem.jenis_byproduct==identity['jenis'],OutgoingItem.jasa_id==ident)))
+        # Kunci sumber retur untuk SEMUA hasil samping memang 'broken:<id>'.
         from app.services.retur_supplier_stok import keluar_banyak
-        returns=await keluar_banyak(db,[f"{identity['jenis']}:{r.id}" for r in rows]) if ident is None else {}
+        returns=await keluar_banyak(db,[f'broken:{r.id}' for r in rows]) if ident is None else {}
         from app.models import HasilSampingKeSilo
         silo=dict((await db.execute(select(HasilSampingKeSilo.byproduct_stock_id,
             func.sum(HasilSampingKeSilo.berat_kg)).where(HasilSampingKeSilo.byproduct_stock_id.in_([r.id for r in rows]),
             HasilSampingKeSilo.dibatalkan_pada.is_(None)).group_by(HasilSampingKeSilo.byproduct_stock_id))).all()) if rows else {}
         result=[]
         for r in rows:
-            n=max(D(0),qty(r,kind)-D(silo.get(r.id,0))-returns.get(f"{identity['jenis']}:{r.id}",(D(0),0))[0]);used=min(n,outgoing);outgoing-=used
-            result.append((r,max(D(0),n-used-await terikat(db,sumber=f"{identity['jenis']}:{r.id}"))))
+            n=max(D(0),qty(r,kind)-D(silo.get(r.id,0))-returns.get(f'broken:{r.id}',(D(0),0))[0]);used=min(n,outgoing);outgoing-=used
+            result.append((r,max(D(0),n-used-await terikat(db,sumber=f'broken:{r.id}'))))
         return result
     # Karung kosong has no persisted purchase -> packing allocation. Once
     # any packaging is consumed from this account, a particular purchase

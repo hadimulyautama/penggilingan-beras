@@ -36,7 +36,7 @@ async def data(db,identitas,user,*,kunci=False):
     hasil=await db.scalar(select(Keluar).where(Keluar.retur_supplier_id==rec.id))
     aktual={a.item_id:a for a in (await db.scalars(select(Aktual).where(Aktual.item_id.in_([i.id for i in items])))).all()}
     tiket=await s.tiket(db,rec.timbangan_transaksi_id,kunci=kunci) if rec.timbangan_transaksi_id else None
-    asal,opsi=await s.siapkan(db,rec.penerimaan_tiket_id,user,kecuali=rec.id,kunci=kunci,izin='muat') if not hasil else (None,[])
+    asal,opsi=await s.siapkan(db,rec.asal,user,kecuali=rec.id,kunci=kunci,izin='muat') if not hasil else (None,[])
     if asal and asal['supplier_id']!=rec.supplier_id:raise ValueError('Supplier penerimaan berubah dari pengajuan. Periksa hubungan sumber dan riwayat koreksinya sebelum melanjutkan.')
     choices=(await db.execute(select(KemasanTara,PackageSize.ukuran_kg).join(PackageSize))).all()
     return rec,items,aktual,tiket,{x['kunci']:x for x in opsi},hasil,choices
@@ -79,7 +79,7 @@ async def _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user):
             tara[i.id]=(kt.id,tr)
         else:tara[i.id]=(None,D(0))
     if not positif:raise ValueError('Minimal satu barang harus benar-benar keluar. Seluruh aktual nol tidak dapat diselesaikan.')
-    diperiksa=await s.periksa(db,rec.penerimaan_tiket_id,user,positif,rec.alasan,rec.catatan,kecuali=rec.id)
+    diperiksa=await s.periksa(db,rec.asal,user,positif,rec.alasan,rec.catatan,kecuali=rec.id)
     return diperiksa,nilai,tara
 
 
@@ -257,7 +257,8 @@ async def catat_keluar(db,*,identitas,user,dasar,konfirmasi):
             if abs(D(snap['selisih_kg']))>D(snap['toleransi_kg']) or (rec.wajib_manual and v['metode']!='manual'):raise ValueError('Pemeriksaan koreksi dan verifikasi manual masih diperlukan.')
         from app.services.codegen import next_retur_supplier_keluar_code
         kode=await next_retur_supplier_keluar_code(db)
-        muatan=bersih(dict(snap,kode=kode,retur_supplier_id=rec.id,verifikasi=v,penerimaan_tiket_id=rec.penerimaan_tiket_id,supplier_id=rec.supplier_id))
+        muatan=bersih(dict(snap,kode=kode,retur_supplier_id=rec.id,verifikasi=v,penerimaan_tiket_id=rec.penerimaan_tiket_id,
+            penerimaan_peristiwa_id=rec.penerimaan_peristiwa_id,supplier_id=rec.supplier_id))
         e=await buku.catat(db,jenis='retur_supplier_keluar',pelaku_id=user.id,kunci_kiriman=f'retur_supplier_keluar:{rec.id}',muatan=muatan)
         rec.status='selesai_gudang';await db.flush()
         await _audit(db,rec,user,'retur_supplier_keluar',new=muatan)
