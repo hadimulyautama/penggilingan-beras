@@ -77,3 +77,17 @@ async def daftar_hidup(sesudah: str = "") -> list[dict]:
 
 async def sambungan() -> dict:
     return await minta("GET", "/sambungan")
+
+
+# ── Salinan (`app/services/salinan`) ─────────────────────────────────────
+
+async def perubahan(sesudah: list) -> dict:
+    return await minta("POST", "/salinan/perubahan", {"sesudah": sesudah})
+
+
+async def ringkasan_salinan() -> dict:
+    return (await minta("GET", "/salinan/ringkasan"))["tabel"]
+
+
+async def perintah_akun(isi: dict) -> dict:
+    return await minta("POST", "/akun/perintah", isi)

@@ -37,6 +37,14 @@ async def perusahaan_integrasi(request: Request):
         async with SessionLocal() as db:
             try:await integrasi_lokal(db)
             except ProdukDitolak as e:raise HTTPException(403,str(e)) from e
+        # TeraFlow bertanya soal tiket yang mungkin baru saja disimpannya.
+        from app.services.salinan import layanan as salinan
+        try:await salinan.segarkan()
+        except Exception as e:
+            log.warning('Salinan tiket belum disegarkan: %s',e)
+            # Membaca boleh memakai salinan terakhir; mencatat stok dari bobot
+            # yang mungkin sudah dikoreksi tidak. TeraFlow mengulang sendiri.
+            if request.method!='GET':raise HTTPException(503,'Data tiket terbaru belum terbaca. Coba lagi sebentar.') from e
 
 
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(perusahaan_integrasi)])
@@ -109,7 +117,9 @@ async def _cocokkan_pengiriman_tiket(db, tid: int):
             OutgoingItem.outgoing_record_id.in_([r.id for r in tertaut]))
             .order_by(OutgoingItem.id))).all())
         return tiket, tertaut[0], items
-    if not nopol or not pihak:
+    # Tiket yang dipilih pada perintah mengikuti pelanggan perintahnya; nama di
+    # tiketnya sendiri menyusul dari TeraFlow.
+    if not nopol or not (pihak or tertaut):
         raise HTTPException(status_code=409, detail="Pilih tiket armada pada perintah barang keluar di Produksi; pelanggan mengikuti perintah dan plat mengikuti tiket.")
 
     from app.models import OutgoingRecord
@@ -130,7 +140,7 @@ async def _cocokkan_pengiriman_tiket(db, tid: int):
         if tiket["pelanggan_id"] is not None and rec.pelanggan_id is not None:
             identitas_pelanggan_sama = rec.pelanggan_id == tiket["pelanggan_id"]
         else:
-            identitas_pelanggan_sama = _kunci_teks(rec.nama_pembeli) == pihak
+            identitas_pelanggan_sama = not pihak or _kunci_teks(rec.nama_pembeli) == pihak
         if (identitas_pelanggan_sama
                 and rec.timbangan_transaksi_id in (None, int(tid))
                 and (rec.status == OUT_DIMUAT
@@ -543,3 +553,5 @@ async def masuk_detail_tiket(
 
 from app.web.siklus_timbang import internal_router as siklus_timbang_internal_router
 router.include_router(siklus_timbang_internal_router)
+from app.web.internal_salinan import router as salinan_internal_router  # noqa: E402
+router.include_router(salinan_internal_router)

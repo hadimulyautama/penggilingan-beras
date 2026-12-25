@@ -46,7 +46,7 @@ async def catat(db,x,jenis='GABAH_BASAH',berat=100,status='baru',sumber='timbang
 
 async def sidik(db):
     # Membandingkan seluruh tabel bisnis dan audit, bukan hanya jumlah tiket.
-    names=(await db.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT LIKE 'alembic%' ORDER BY tablename"))).all()
+    names=(await db.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename NOT LIKE 'alembic%' AND tablename NOT LIKE '%salinan_%' ORDER BY tablename"))).all()
     return {n:await db.scalar(text(f'SELECT md5(COALESCE(string_agg(row_to_json(t)::text,\'\' ORDER BY row_to_json(t)::text),\'\')) FROM "{n}" t')) for n in names}
 
 @pytest.mark.parametrize('jenis',['GABAH_BASAH','GABAH_KERING','BERAS_PK','BERAS_MASUK','BROKEN_MASUK'])
