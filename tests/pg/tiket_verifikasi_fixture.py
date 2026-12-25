@@ -7,7 +7,7 @@ async def grant_fixture(db,user):
     # Historic fixture users require real company grants in scoped runners.
     # This helper is tests-only; it never changes production authorization.
     import json
-    from hmu_core import Perusahaan,ProdukAplikasiPerusahaan,KeanggotaanPerusahaan,AksesProdukAnggota,LokasiPabrik,PenempatanGudang
+    from hmu_core import IntegrasiProdukPerusahaan,Perusahaan,ProdukAplikasiPerusahaan,KeanggotaanPerusahaan,AksesProdukAnggota,LokasiPabrik,PenempatanGudang
     from app.models import SetelanPabrik,Warehouse
     from app.peran import can_see_financials
     from hmu_identitas.ruang_data import RuangData,KUNCI
@@ -17,6 +17,8 @@ async def grant_fixture(db,user):
     if not await db.get(Perusahaan,co):
         db.add(Perusahaan(id=co,kode='UJI-REGRESI-'+str(co),nama='Perusahaan sintetis',aktif=True));await db.flush()
         db.add(ProdukAplikasiPerusahaan(company_id=co,produk='padiflow',aktif=True,warisan=False))
+        db.add(ProdukAplikasiPerusahaan(company_id=co,produk='teraflow',aktif=True,warisan=False))
+        db.add(IntegrasiProdukPerusahaan(company_id=co,kode='padiflow_teraflow',aktif=True))
     if not await db.get(SetelanPabrik,KUNCI):
         site=LokasiPabrik(company_id=co,kode='uji-regresi',nama='Lokasi sintetis');db.add(site);await db.flush()
         for wid in await db.scalars(select(Warehouse.id)):db.add(PenempatanGudang(warehouse_id=wid,company_id=co,lokasi_pabrik_id=site.id))
