@@ -228,6 +228,9 @@ async def sinkron(db,*,pid,tid,user=None,alasan=None):
     if not ticket or ticket.get('pengiriman_pk_id')!=pid or ticket.get('arah')!='TRANSFER' or ticket.get('cara_timbang')=='PARTAI':raise PengirimanError('Tiket bukan milik perjalanan transfer ini.')
     await kunci_stok(db)
     j=await db.scalar(select(PengirimanPk).where(PengirimanPk.id==pid).with_for_update())
+    # Kepada TeraFlow (tanpa pengguna) pembatalan adalah jawaban akhir, bukan
+    # galat: galat membuat poller-nya mengulang tiket ini selamanya.
+    if j and j.status=='dibatalkan' and user is None:return dict(ok=True,status=j.status,ulang=True)
     if not j or j.status=='dibatalkan':raise PengirimanError('Pengiriman tidak aktif.')
     if not j.pakai_kendaraan:raise PengirimanError('Transfer tanpa kendaraan tidak menggunakan tiket kendaraan.')
     route=ticket.get('lintasan_transfer')
