@@ -420,26 +420,11 @@ async def _undo_purchase(db: AsyncSession, batch_id: int) -> str:
     # berdiri di daftar menuntut barang yang tak pernah ada, dan "sisa"-nya nol
     # karena kosong — tak bisa dibedakan dari pesanan yang sudah diambil habis.
     #
-    # Dibatalkan HANYA bila ini batch terakhirnya yang hidup. Pesanan dengan dua
+    # Dibatalkan HANYA bila tak ada barang lain yang hidup. Pesanan dengan dua
     # truk yang satu truknya dibatalkan tetap berjalan — barangnya memang masih
-    # ada.
-    sebut_jasa = ""
-    if b.jasa_id is not None:
-        from app.models import Jasa
-        from app.models.jasa import BERJALAN, DIBATALKAN
-
-        sisa = (await db.execute(
-            select(PurchaseBatch.id).where(
-                PurchaseBatch.jasa_id == b.jasa_id,
-                PurchaseBatch.id != b.id,
-                PurchaseBatch.dibatalkan_pada.is_(None)))).first()
-        pesanan = await db.get(Jasa, b.jasa_id)
-        if sisa is None and pesanan is not None and pesanan.status == BERJALAN:
-            pesanan.status = DIBATALKAN
-            pesanan.dibatalkan_pada = _now()
-            sebut_jasa = f" Pesanan jasa {pesanan.kode} ikut dibatalkan — tak ada barangnya lagi."
-        elif pesanan is not None:
-            sebut_jasa = f" Pesanan jasa {pesanan.kode} TETAP berjalan — truk lainnya masih ada."
+    # ada, apa pun jenisnya.
+    from app.services.jasa import batalkan_bila_kosong
+    sebut_jasa = await batalkan_bila_kosong(db, b.jasa_id) if b.jasa_id is not None else ""
     return f"✓ Dibatalkan: input pembelian {kode}.{sebut_jasa}"
 
 
@@ -1001,7 +986,9 @@ async def _undo_pk_purchase(db: AsyncSession, batch_id: int) -> str:
                                                     "alasan": "Dibatalkan lewat Batalkan input terakhir"})
     from app.database import now_local as _now
     b.dibatalkan_pada = _now()   # cermin bertanda, bukan dihapus
-    return f"✓ Dibatalkan: catat PK luar {kode}."
+    from app.services.jasa import batalkan_bila_kosong
+    sebut_jasa = await batalkan_bila_kosong(db, b.jasa_id) if b.jasa_id is not None else ""
+    return f"✓ Dibatalkan: catat PK luar {kode}.{sebut_jasa}"
 
 
 async def _undo_pk_verif(db: AsyncSession, batch_id: int, field_name: str | None) -> str:

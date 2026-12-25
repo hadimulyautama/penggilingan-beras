@@ -3,9 +3,18 @@
 Riwayat tiket dan batch warisan tetap memakai pembaca/rumus asli. Query ini
 hanya memilih identitas yang ditampilkan dan menghitung seluruh hasil cari.
 """
-from sqlalchemy import select, union_all, literal, null, func, table, column, case, or_, Integer
+from sqlalchemy import select, union_all, literal, null, func, table, column, case, or_, Integer, String, cast
 from app.models import Jasa, PurchaseBatch, PkPurchaseBatch, FinishedGoodsStock, ByproductStock
 from app.performa import dalam
+
+
+TANPA_TIKET='Dicatat manual tanpa tiket'
+
+
+def status_tanpa_tiket(b):
+    """Batch manual memang tak pernah bertiket. Batch WARISAN (tanpa
+    peristiwa) mungkin pernah, tautannya saja yang tidak ada."""
+    return TANPA_TIKET if b.peristiwa_id else 'Tautan tiket belum tersedia'
 
 
 def kandidat(db,pid, *, portal=False, scope=None):
@@ -43,6 +52,15 @@ def kandidat(db,pid, *, portal=False, scope=None):
             q=q.where(dalam(db,model.id,scope.ids(model)))
             q=q.where(model.status_batch.not_in(('baru','ditolak')) if jenis_nama=='pk' else model.status_batch!='ditolak')
         queries.append(q)
+    if not portal:
+        # Beras & hasil samping titipan tanpa tiket: identitasnya peristiwa.
+        from app.models import Peristiwa
+        from app.services.penerimaan_produk import syarat_titipan
+        m=Peristiwa.muatan
+        queries.append(select(literal('produk'),Peristiwa.id,literal('MANUAL-')+cast(Peristiwa.id,String),
+            case((m['jenis'].as_string()=='beras','beras'),else_='broken'),literal(TANPA_TIKET),Peristiwa.waktu,
+            m['no_polisi'].as_string(),Jasa.kode,literal(3),Peristiwa.id,m['nama_barang'].as_string())
+            .join(Jasa,Jasa.id==m['jasa_id'].as_integer()).where(*syarat_titipan(own)))
     return union_all(*queries).subquery()
 
 
@@ -79,8 +97,16 @@ async def detail(db,selected,*,jasa_ids,kode):
         ids=[r['id'] for r in selected if r['sumber']==kind]
         if ids:
             batches.update({(kind,b.id):b for b in (await db.scalars(select(model).where(model.id.in_(ids)))).all()})
+    from app.models import Peristiwa
+    ids=[r['id'] for r in selected if r['sumber']=='produk']
+    produk={e.id:e for e in (await db.scalars(select(Peristiwa).where(Peristiwa.id.in_(ids)))).all()} if ids else {}
     result=[]
     for r in selected:
+        if r['sumber']=='produk':
+            m=produk[r['id']].muatan
+            result.append(dict(id=None,kode=r['kode'],jenis=m['nama_barang'],pesanan=r['pesanan'],status=TANPA_TIKET,href='',
+                catatan=[dict(berat=m['berat_kg'],sumber_berat='manual',waktu=r['waktu'],status='masuk stok')]))
+            continue
         if r['sumber']=='tiket':
             t=tickets.get(r['id'])
             if t is None:continue
@@ -92,5 +118,5 @@ async def detail(db,selected,*,jasa_ids,kode):
             b=batches[r['sumber'],r['id']]
             result.append(dict(id=None,kode=b.kode_batch,jenis='Gabah '+b.kondisi_gabah if r['sumber']=='gabah' else 'PK',
                 catatan=[dict(berat=b.berat_total_kg,sumber_berat=b.sumber_berat,waktu=b.waktu_pembelian,status=b.status_batch)],
-                pesanan=kode[b.jasa_id],status='Tautan tiket belum tersedia',href=''))
+                pesanan=kode[b.jasa_id],status=status_tanpa_tiket(b),href=''))
     return result

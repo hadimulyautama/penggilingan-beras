@@ -206,7 +206,7 @@ async def _pelanggan(db,pid,*,rinci=True,pk=None,read_scope=None,ringkasan_pesan
     q_batches=select(PurchaseBatch.id,PurchaseBatch.jasa_id,PurchaseBatch.status_batch,
         PurchaseBatch.kode_batch,PurchaseBatch.kondisi_gabah,PurchaseBatch.berat_total_kg,PurchaseBatch.warehouse_id,
         PurchaseBatch.sumber_berat,PurchaseBatch.berat_perkiraan_kg,PurchaseBatch.retur_supplier_keluar_kg,
-        PurchaseBatch.timbangan_transaksi_id,PurchaseBatch.waktu_pembelian).where(dalam(db, PurchaseBatch.jasa_id, ids))
+        PurchaseBatch.timbangan_transaksi_id,PurchaseBatch.peristiwa_id,PurchaseBatch.waktu_pembelian).where(dalam(db, PurchaseBatch.jasa_id, ids))
     if not baca_masuk or rincian is not None:q_batches=q_batches.where(PurchaseBatch.status_batch.in_(('baru','ditumpuk','di_dryer','dikeringkan')))
     elif kebutuhan=='beranda':
         # Beranda hanya membutuhkan tanda penerimaan, bukan daftar lengkap.
@@ -262,6 +262,7 @@ async def _pelanggan(db,pid,*,rinci=True,pk=None,read_scope=None,ringkasan_pesan
             d['rincian_paginasi']=pag
     elif baca_masuk:
         from app.services.barang_masuk import riwayat
+        from .penerimaan_halaman import status_tanpa_tiket
         diterima = await riwayat(db,g1=True,g2=True,jasa_ids=ids,batas_per_jenis=1 if kebutuhan=='beranda' else None)
         for t in diterima:
             cat = [c for c in t['catatan'] if c['jasa_id'] in ids]
@@ -275,12 +276,12 @@ async def _pelanggan(db,pid,*,rinci=True,pk=None,read_scope=None,ringkasan_pesan
             if not b.timbangan_transaksi_id:
                 d['penerimaan'].append(dict(id=None,kode=b.kode_batch,jenis='Gabah '+b.kondisi_gabah,
                     catatan=[dict(berat=b.berat_total_kg,sumber_berat=b.sumber_berat,waktu=b.waktu_pembelian,status=b.status_batch)],
-                    pesanan=kode[b.jasa_id],status='Tautan tiket belum tersedia',href=''))
+                    pesanan=kode[b.jasa_id],status=status_tanpa_tiket(b),href=''))
         for pkl in (await db.scalars(select(PkPurchaseBatch).where(dalam(db, PkPurchaseBatch.jasa_id, ids),PkPurchaseBatch.timbangan_transaksi_id.is_(None)).limit(1) if kebutuhan=='beranda' else
                 select(PkPurchaseBatch).where(dalam(db,PkPurchaseBatch.jasa_id,ids),PkPurchaseBatch.timbangan_transaksi_id.is_(None)))).all():
             d['penerimaan'].append(dict(id=None,kode=pkl.kode_batch,jenis='PK',
                 catatan=[dict(berat=pkl.berat_total_kg,sumber_berat=pkl.sumber_berat,waktu=pkl.waktu_pembelian,status=pkl.status_batch)],
-                pesanan=kode[pkl.jasa_id],status='Tautan tiket belum tersedia',href=''))
+                pesanan=kode[pkl.jasa_id],status=status_tanpa_tiket(pkl),href=''))
     # Pending diambil dari kartu operasional di rute pemanggil; pembaca ini
     # tidak menawarkan penerimaan yang tidak ditawarkan sumber lama.
     proses_sql = kebutuhan is None and rincian is not None

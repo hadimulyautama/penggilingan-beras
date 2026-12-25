@@ -1089,25 +1089,46 @@ async def pernah_ada_barang(db: AsyncSession, jasa_id: int) -> bool:
     if await db.scalar(select(Peristiwa.id).where(Peristiwa.jenis=='pindah_kepemilikan_rinci',
             Peristiwa.muatan['kind'].as_string().in_(('pk','barang','curah','curah_barang')),or_(Peristiwa.muatan['owners'][0].as_integer()==jasa_id,Peristiwa.muatan['customer'].as_integer()==jasa_id)).limit(1)):
         return True
-    from app.models import PkGudang2Intake, PkPurchaseBatch, PurchaseBatch
+    from app.models import (FinishedGoodsStock, PkGudang2Intake, PkPurchaseBatch,
+                            PurchaseBatch)
+    from app.penggilingan.inventory.models import ByproductStock
 
-    # TIGA jalan barang bisa tiba untuk sebuah pesanan, dan ketiganya dihitung:
-    # gabah masuk, PK dari luar, dan PK yang diterima Gudang 2 (dari transfer
+    # LIMA jalan barang bisa tiba untuk sebuah pesanan, dan semuanya dihitung:
+    # gabah masuk, PK dari luar, PK yang diterima Gudang 2 (dari transfer
     # Gudang 1 — pada pesanan yang hulunya memang sudah dicatat, maupun pada
-    # pencatatan yang lahir di Gudang 2).
+    # pencatatan yang lahir di Gudang 2), serta beras dan hasil samping titipan
+    # yang langsung jadi stok (25 Desember 2026).
     #
     # ⚠ Memeriksa dua yang pertama saja pernah membuat pesanan yang barangnya
     # SUDAH ada di silo Gudang 2 terbaca "belum pernah menerima barang" — lalu
     # ia bisa DIBATALKAN, dan barangnya tertinggal tanpa pemilik yang berjalan:
     # saringan stok tetap membuangnya dari stok pabrik, jadi ia hilang dari
     # kedua sisi. Ditemukan uji penutupan.
-    for kolom in (PurchaseBatch.id, PkPurchaseBatch.id, PkGudang2Intake.id):
+    for kolom in (PurchaseBatch.id, PkPurchaseBatch.id, PkGudang2Intake.id,
+                  FinishedGoodsStock.id, ByproductStock.id):
         tabel = kolom.parent.class_
         if (await db.execute(
             select(kolom).where(tabel.jasa_id == jasa_id).limit(1)
         )).first():
             return True
     return False
+
+
+async def batalkan_bila_kosong(db: AsyncSession, jasa_id: int) -> str:
+    """Sesudah satu penerimaan dibatalkan: batalkan pesanannya bila tak ada
+    barang lain. Mengembalikan kalimat untuk ekor pesan. Tidak commit."""
+    from app.database import now_local
+
+    await db.flush()
+    await kunci_jasa(db, jasa_id)
+    pesanan = await db.get(Jasa, jasa_id, populate_existing=True)
+    if pesanan is None or pesanan.status != BERJALAN:
+        return ""
+    if await pernah_ada_barang(db, jasa_id):
+        return f" Pesanan jasa {pesanan.kode} TETAP berjalan — barang lainnya masih ada."
+    pesanan.status = DIBATALKAN
+    pesanan.dibatalkan_pada = now_local()
+    return f" Pesanan jasa {pesanan.kode} ikut dibatalkan — tak ada barangnya lagi."
 
 
 async def boleh_ditutup(db: AsyncSession, jasa_id: int) -> tuple[bool, str]:
@@ -1443,6 +1464,17 @@ async def rekap_barang_jasa(db: AsyncSession, jasa_id: int) -> dict:
         masuk += kg
         data['dibawa'].append(dict(nama='Beras PK', kg=kg, kode=b.kode_batch))
         baris_out.append(f"   beras PK        {_kg_nota(kg):>12}   {b.kode_batch}")
+    # Beras & hasil samping titipan tanpa tiket. Dibaca dari PERISTIWA, bukan
+    # baris stoknya: baris itu menyusut saat barangnya berganti pemilik,
+    # sedangkan nota menjawab "berapa yang Anda bawa". Peristiwanya menyebut
+    # pesanan ASAL, jadi pesanan yang sudah digabung ke sini ikut dibaca.
+    from app.services.penerimaan_produk import peristiwa_titipan
+    for e in await peristiwa_titipan(
+            db, [pesanan.id, *(a['id'] for a in data['pesanan_asal'])]):
+        kg, sebut = float(e.muatan['berat_kg']), e.muatan['nama_barang']
+        masuk += kg
+        data['dibawa'].append(dict(nama=sebut, kg=kg, kode='Tanpa tiket'))
+        baris_out.append(f"   {sebut[:16]:<16}{_kg_nota(kg):>12}   tanpa tiket")
     if masuk <= 0:
         baris_out.append("   (belum ada barang masuk)")
     baris_out.append("─" * 58)
