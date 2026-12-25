@@ -455,8 +455,14 @@ async def tiket_masuk_aktif(db: AsyncSession, jenis_kode: str | None = None) -> 
     Yang sudah ditutup hanya beberapa hari ke belakang; selebihnya urusan
     rekonsiliasi, bukan urusan layar harian.
     """
+    from app.services import mode_timbang
     from app.services.setelan import toleransi_nota_persen
 
+    # Integrasi mati: barang datang dicatat lewat penerimaan manual. Tiket yang
+    # masih tersisa di sini tak lagi mengikuti Pos Timbang; menawarkannya berarti
+    # satu truk bisa masuk stok dua kali.
+    if await mode_timbang.mandiri(db):
+        return []
     tol = await toleransi_nota_persen(db)
     rows = (await db.execute(_SQL_AKTIF, {"hari": HARI_SUSULAN})).all()
     out = [_row(r, tol) for r in rows]
@@ -807,6 +813,14 @@ class TiketSudahDipakai(Exception):
     """Tiket timbang sudah diterima sebagai gabah, PK, atau stok produk."""
 
 
+class TiketTidakDipakai(TiketSudahDipakai):
+    """Integrasi mati, jadi tiket bukan dasar penerimaan.
+
+    Turunan `TiketSudahDipakai` supaya semua pintu penerimaan yang sudah
+    menangkapnya ikut menolak dengan pesan ini, tanpa satu pun terlewat.
+    """
+
+
 _SQL_KUNCI_TIKET = text("SELECT id FROM timbangan_transaksi WHERE id = :tid FOR UPDATE")
 
 #: Siapa, kapan, dan jadi batch apa. Ketiganya ikut ke pesan penolakan.
@@ -835,7 +849,7 @@ _SQL_PEMAKAI_TIKET = text("""
 """)
 
 
-async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int) -> None:
+async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int, *, diterima: bool = True) -> None:
     """Kunci tiket lalu pastikan belum dipakai batch mana pun. → `TiketSudahDipakai`.
 
     UNIQUE pada `timbangan_transaksi_id` hanya berlaku DI DALAM satu tabel.
@@ -847,6 +861,9 @@ async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int) -> None:
     tiketlah satu-satunya benda yang sama-sama dilihat kedua jalur. `FOR UPDATE`
     di sini tidak mengubah apa pun di tabel milik timbangan — ia hanya membuat
     pemeriksaan "sudah dipakai?" dan penulisan batch-nya tak bisa disisipi.
+
+    `diterima=False` untuk PENOLAKAN: ia tak menambah stok, jadi tetap boleh
+    dicatat walau integrasi mati.
     """
     await db.execute(_SQL_KUNCI_TIKET, {"tid": tid})
     baris = (await db.execute(_SQL_PEMAKAI_TIKET, {"tid": tid})).first()
@@ -863,6 +880,11 @@ async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int) -> None:
             f"Sudah dicatat{siapa}{jam} sebagai batch {lingkup} "
             f"{kode_batch or '(tanpa kode)'}. Daftar tiketnya sudah diperbarui."
         )
+    # Sesudah pemeriksaan di atas: kiriman ulang tetap diberi tahu bahwa
+    # barangnya SUDAH tercatat, bukan disuruh mencatatnya lagi secara manual.
+    from app.services import mode_timbang
+    if diterima and await mode_timbang.mandiri(db):
+        raise TiketTidakDipakai(mode_timbang.PESAN_TERIMA_MANUAL)
 
 
 # ⚠⚠ SATU-SATUNYA PENULIS di berkas ini — lihat peringatan di kepala berkas.

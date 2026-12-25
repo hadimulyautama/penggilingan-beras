@@ -1108,7 +1108,7 @@ async def create_pk_rejection_dari_timbang(
     # terbaca "sudah dipakai" bagi percobaan kedua, sebab baris penandanya
     # tetap `pk_purchase_batches` — satu-satunya tabel yang diperiksa di sana.
     try:
-        await kunci_tiket_untuk_ditaut(db, timbangan_transaksi_id)
+        await kunci_tiket_untuk_ditaut(db, timbangan_transaksi_id, diterima=False)
     except TiketSudahDipakai as e:
         raise Gudang2Error(str(e))
     tiket = await ambil_tiket(db, timbangan_transaksi_id)
