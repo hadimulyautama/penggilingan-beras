@@ -1,7 +1,10 @@
 # Rencana langkah 3: memisahkan database PadiFlow dan TeraFlow
 
 25 Desember 2026. Dibaca dari kode live PadiFlow `9fbcb02c` dan TeraFlow `70a8e272`.
-Data produksi tidak dibaca dan tidak diubah. Status: **keempat saran disetujui pemilik pada 25 Desember 2026**; tahap 1 live di TeraFlow (`c8fcc8ce`); tahap 2 siap diperiksa, belum dirilis.
+Status: **selesai 26 Desember 2026.** Klaim API aktif, kedua database terpisah
+(`/health`: PadiFlow `1c78a0228c87`, TeraFlow `2b1c03125a50`), dan pembacaan lintas
+aplikasi sudah dihapus di kedua repo. Dua usulan penjaga di bawah berlaku. Dokumen
+ini disimpan sebagai alasan keputusannya.
 
 Daftar lengkap ketergantungannya ada di [peta-pemisahan-database.md](peta-pemisahan-database.md).
 

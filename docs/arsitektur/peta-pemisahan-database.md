@@ -1,5 +1,7 @@
 # Peta pemisahan database PadiFlow–TeraFlow
 
+> Keadaan sebelum pemisahan. Selesai dipisah 26 Desember 2026; ketergantungan di bawah sudah tidak ada.
+
 25 Desember 2026. Dibaca dari kode live: PadiFlow `1b4e7b9d`, TeraFlow `70a8e27`.
 Data produksi tidak dibaca. Bagian "Yang masih menyilang" diperiksa ulang pada PadiFlow `9fbcb02c`.
 

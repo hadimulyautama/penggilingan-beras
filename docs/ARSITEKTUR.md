@@ -9,6 +9,11 @@
 > harus dibaca sebagai riwayat, bukan keadaan sekarang.**
 
 
+> **Sejak 26 Desember 2026 TeraFlow (timbangan) memakai database sendiri.** Kalimat
+> di bawah yang menyebut satu database bersama timbangan adalah riwayat. Aturan
+> yang berlaku: [arsitektur/ruang-data-perusahaan.md](arsitektur/ruang-data-perusahaan.md).
+> Tabel `timbangan_*` di database ini adalah salinan dan dipagari; jangan ditulis.
+
 **Peta tingkat sistem: tiga sistem, tiga repo, satu database**
 Versi 1.4 · 2 September 2026
 
