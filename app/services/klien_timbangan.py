@@ -22,8 +22,14 @@ class DitolakTimbangan(Exception):
         self.kode, self.pesan, self.rincian = kode, pesan, rincian
 
 
+def belum_disetel() -> list[str]:
+    """NAMA variabel yang masih kosong; nilainya tidak pernah disebut."""
+    return [n for n, v in (("TERAFLOW_API_URL", settings.teraflow_api_url),
+                           ("TERAFLOW_INTERNAL_TOKEN", settings.teraflow_internal_token)) if not v]
+
+
 def terkonfigurasi() -> bool:
-    return bool(settings.teraflow_api_url and settings.teraflow_internal_token)
+    return not belum_disetel()
 
 
 def _klien() -> httpx.AsyncClient:

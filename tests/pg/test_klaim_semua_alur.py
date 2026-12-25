@@ -173,3 +173,10 @@ async def test_catatan_lama_dilaporkan_sekali_dan_klaim_yatim_dilepas(pg, asal_s
     async with pg() as db:
         assert await db.scalar(select(func.count()).select_from(KlaimTiket)) == 1
     assert "sambungan=ok" in await klaim_tiket.ringkasan()
+
+
+async def test_kesehatan_menyebut_nama_pengaturan_yang_kosong_tanpa_nilainya(pg, monkeypatch):
+    monkeypatch.setattr(klien_timbangan.settings, "teraflow_api_url", "")
+    monkeypatch.setattr(klien_timbangan.settings, "teraflow_internal_token", "rahasia-uji")
+    teks = await klaim_tiket.ringkasan()
+    assert teks.endswith("sambungan=belum-disetel-TERAFLOW_API_URL") and "rahasia-uji" not in teks
