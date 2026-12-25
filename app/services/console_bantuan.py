@@ -145,13 +145,13 @@ async def _cabut(db,a,*,hash_baru=None):
         if hash_baru:vals.update(password_hash=hash_baru,harus_ganti_sandi=False)
         await db.execute(update(Akun).where(Akun.id==a['id']).values(**vals))
         if await m.timbangan_siap(db):
-            titip_akun(db,'akun',a['id'],putus_sesi=True)
+            await titip_akun(db,'akun',a['id'],putus_sesi=True)
     elif a['jenis']=='pelanggan':
         vals=dict(token_version=PortalAccount.token_version+1)
         if hash_baru:vals['password_hash']=hash_baru
         await db.execute(update(PortalAccount).where(PortalAccount.id==a['id']).values(**vals))
     else:
-        titip_akun(db,'mandiri',a['id'],putus_sesi=True,sandi_hash=hash_baru)
+        await titip_akun(db,'mandiri',a['id'],putus_sesi=True,sandi_hash=hash_baru)
 
 
 async def _cabut_sebelum_aktivasi(db,a):
@@ -161,7 +161,7 @@ async def _cabut_sebelum_aktivasi(db,a):
         uid=a['user_id']
         await db.execute(update(Akun).where(Akun.user_id==uid).values(token_version=Akun.token_version+1))
         if await m.timbangan_siap(db):
-            titip_akun(db,'pengguna',uid,putus_sesi=True)
+            await titip_akun(db,'pengguna',uid,putus_sesi=True)
     else:
         await _cabut(db,a)
 
@@ -212,16 +212,16 @@ async def terapkan(db,*,cid,jenis,aid,pelaku_id,plan_id):
             await db.execute(update(User).where(User.id==a['user_id']).values(status='aktif'))
             await db.execute(update(Akun).where(Akun.id==aid).values(status='aktif'))
             if await m.timbangan_siap(db):
-                titip_akun(db,'akun',aid,aktifkan=True)
+                await titip_akun(db,'akun',aid,aktifkan=True)
         elif jenis=='pelanggan':await db.execute(update(PortalAccount).where(PortalAccount.id==aid).values(active=True))
         else:
             if a['user_id']:await db.execute(update(User).where(User.id==a['user_id']).values(status='aktif'))
-            titip_akun(db,'mandiri',aid,aktifkan=True)
+            await titip_akun(db,'mandiri',aid,aktifkan=True)
     elif plan.aksi=='aktifkan_profil_timbang':
         # Akun bersama tetap aktif. Putuskan sesi lama sebelum menghidupkan
         # profil supaya JWT bersama yang lama tidak ikut hidup kembali.
         await _cabut(db,a)
-        titip_akun(db,'profil',a['profil_timbang']['id'],aktifkan=True)
+        await titip_akun(db,'profil',a['profil_timbang']['id'],aktifkan=True)
     elif plan.aksi=='aktifkan_keanggotaan':
         # Peran serta seluruh lokasi/gudang dipertahankan persis seperti sebelumnya.
         await db.execute(update(KeanggotaanPerusahaan).where(KeanggotaanPerusahaan.id==a['keanggotaan']['id'],KeanggotaanPerusahaan.company_id==cid).values(aktif=True))

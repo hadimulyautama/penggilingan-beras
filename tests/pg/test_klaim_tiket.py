@@ -87,6 +87,7 @@ async def tf(pg, monkeypatch):
     monkeypatch.setattr(settings, "teraflow_api_url", alamat or "http://teraflow.uji")
     monkeypatch.setattr(settings, "teraflow_internal_token", os.environ.get("UJI_TERAFLOW_TOKEN", "token-uji"))
     monkeypatch.setattr(settings, "klaim_masuk", "api")
+    monkeypatch.setattr(klaim_tiket, "SEGERA", False)  # uji menghitung sendiri kapan dikirim
     monkeypatch.setattr(klien_timbangan, "_klien", lambda: httpx.AsyncClient(
         base_url=settings.teraflow_api_url, transport=kabel, timeout=8))
     if not alamat:

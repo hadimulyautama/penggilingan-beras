@@ -8,7 +8,7 @@ import time
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import event, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import database
@@ -76,17 +76,49 @@ async def ringkasan_kesehatan() -> str:
 
 # ── Perintah akun pos timbang ────────────────────────────────────────────
 
-def titip_akun(db: AsyncSession, sasaran: str, nilai: int, *, putus_sesi: bool = False, aktifkan: bool = False,
-               sandi_hash: str | None = None) -> None:
-    """Dicatat dalam transaksi pemanggil, dikirim pekerja latar beberapa detik kemudian.
+_SASARAN = {"profil": "id = :nilai", "akun": "akun_id = :nilai", "mandiri": "id = :nilai AND akun_id IS NULL",
+            "pengguna": "(user_id = :nilai OR akun_id IN (SELECT id FROM produksi_akun WHERE user_id = :nilai))"}
 
-    Akun pos timbang milik TeraFlow. `kunci`-nya membuat kiriman ulang tidak
-    memutus sesi dua kali.
+
+async def titip_akun(db: AsyncSession, sasaran: str, nilai: int, *, putus_sesi: bool = False, aktifkan: bool = False,
+                     sandi_hash: str | None = None) -> None:
+    """Ubah akun pos timbang dalam transaksi pemanggil.
+
+    Akunnya milik TeraFlow, jadi sesudah basis datanya terpisah ini menjadi
+    perintah: disimpan bersama transaksinya, dikirim begitu tersimpan, dan
+    diulang pekerja latar sampai diterima. `kunci`-nya membuat kiriman ulang
+    tidak memutus sesi dua kali. Selama basis datanya satu, langsung ditulis.
     """
+    if not await terpisah(db):
+        isi = [*(["token_version = token_version + 1"] if putus_sesi else []),
+               *(["status = 'aktif'"] if aktifkan else []), *(["password_hash = :sandi"] if sandi_hash else [])]
+        await db.execute(text(f"UPDATE timbangan_akun SET {', '.join(isi)} WHERE {_SASARAN[sasaran]}"),
+                         {"nilai": nilai, **({"sandi": sandi_hash} if sandi_hash else {})})
+        return
     p = pelaku_kini.baca()
     db.add(PerintahTeraflow(kunci=str(uuid.uuid4()), isi={
         "sasaran": sasaran, "nilai": nilai, "putus_sesi": putus_sesi, "aktifkan": aktifkan,
         "sandi_hash": sandi_hash, "pelaku": (p["nama"] or "")[:120] if p else None}))
+    sesudah_simpan(db, kirim_perintah)
+
+
+_tugas: set[asyncio.Task] = set()
+
+
+def sesudah_simpan(db: AsyncSession, kerja) -> None:
+    """Jalankan `kerja()` di latar begitu transaksi ini tersimpan. Gagalnya hanya dicatat."""
+    async def aman():
+        try:
+            await kerja()
+        except Exception:  # noqa: BLE001
+            log.exception("Kiriman langsung ke TeraFlow gagal; diulang pekerja latar")
+
+    def jalan(_sesi):
+        tugas = asyncio.get_running_loop().create_task(aman())
+        _tugas.add(tugas)
+        tugas.add_done_callback(_tugas.discard)
+
+    event.listen(db.sync_session, "after_commit", jalan, once=True)
 
 
 async def kirim_perintah() -> None:

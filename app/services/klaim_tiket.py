@@ -162,7 +162,7 @@ async def pegang(tid: int, pemakai: str) -> None:
         # harus memakai bobotnya yang sekarang, bukan salinan dua detik lalu.
         from app.services.salinan import layanan as salinan
         try:
-            cocok = await salinan.segarkan_tiket(tid, isi["tiket"])
+            cocok = await salinan.segarkan_tiket(tid, isi.get("tiket") or {})
         except Exception as e:
             log.warning("Salinan tiket %s belum disegarkan: %s", tid, e)
             raise BelumPasti(_putus(pemakai)) from e
@@ -232,6 +232,7 @@ async def sahkan(db: AsyncSession, tid: int, pemakai: str, galat: str | None) ->
         KlaimTiket.tiket_id == tid, KlaimTiket.status == DIPEGANG, KlaimTiket.pemakai == pemakai)
         .values(status=MENCATAT, diubah=func.now(), coba_lagi=func.now()))).rowcount
     if n:
+        _susulkan(db, tid)
         return
     if settings.klaim_masuk == API:
         # Pekerja latar keburu melepasnya. Menyimpan sekarang berarti
@@ -270,6 +271,7 @@ async def suruh(db: AsyncSession, tid: int, pemakai: str, perintah: dict) -> Non
     if not n:
         await db.execute(insert(KlaimTiket).values(kunci=str(uuid.uuid4()), tiket_id=tid, pemakai=pemakai,
                                                    **_kolom_pelaku(), **nilai).on_conflict_do_nothing())
+    _susulkan(db, tid)
 
 
 async def dibatalkan(db: AsyncSession, tid: int | None) -> None:
@@ -282,6 +284,7 @@ async def dibatalkan(db: AsyncSession, tid: int | None) -> None:
         await db.execute(update(KlaimTiket).where(
             KlaimTiket.tiket_id == tid, KlaimTiket.status.in_((MENCATAT, SELESAI)))
             .values(status=MELEPAS, diubah=func.now(), coba_lagi=func.now(), percobaan=0))
+        _susulkan(db, tid)
 
 
 # ── Sesudahnya: menyampaikan kenyataannya ke TeraFlow ────────────────────
@@ -357,6 +360,30 @@ async def sampaikan(daftar: list[str], *, paksa: bool = False) -> bool:
             log.warning("Laporan klaim tiket %s (%s) belum diterima: %s", b["tiket_id"], dari, jawab)
         await _tunda(kunci, dari, str(jawab))
     return beres
+
+
+#: Dimatikan uji yang menghitung sendiri kapan laporannya dikirim.
+SEGERA = True
+
+
+def _susulkan(db: AsyncSession, tid: int) -> None:
+    """Begitu transaksi ini tersimpan, sampaikan langsung ke TeraFlow.
+
+    Pos timbang tidak perlu menunggu putaran pekerja latar untuk melihat
+    pelanggan, barang curah, atau tiket yang baru dilepas. Gagal tidak
+    apa-apa: statusnya tetap tertunda dan pekerja latar yang menuntaskan.
+    """
+    if SEGERA and tf.terkonfigurasi():
+        from app.services.salinan.layanan import sesudah_simpan
+        sesudah_simpan(db, lambda: _segera(tid))
+
+
+async def _segera(tid: int) -> None:
+    async with database.SessionLocal() as db:
+        kunci = list((await db.scalars(select(KlaimTiket.kunci).where(
+            KlaimTiket.tiket_id == tid, KlaimTiket.status.in_((MENCATAT, MELEPAS))))).all())
+    if kunci:
+        await sampaikan(kunci)
 
 
 async def bereskan(kunci: str, *, paksa: bool = False) -> bool:
