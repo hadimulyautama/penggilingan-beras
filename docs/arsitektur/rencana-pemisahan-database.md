@@ -1,7 +1,7 @@
 # Rencana langkah 3: memisahkan database PadiFlow dan TeraFlow
 
 25 Desember 2026. Dibaca dari kode live PadiFlow `9fbcb02c` dan TeraFlow `70a8e272`.
-Data produksi tidak dibaca dan tidak diubah. Status: **keempat saran disetujui pemilik pada 25 Desember 2026**; tahap 1 live di TeraFlow (`c8fcc8ce`); tahap 2 siap diperiksa, belum dirilis.
+Data produksi tidak dibaca dan tidak diubah. Status: **keempat saran disetujui pemilik pada 25 Desember 2026**; tahap 1 live di TeraFlow (`c8fcc8ce`); tahap 2 live di TeraFlow (`100903f6`), masih diamati; tahap 3 siap diperiksa di cabang `claude/terima-pakai-klaim` (PadiFlow) dan `claude/klaim-segarkan` (TeraFlow), belum dirilis.
 
 Daftar lengkap ketergantungannya ada di [peta-pemisahan-database.md](peta-pemisahan-database.md).
 
