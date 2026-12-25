@@ -111,6 +111,14 @@ class Settings(BaseSettings):
     produksi_api_token: str = ""
     produksi_api_timeout: float = 120.0   # agent pabrik bisa lama (loop multi-tool)
 
+    # ── Seam Produksi → Timbangan (klaim tiket) ──
+    # Tokennya sama dengan TERAFLOW_INTERNAL_TOKEN di layanan TeraFlow.
+    teraflow_api_url: str = ""
+    teraflow_internal_token: str = ""
+    teraflow_api_timeout: float = 8.0
+    # Cara Barang Masuk memakai tiket; lihat app/services/klaim_tiket.py.
+    klaim_masuk: Literal['langsung', 'berdampingan', 'api'] = 'langsung'
+
     # Kapasitas tumpukan PK Gudang 2. 0 = TANPA BATAS — keputusan pemilik
     # 12 September 2026: tumpukan Gudang 2 tidak dibatasi. Angka > 0 kembali
     # menegakkan batasnya saat intake (untuk pabrik lain / masa depan).

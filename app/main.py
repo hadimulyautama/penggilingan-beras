@@ -576,7 +576,11 @@ async def health(response: Response = None) -> dict:
     pencatatan dan menyimpannya salah — dan tak ada satu tanda pun yang
     menyebut sebabnya. Temuan QA X-04.
     """
-    if response is not None:response.headers['Cache-Control']='no-store'
+    if response is not None:
+        response.headers['Cache-Control']='no-store'
+        from app.services.klaim_tiket import ringkasan
+        try:response.headers['X-PadiFlow-Klaim']=await ringkasan()
+        except Exception:response.headers['X-PadiFlow-Klaim']='tak-terbaca'
     from app.services.console_kesehatan import lokal
     return dict(await lokal(), model=settings.claude_model)
 
