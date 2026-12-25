@@ -18,6 +18,8 @@ pytestmark=[pytest.mark.asyncio,pytest.mark.fondasi_multi]
 
 @pytest.fixture
 async def orang(pg,running,monkeypatch):
+    from tests.pg._akun_pos import terapkan
+    monkeypatch.setattr(help,'titip_akun',terapkan)
     async with pg() as db:
         co=Perusahaan(kode='uji-monitor',nama='Pabrik pengujian');other=Perusahaan(kode='uji-lain',nama='Registry tanpa layanan');db.add_all([co,other]);await db.flush()
         site=LokasiPabrik(company_id=co.id,kode='lokasi',nama='Pabrik uji');db.add(site);await db.flush()

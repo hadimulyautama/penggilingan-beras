@@ -76,24 +76,17 @@ async def ringkasan_kesehatan() -> str:
 
 # ── Perintah akun pos timbang ────────────────────────────────────────────
 
-_SASARAN = {"profil": "id = :nilai", "akun": "akun_id = :nilai", "mandiri": "id = :nilai AND akun_id IS NULL",
-            "pengguna": "(user_id = :nilai OR akun_id IN (SELECT id FROM produksi_akun WHERE user_id = :nilai))"}
-
 
 async def titip_akun(db: AsyncSession, sasaran: str, nilai: int, *, putus_sesi: bool = False, aktifkan: bool = False,
                      sandi_hash: str | None = None) -> None:
-    """Ubah akun pos timbang dalam transaksi pemanggil.
+    """Titipkan perubahan akun pos timbang dalam transaksi pemanggil.
 
-    Akunnya milik TeraFlow, jadi sesudah basis datanya terpisah ini menjadi
-    perintah: disimpan bersama transaksinya, dikirim begitu tersimpan, dan
-    diulang pekerja latar sampai diterima. `kunci`-nya membuat kiriman ulang
-    tidak memutus sesi dua kali. Selama basis datanya satu, langsung ditulis.
+    Akunnya milik TeraFlow: perintahnya disimpan bersama transaksinya, dikirim
+    begitu tersimpan, dan diulang pekerja latar sampai diterima. `kunci`-nya
+    membuat kiriman ulang tidak memutus sesi dua kali. Instalasi tanpa
+    TeraFlow tidak punya akun pos timbang untuk diubah.
     """
-    if not await terpisah(db):
-        isi = [*(["token_version = token_version + 1"] if putus_sesi else []),
-               *(["status = 'aktif'"] if aktifkan else []), *(["password_hash = :sandi"] if sandi_hash else [])]
-        await db.execute(text(f"UPDATE timbangan_akun SET {', '.join(isi)} WHERE {_SASARAN[sasaran]}"),
-                         {"nilai": nilai, **({"sandi": sandi_hash} if sandi_hash else {})})
+    if not tf.terkonfigurasi() and not await terpisah(db):
         return
     p = pelaku_kini.baca()
     db.add(PerintahTeraflow(kunci=str(uuid.uuid4()), isi={
