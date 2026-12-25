@@ -48,7 +48,7 @@ async def test_native_limit_order_filter_and_permissions(pg,lengkap,size):
             r=await c.get('/barang-masuk?status=belum&cari=TB-CARI&batas='+bad,headers={'X-Barang-Masuk-Cari':'1'})
             assert r.status_code==200 and len(BeautifulSoup(r.text,'html.parser').select('[data-bm-ticket]'))==20
         r=await c.get('/barang-masuk?status=belum&cari=tidak-ada&batas='+str(size),headers={'X-Barang-Masuk-Cari':'1'})
-        dom=BeautifulSoup(r.text,'html.parser');assert dom.select_one('[data-bm-range]').get_text(strip=True)=='0 tiket'
+        dom=BeautifulSoup(r.text,'html.parser');assert dom.select_one('[data-bm-range]').get_text(strip=True)=='0 penerimaan'
         assert len(dom.select('[data-bm-size-form] option'))==4 and not dom.select('[data-bm-next]')
       async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
         r=await c.get('/barang-masuk?status=belum&cari=TB-CARI&batas='+str(size),headers={'X-Barang-Masuk-Cari':'1'})

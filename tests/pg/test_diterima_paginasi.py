@@ -100,7 +100,7 @@ async def test_limit_native_filter_urutan_batas_dan_total(pg,lengkap,size):
                 r=await c.get('/barang-masuk?status=diterima&cari=TB-CARI&batas='+bad,headers={'X-Barang-Masuk-Cari':'1'})
                 assert r.status_code==200 and len(BeautifulSoup(r.text,'html.parser').select('[data-bm-ticket]'))==20
             r=await c.get('/barang-masuk?status=diterima&cari=tidak-ada&batas='+str(size),headers={'X-Barang-Masuk-Cari':'1'})
-            dom=BeautifulSoup(r.text,'html.parser');assert dom.select_one('[data-bm-range]').get_text(strip=True)=='0 tiket'
+            dom=BeautifulSoup(r.text,'html.parser');assert dom.select_one('[data-bm-range]').get_text(strip=True)=='0 penerimaan'
             assert len(dom.select('[data-bm-size-form] option'))==4 and not dom.select('[data-bm-next]')
         async with await _klien(pg,role='operator',gudang_id=lengkap['gudang']['g2']) as c:
             r=await c.get('/barang-masuk?status=diterima&cari=TB-CARI&batas='+str(size))
@@ -226,6 +226,6 @@ async def test_footer_lama_tidak_membatalkan_filter_aktif_saat_loading_gagal(pg,
         await expect(page.locator('[data-bm-error]')).to_be_visible()
         await expect(page.get_by_label('Jumlah tiket per halaman',exact=True)).to_be_disabled()
         await page.locator('[data-bm-retry]').click()
-        await expect(page.locator('[data-bm-range]')).to_have_text('0 tiket')
+        await expect(page.locator('[data-bm-range]')).to_have_text('0 penerimaan')
         await expect(page.get_by_label('Jumlah tiket per halaman',exact=True)).to_be_enabled()
         assert 'cari=TB-ZERO-UJI' in page.url and not state['posts']

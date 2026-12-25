@@ -34,6 +34,13 @@ _JOINS = '''LEFT JOIN timbangan_jenis j ON j.kode=t.jenis_kode
  LEFT JOIN pelanggan p ON p.id=t.pelanggan_id LEFT JOIN jasa ja ON ja.id=t.jasa_id'''
 
 
+def sql_lokasi(table, kode_lama):
+    """Gudang sebuah baris penerimaan; catatan lama tanpa gudang memakai fungsi lamanya."""
+    if table == 'purchase_batches':
+        return "coalesce(warehouse_id,(SELECT warehouse_id FROM dryers WHERE id=purchase_batches.dryer_id),(SELECT d.warehouse_id FROM dryers d JOIN drying_lots dl ON dl.dryer_id=d.id JOIN drying_lot_batches lb ON lb.drying_lot_id=dl.id WHERE lb.purchase_batch_id=purchase_batches.id LIMIT 1),(SELECT id FROM warehouses WHERE kode_fungsi='g1'))"
+    return f"coalesce(warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='{kode_lama}'))"
+
+
 def sumber_diterima(g1, g2, terbatas=False):
     sumber=[]
     specs=[]
@@ -41,9 +48,7 @@ def sumber_diterima(g1, g2, terbatas=False):
     if g2:
         specs += [('pk_purchase_batches','timbangan_transaksi_id',"timbangan_transaksi_id IS NOT NULL AND dibatalkan_pada IS NULL",'g2'),('finished_goods_stock','source_id',"source_type='timbangan'",'g2'),('byproduct_stock','source_id',"source_type='timbangan'",'g2')]
     for table,tid,where,old in specs:
-        lokasi=f"coalesce(warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='{old}'))"
-        if table=='purchase_batches':
-            lokasi="coalesce(warehouse_id,(SELECT warehouse_id FROM dryers WHERE id=purchase_batches.dryer_id),(SELECT d.warehouse_id FROM dryers d JOIN drying_lots dl ON dl.dryer_id=d.id JOIN drying_lot_batches lb ON lb.drying_lot_id=dl.id WHERE lb.purchase_batch_id=purchase_batches.id LIMIT 1),(SELECT id FROM warehouses WHERE kode_fungsi='g1'))"
+        lokasi=sql_lokasi(table,old)
         if terbatas:where+=' AND '+lokasi+'=:lokasi_id'
         sumber.append(f'SELECT {tid} AS tid,jasa_id,{lokasi} AS warehouse_id FROM {table} WHERE {where}')
     return ' UNION ALL '.join(sumber) or 'SELECT NULL::integer AS tid,NULL::integer AS jasa_id,NULL::integer AS warehouse_id WHERE false'
@@ -142,14 +147,22 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
     if hitung_menunggu:
         bases = {'belum':dasar_belum(g1,g2,admin), **bases}
     bases = {k:v.replace('j.nama',nama_timbang_sql()) for k,v in bases.items()}
+    # Penerimaan tanpa tiket ikut daftar yang sama: dicari, disaring, dihitung
+    # dan dibagi halaman bersama tiket, bukan sebagai daftar kedua.
+    from app.services import penerimaan_manual_halaman as tanpa_tiket
+    manual = tanpa_tiket.sql(g1, g2, terbatas)
+    tabel = dict.fromkeys(bases, 'dasar')
+    if manual:
+        bases['diterima'] = tanpa_tiket.gabung(bases['diterima'], manual)
+        tabel['diterima'] = 'gabungan'
     totals = {}
     for key,base in bases.items():
-        totals[key] = await db.scalar(text(base + ' SELECT count(*) FROM dasar WHERE '+_filter()),p)
+        totals[key] = await db.scalar(text(base + ' SELECT count(*) FROM '+tabel[key]+' WHERE '+_filter()),p)
     base = bases[status]
     # Pilihan nama dari seluruh cakupan filter, tidak dari halaman/kata cari.
-    names = list((await db.scalars(text(base + ' SELECT DISTINCT nama FROM dasar WHERE '+_filter()+' ORDER BY nama'),p)).all())
+    names = list((await db.scalars(text(base + ' SELECT DISTINCT nama FROM '+tabel[status]+' WHERE '+_filter()+' ORDER BY nama'),p)).all())
     where = _filter() + " AND (:pemasok='' OR nama=:pemasok) AND cari ILIKE :cari ESCAPE '\\'"
-    count = await db.scalar(text(base + ' SELECT count(*) FROM dasar WHERE '+where),p)
+    count = await db.scalar(text(base + ' SELECT count(*) FROM '+tabel[status]+' WHERE '+where),p)
     ukuran=ukuran_diterima(batas)
     last=max(1,(count+ukuran-1)//ukuran)
     try: page=min(last,max(1,int(halaman)))
@@ -164,13 +177,25 @@ async def daftar(db, *, g1, g2, admin, status, jenis='', pemilik='', gudang='', 
                        and pid is None and not cari.strip())
     base_baris = (dasar_diterima(g1, g2, terbatas, halaman_g1=True)
                   .replace('j.nama', nama_timbang_sql()) if halaman_awal_g1 else base)
-    rows=(await db.execute(text(base_baris+' SELECT * FROM dasar WHERE '+where+' ORDER BY '+order+' LIMIT :limit OFFSET :offset'),p)).all()
+    pilih_baris=' SELECT * FROM dasar WHERE '
+    if tabel[status]=='gabungan':
+        if halaman_awal_g1:
+            base_baris=tanpa_tiket.gabung(base_baris,manual)
+        pilih_baris=tanpa_tiket.SQL_URUT
+        order='urut DESC,eid DESC'
+    rows=(await db.execute(text(base_baris+pilih_baris+where+' ORDER BY '+order+' LIMIT :limit OFFSET :offset'),p)).all()
     cards=[];history=[];meta={}
     if status=='diterima':
-        history=await masuk.riwayat(db,g1=g1,g2=g2,ids_tiket=[r.id for r in rows],user=user)
-        arsip=await penerimaan_historis.baca(db,[r.id for r in rows if r.id not in {t['id'] for t in history}]) if g2 else []
+        history=await masuk.riwayat(db,g1=g1,g2=g2,ids_tiket=[r.id for r in rows if r.id>0],user=user)
+        arsip=await penerimaan_historis.baca(db,[r.id for r in rows if r.id>0 and r.id not in {t['id'] for t in history}]) if g2 else []
         history+=arsip
-        history.sort(key=lambda t:t['id'],reverse=True)
+        if manual:
+            history+=await tanpa_tiket.riwayat(db,[r for r in rows if r.id<0])
+            # Teks yang urut menurun seperti barisnya; dipakai "Muat lagi"
+            # di ponsel untuk memastikan daftar belum berubah di tengah jalan.
+            urut={r.id:f'{r.urut:020d}-{r.eid:020d}' for r in rows}
+            for t in history:t['urut']=urut[t['id']]
+        history.sort(key=lambda t:t.get('urut') or f"{t['id']:020d}",reverse=True)
     else:
         from app.services.identitas_pekerjaan import lengkapi
         tickets=[timbang._row(r,tol) for r in rows]

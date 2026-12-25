@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block judul %}Penerimaan {{ t.kode }}{% endblock %}
+{% block isi %}
+{% import '_stok.html' as st %}
+<link rel="stylesheet" href="/static/detail_penerimaan.css?v={{ VERSI }}&rapi=3">
+<link rel="stylesheet" href="/static/penerimaan-ringkas.css?v={{ VERSI }}&bm=20261101.4">
+{% macro kg(v) -%}{% if v is not none %}{{ st.kg_rinci(v) }} kg{% else %}Belum tercatat{% endif %}{%- endmacro %}
+{% macro pemeriksaan(q) -%}
+<p class="bm-meta">{{ q.waktu|jam('%d/%m/%Y · %H:%M') or 'Waktu tidak tercatat' }} · {{ q.petugas }}</p>
+<dl class="bm-valores">{% for label,val in q.hasil %}<div><dt>{{ 'Butir patah' if label=='Broken' else 'Kandungan gabah' if label=='Gabah' else label }}</dt><dd style="{{ gaya_qc(label,val) }}">{{ val }}</dd></div>{% endfor %}</dl>
+{%- endmacro %}
+<main class="penerimaan-detail bm" data-penerimaan-manual="{{ t.eid }}">
+<p><a href="{{ kembali }}">← Kembali ke Barang Masuk</a></p>
+<header class="bm-kepala">
+ <p class="bm-meta">{{ c.gudang_nama or 'Lokasi belum tercatat' }} · Barang Masuk</p>
+ <h1>Detail penerimaan</h1><p><strong>{{ t.jenis_nama }}</strong> · <strong>{{ t.kode }}</strong></p>
+ <p>{{ 'Pelanggan / pemilik' if c.jasa_id else 'Supplier' }}: {{ t.nama }}{% if c.pesanan %} · {% if boleh_audit %}<a href="/jasa/{{ c.jasa_id }}">{{ c.pesanan }}</a>{% else %}{{ c.pesanan }}{% endif %}{% endif %}</p>
+ <p class="bm-meta">{{ t.nomor_polisi or 'Plat belum tercatat' }}</p>
+ <div class="bm-bobot"><span>Bobot penerimaan</span><strong>{{ kg(c.berat) }}</strong><small>Diisi manual, tanpa tiket timbang. Bobot penerimaan, bukan saldo stok saat ini.</small></div>
+</header>
+<div class="bm-board">
+<section class="terima-panel" aria-label="Catatan penerimaan">
+ <h2>{{ 'Penolakan tercatat' if c.status=='ditolak' else 'Penerimaan sudah tercatat' }}</h2>
+ <dl class="bm-valores"><div><dt>Pemilik stok</dt><dd>{{ c.pemilik }}</dd></div><div><dt>Gudang penerima</dt><dd>{{ c.gudang_nama or 'Lokasi belum tercatat' }}</dd></div><div><dt>Status catatan</dt><dd>{{ c.status|replace('_',' ') }}</dd></div></dl>
+ <p class="bm-meta">{{ c.waktu|jam('%d/%m/%Y · %H:%M') }} · {{ petugas.get(c.petugas_id,'Pencatat belum diketahui') }}</p>
+ {% if jenis in ['gabah_basah','gabah_kering','pk'] %}<h2>QC penerimaan</h2>{% include '_penerimaan_qc_ringkas.html' %}{% endif %}
+</section>
+<aside class="bm-pendamping">
+ {% with tanpa_navigasi_umum=jenis not in ['gabah_basah','gabah_kering','pk'] %}{% include '_penerimaan_lokasi.html' %}{% endwith %}
+ {% if boleh_retur or retur or (boleh_audit and jenis in ['gabah_basah','gabah_kering','pk']) %}<section class="terima-panel" aria-label="Tindak lanjut">
+ {% if boleh_retur %}<p><a class="btn" href="/barang-masuk/manual/{{ t.eid }}/retur-supplier">Retur ke Supplier</a></p>{% endif %}
+ {% if retur %}<h3>Retur ke Supplier terkait</h3><ul>{% for r in retur %}<li>{% if boleh_audit %}<a href="/riwayat-retur-supplier/{{ r.id }}">{{ r.kode }}</a>{% else %}{{ r.kode }}{% endif %} · {{ 'Selesai di gudang' if r.status=='selesai_gudang' else r.status }}</li>{% endfor %}</ul>{% endif %}
+ {% if boleh_audit and jenis in ['gabah_basah','gabah_kering','pk'] %}<p><a href="/audit?{{ {'rentang':'semua','cari':t.kode}|urlencode }}">Audit {{ t.kode }} →</a></p>{% endif %}
+ </section>{% endif %}
+</aside></div>
+</main>
+{% endblock %}

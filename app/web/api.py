@@ -560,9 +560,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
              ]},
             # Tanpa tiket TeraFlow. Penempatannya sengaja TIDAK ditanya di sini:
             # batch "baru" sudah stok, dan "Tempatkan gabah" memang membaca
-            # status batch, bukan tiket. ⚠ Belum muncul di daftar Diterima —
-            # daftar itu berbasis `timbangan_transaksi` (keputusan pemilik 25
-            # Desember 2026: tampilannya pekerjaan terpisah).
+            # status batch, bukan tiket.
             {"akses": "admin", "id": "catat_penerimaan_manual_gabah",
              "label": "✍️ Catat penerimaan gabah manual (tanpa tiket)",
              "post": "/api/actions/catat-penerimaan-manual-gabah",
