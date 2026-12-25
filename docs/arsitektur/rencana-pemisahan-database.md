@@ -1,7 +1,7 @@
 # Rencana langkah 3: memisahkan database PadiFlow dan TeraFlow
 
 25 Desember 2026. Dibaca dari kode live PadiFlow `9fbcb02c` dan TeraFlow `70a8e272`.
-Data produksi tidak dibaca dan tidak diubah. Status: **rencana, menunggu persetujuan pemilik**.
+Data produksi tidak dibaca dan tidak diubah. Status: **keempat saran disetujui pemilik pada 25 Desember 2026**; tahap 1 dikerjakan di TeraFlow, belum dirilis.
 
 Daftar lengkap ketergantungannya ada di [peta-pemisahan-database.md](peta-pemisahan-database.md).
 
@@ -12,16 +12,16 @@ Daftar lengkap ketergantungannya ada di [peta-pemisahan-database.md](peta-pemisa
 3. **PadiFlow tetap di database sekarang; TeraFlow yang pindah.** Tabel tiket di PadiFlow tidak dihapus, tetapi berubah menjadi salinan dengan nama tabel dan nomor ID yang sama. Laporan, rekonsiliasi, dan riwayat di PadiFlow tidak perlu ditulis ulang.
 4. **API disiapkan dan dipakai dulu selagi database masih satu, baru dipindah.** Selama itu hasil API bisa dibandingkan dengan pembacaan langsung, dan setiap alur bisa dikembalikan lewat sakelar.
 
-## Keputusan yang diperlukan
+## Keputusan pemilik
 
-| No. | Keputusan | Saran |
+| No. | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Urutan: API dulu lalu pindah, atau pindah dulu dengan integrasi mati lalu API | **API dulu.** Kalau pindah dulu, setiap truk dicatat dua kali (timbang di TeraFlow, manual di PadiFlow) sampai semua API selesai |
 | 2 | Saat TeraFlow tidak bisa dihubungi, bolehkah PadiFlow menerima barang bertiket? | **Tidak.** Tampilkan "coba lagi". Menerima manual truk yang punya tiket adalah jalan menuju stok ganda |
 | 3 | Saat PadiFlow tidak bisa dihubungi, bolehkah tiket yang sudah dipakai dikoreksi di TeraFlow? | **Bobot boleh pada gabah dan PK, seperti sekarang.** Batal, hapus, tutup paksa, dan ganti pihak tetap ditolak |
 | 4 | Akun yang dinonaktifkan saat sambungan putus | **TeraFlow memakai salinan terakhir** dan memutus sesinya begitu tersambung. Memblokir semua login akan menghentikan timbangan |
 
-Pilihan 1 mengubah urutan kerja awal (pisah dulu, sambungkan kemudian), jadi perlu disetujui jelas.
+Keputusan 1 mengubah urutan kerja awal (pisah dulu, sambungkan kemudian).
 
 ## Aturan stok tidak boleh ganda
 
@@ -60,7 +60,7 @@ Saat ini API antaraplikasi hanya searah: TeraFlow memanggil PadiFlow. **TeraFlow
 |---|---|---|
 | TeraFlow | `GET /internal/v1/tiket/perubahan?sesudah=` | Pembacaan langsung tabel tiket |
 | TeraFlow | `GET /internal/v1/tiket/{id}` | Baca satu tiket terbaru |
-| TeraFlow | `POST /internal/v1/tiket/{id}/klaim` dan `/lepas-klaim` | Kunci `FOR UPDATE` atas tiket di 15 tempat, 9 berkas |
+| TeraFlow | `POST /internal/v1/tiket/{id}/klaim`, `/internal/v1/klaim/{kunci}/tercatat`, dan `/internal/v1/klaim/{kunci}/lepas` | Kunci `FOR UPDATE` atas tiket di 15 tempat, 9 berkas |
 | TeraFlow | `POST /internal/v1/tiket/{id}/pelanggan` | `barang_keluar.py:741` |
 | TeraFlow | `POST /internal/v1/tiket/{id}/tutup-pk-ditolak` | `timbang_link.py:916` |
 | TeraFlow | `GET /internal/v1/salinan/perubahan` (tara, kendaraan) | Tabel tara dan kendaraan bersama |
