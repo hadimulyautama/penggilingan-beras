@@ -37,6 +37,10 @@ async def perusahaan_integrasi(request: Request):
         async with SessionLocal() as db:
             try:await integrasi_lokal(db)
             except ProdukDitolak as e:raise HTTPException(403,str(e)) from e
+        # TeraFlow bertanya soal tiket yang mungkin baru saja disimpannya.
+        from app.services.salinan import layanan as salinan
+        try:await salinan.segarkan()
+        except Exception as e:log.warning('Salinan tiket belum disegarkan: %s',e)
 
 
 router = APIRouter(prefix="/internal", tags=["internal"], dependencies=[Depends(perusahaan_integrasi)])
@@ -543,3 +547,5 @@ async def masuk_detail_tiket(
 
 from app.web.siklus_timbang import internal_router as siklus_timbang_internal_router
 router.include_router(siklus_timbang_internal_router)
+from app.web.internal_salinan import router as salinan_internal_router  # noqa: E402
+router.include_router(salinan_internal_router)

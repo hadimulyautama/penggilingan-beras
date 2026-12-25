@@ -139,8 +139,8 @@ async def pegang(tid: int, pemakai: str) -> None:
         if kunci is None:
             return
         try:
-            versi = (await tf.baca(tid))["versi"]
-            jawab = await tf.ajukan(tid, kunci=kunci, pemakai=pemakai, versi=versi, pelaku=pelaku_kini.baca())
+            isi = await tf.baca(tid)
+            jawab = await tf.ajukan(tid, kunci=kunci, pemakai=pemakai, versi=isi["versi"], pelaku=pelaku_kini.baca())
         except tf.TimbanganTakTerjangkau as e:
             log.warning("Klaim tiket %s belum terjawab: %s", tid, e)
             raise BelumPasti(_putus(pemakai)) from e
@@ -157,6 +157,16 @@ async def pegang(tid: int, pemakai: str) -> None:
             raise
         if not await _ubah(kunci, (DIMINTA, DIPEGANG), status=DIPEGANG, versi_tiket=jawab["versi"], galat=None) \
                 and not await _sudah_dicatat(tid):
+            raise BelumPasti(BERUBAH)
+        # Sesudah diklaim, tiketnya tak bisa lagi dibatalkan; yang disimpan
+        # harus memakai bobotnya yang sekarang, bukan salinan dua detik lalu.
+        from app.services.salinan import layanan as salinan
+        try:
+            cocok = await salinan.segarkan_tiket(tid, isi["tiket"])
+        except Exception as e:
+            log.warning("Salinan tiket %s belum disegarkan: %s", tid, e)
+            raise BelumPasti(_putus(pemakai)) from e
+        if not cocok:
             raise BelumPasti(BERUBAH)
         return
 

@@ -179,6 +179,9 @@ async def _tiket(db: AsyncSession, pemasok: dict[str, int]) -> int:
     jadi riwayat beberapa harinya terbentuk lewat jalur yang sama dengan
     hari biasa — bukan dengan menambal tanggal sesudahnya.
     """
+    from app.services.salinan import layanan as salinan
+    if await salinan.terpisah(db):
+        return 0  # tiketnya milik TeraFlow; contohnya dibuat dari sana
     dibuat = 0
     for i, (idx, jenis, plat, kg, lalu) in enumerate(TIKET, start=1):
         kode = f"TRX-UJI-{i:03d}"
