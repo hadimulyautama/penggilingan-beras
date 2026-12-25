@@ -218,8 +218,10 @@ async def test_retur_lama_tetap_pabrik_tanpa_menambah_titipan(pg,konteks):
             jumlah_karung=120,berat_total_kg=3000,waktu=now,input_by=u.id,
             jasa_id=None,kemasan_mengurangi_stok=False)
         db.add(stock);await db.flush()
-        db.add(CustomerReturnItem(customer_return_id=retur.id,product_sku_id=sid,
-            jumlah_karung=120,berat_total_kg=3000,jasa_id=None,finished_goods_stock_id=stock.id))
+        # Dua item: satu retur tetap satu baris di halaman pelanggan.
+        for _ in range(2):
+            db.add(CustomerReturnItem(customer_return_id=retur.id,product_sku_id=sid,
+                jumlah_karung=120,berat_total_kg=3000,jasa_id=None,finished_goods_stock_id=stock.id))
         await db.commit()
     async with pg() as db:
         akhir=await svc.pelanggan(db,p.id)
