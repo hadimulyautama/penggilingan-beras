@@ -40,7 +40,7 @@ async def data(db,identitas,user):
     # Pembacaan ini tidak membuat draf, memverifikasi, atau menulis stok.
     error=None
     try:
-        _,opsi=await s.siapkan(db,rec.penerimaan_tiket_id,user)
+        _,opsi=await s.siapkan(db,rec.asal,user)
     except ValueError as exc:opsi=[];error=str(exc)
     t=await s.tiket(db,rec.timbangan_transaksi_id) if rec.timbangan_transaksi_id else None
     changes=(await db.scalars(select(P).where(P.retur_supplier_id==rec.id).order_by(P.versi))).all()
@@ -92,7 +92,7 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
     snap=dict(retur_supplier_id=rec.id,keluar_peristiwa_id=ledger.peristiwa_id,kode_keluar=ledger.kode,
         jenis=jenis,versi_sebelum=versi(state),alasan=alasan.strip(),keterangan_lama=catatan(rec,state),
         keterangan_baru=keterangan.strip(),keberadaan=keberadaan,items=[],penerimaan=receipt)
-    if ledger.snapshot.get('penerimaan_tiket_id')!=rec.penerimaan_tiket_id or ledger.snapshot.get('supplier_id')!=rec.supplier_id or ledger.snapshot.get('tiket_id')!=rec.timbangan_transaksi_id:
+    if ledger.snapshot.get('penerimaan_tiket_id')!=rec.penerimaan_tiket_id or ledger.snapshot.get('penerimaan_peristiwa_id')!=rec.penerimaan_peristiwa_id or ledger.snapshot.get('supplier_id')!=rec.supplier_id or ledger.snapshot.get('tiket_id')!=rec.timbangan_transaksi_id:
         raise ValueError('Hubungan penerimaan, supplier atau tiket berubah dari catatan keluar asli.')
     local_basis=lokal.local(ledger.snapshot)
     snap['efektif_sebelum']=[dict(item_id=i.id,**nilai[i.id],warehouse_id=i.warehouse_id,kunci=i.kunci_sumber) for i in items]
@@ -105,7 +105,7 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
             if not current:raise ValueError('Tiket terkait belum dapat dibaca. Periksa data terbaru sebelum tindakan.')
             snap['tiket_terkini']=dict(kode=current['kode'],revisi=current.get('jumlah_revisi'),versi=f.versi_tiket(current))
         try:
-            _,sources=await s.siapkan(db,rec.penerimaan_tiket_id,user,kunci=True)
+            _,sources=await s.siapkan(db,rec.asal,user,kunci=True)
             sources={x['kunci']:x for x in sources};snap['error_sumber']=None
         except ValueError as exc:sources={};snap['error_sumber']=str(exc)
         for v,i in zip(snap['efektif_sebelum'],items):
@@ -123,7 +123,7 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
         if not isinstance(jumlah,list) or len(jumlah)!=len(items):raise ValueError('Rincian harus mencakup seluruh item pengiriman asal.')
         byid={x.get('item_id'):x for x in jumlah if isinstance(x,dict)}
         if set(byid)!={i.id for i in items} or len(byid)!=len(jumlah):raise ValueError('Item koreksi bukan bagian dari retur yang dituju atau berulang.')
-        asal,opsi=await s.siapkan(db,rec.penerimaan_tiket_id,user,kunci=True)
+        asal,opsi=await s.siapkan(db,rec.asal,user,kunci=True)
         if asal['supplier_id']!=rec.supplier_id:raise ValueError('Supplier penerimaan asal berubah. Periksa relasi sebelum koreksi.')
         opts={x['kunci']:x for x in opsi};original={a.item_id:a for a in (await db.scalars(select(A).where(A.item_id.in_(byid)))).all()}
         if local_basis:

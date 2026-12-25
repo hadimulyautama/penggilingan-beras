@@ -3,7 +3,7 @@
 {% block isi %}
 {% import '_stok.html' as st %}
 <link rel="stylesheet" href="/static/retur_supplier.css?v={{ VERSI }}&rsp=3">
-<div class="rsp" data-rsp-form-root data-tid="{{ penerimaan.id }}" data-actor="{{ pemilik_draf }}" data-key="{{ kunci }}">
+<div class="rsp" data-rsp-form-root data-tid="{{ 'manual-' if manual }}{{ penerimaan.id }}" data-alamat="{{ awalan }}" data-actor="{{ pemilik_draf }}" data-key="{{ kunci }}">
  <a class="rsp-kembali" href="{{ kembali }}">← Kembali ke penerimaan</a>
  <ol class="rsp-tahap" aria-label="Tahap retur"><li aria-current="step">1 Penerimaan</li><li>2 Barang & jumlah</li><li>3 Periksa</li><li>4 {{ 'Barang keluar' if mandiri else 'Tiket TeraFlow' }}</li></ol>
  <header class="rsp-kepala"><small>Barang Masuk · Retur ke Supplier</small><h1>{{ penerimaan.nama_supplier }}</h1><p>{{ penerimaan.kode }} · Catatan penerimaan sudah diterima</p></header>
@@ -45,5 +45,5 @@
  <noscript>Aktifkan JavaScript untuk pemeriksaan pengajuan bertahap. Membuka halaman ini tidak mengubah data.</noscript>
  <script type="application/json" data-rsp-data>{{ opsi_json|tojson }}</script>
 </div>
-<script src="/static/retur_supplier.js?v={{ VERSI }}&rsp=3"></script>
+<script src="/static/retur_supplier.js?v={{ VERSI }}&rsp=4"></script>
 {% endblock %}

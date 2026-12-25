@@ -8,7 +8,11 @@ from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 from sqlalchemy import select, func, text
 from app.models import (PurchaseBatch, PkPurchaseBatch, FinishedGoodsStock,
                         ByproductStock, Warehouse, PkGudang2Intake, ProductSku,
-                        DryingLotBatch, SiloStorage, MillingProcessSource, KemasUlang)
+                        DryingLotBatch, SiloStorage, MillingProcessSource, KemasUlang,
+                        Peristiwa, Supplier)
+from app.models.peristiwa import GABAH_MASUK, PK_LUAR_MASUK
+from app.models.retur_supplier import AsalManual
+from app.services.penerimaan_produk import PRODUK_MANUAL
 from app.services import barang_masuk, barang_keluar as keluar
 from app.services.retur_supplier_reservasi import terikat,karung_terikat
 from app.penggilingan.inventory import finished_goods as barang_jadi
@@ -42,7 +46,68 @@ def batas_karung(item, saldo):
     return D(n)
 
 
+#: Peristiwa penerimaan manual → kelompok barangnya.
+_JENIS_PERISTIWA = {GABAH_MASUK: 'gabah', PK_LUAR_MASUK: 'pk', PRODUK_MANUAL: 'produk'}
+
+
+async def _peristiwa_manual(db, asal):
+    e = await db.get(Peristiwa, asal.peristiwa_id)
+    if e is None or e.jenis not in _JENIS_PERISTIWA:
+        raise ValueError('Penerimaan manual tidak ditemukan.')
+    return e
+
+
+async def jenis_manual(db, asal):
+    return _JENIS_PERISTIWA[(await _peristiwa_manual(db, asal)).jenis]
+
+
+async def penerimaan_manual(db, asal, *, kunci=False):
+    """Bentuk yang sama dengan penerimaan bertiket, tanpa membaca tiket.
+
+    Partainya ditemukan lewat peristiwa, bukan lewat pemasok atau tanggal yang
+    mirip. Batch yang bertiket ditolak: dokumen asalnya tiket itu.
+    """
+    e = await _peristiwa_manual(db, asal)
+    if await db.scalar(select(Peristiwa.id).where(Peristiwa.membatalkan_id == e.id).limit(1)):
+        raise ValueError('Penerimaan manual ini sudah dibatalkan.')
+    if e.jenis == PRODUK_MANUAL:
+        syarat = [(jenis, MODEL[jenis], (MODEL[jenis].source_type == 'manual', MODEL[jenis].source_id == e.id))
+                  for jenis in ('beras', 'broken')]
+    else:
+        jenis = _JENIS_PERISTIWA[e.jenis]
+        syarat = [(jenis, MODEL[jenis], (MODEL[jenis].peristiwa_id == e.id,))]
+    sumber = []
+    for jenis, model, wh in syarat:
+        q = select(model).where(*wh).order_by(model.id).execution_options(populate_existing=True)
+        for row in (await db.scalars(q.with_for_update() if kunci else q)).all():
+            if getattr(row, 'timbangan_transaksi_id', None) is not None:
+                raise ValueError('Penerimaan ini memiliki tiket timbang. Ajukan retur dari tiket masuknya.')
+            sumber.append((dict(model=jenis, id=row.id,
+                kode=getattr(row, 'kode_batch', None) or f"{'BJ' if jenis == 'beras' else 'HS'} #{row.id}",
+                pemilik='Milik pabrik' if row.jasa_id is None else 'Barang titipan',
+                berat=getattr(row, 'berat_total_kg', getattr(row, 'berat_kg', None)),
+                sumber_berat=getattr(row, 'sumber_berat', 'manual'),
+                status=getattr(row, 'status_batch', 'diterima')), row))
+    if not any(c['status'] != 'ditolak' for c, _ in sumber):
+        raise ValueError('Retur ke Supplier hanya dari penerimaan yang sudah diterima.')
+    # Pemasok batch boleh dikoreksi sesudahnya; muatan peristiwa tidak. Barang
+    # jadi tak punya kolom pemasok, jadi peristiwanya satu-satunya sumber.
+    supplier_id = e.muatan.get('supplier_id') if e.jenis == PRODUK_MANUAL else sumber[0][1].supplier_id
+    supplier = await db.get(Supplier, supplier_id) if supplier_id else None
+    if supplier is None:
+        raise ValueError('Penerimaan ini tidak memiliki supplier pembelian yang sah. Barang titipan tetap melalui alur jasa.')
+    return dict(id=e.id, kode=kode_manual(e, sumber[0][0]['kode']), manual=True, supplier_id=supplier.id,
+        nama_supplier=supplier.nama_supplier, status_transaksi='AKTIF', timbang1_waktu=e.waktu, nota=''), sumber
+
+
+def kode_manual(e, kode_batch=None):
+    """Kode yang juga dilihat pengguna di daftar penerimaan manual."""
+    return f'MANUAL-{e.id}' if e.jenis == PRODUK_MANUAL else kode_batch
+
+
 async def penerimaan(db, tid, *, kunci=False):
+    if isinstance(tid, AsalManual):
+        return await penerimaan_manual(db, tid, kunci=kunci)
     sql='''SELECT t.id,t.kode,t.arah,t.jenis_kode,
         t.supplier_id,t.status_transaksi,t.status_tiket,t.timbang1_waktu,
         s.nama_supplier FROM timbangan_transaksi t
@@ -176,11 +241,11 @@ async def pilihan(db, tiket, sumber, *, kecuali=None):
                     b=keluar.BarisPerintah(tipe='finished_goods',sku_id=sku.id,std_id=row.rice_quality_standard_id)
                 item['_pool']=f'fg_curah:{row.id}' if row.curah_kemas_ulang else f'fg:{sku.id}:{row.rice_quality_standard_id or 0}'
                 item.setdefault('tipe_pool','finished_goods')
-                # Kemas ulang mencatat hasil baru dengan asal tiket yang sama;
+                # Kemas ulang mencatat hasil baru dengan asal penerimaan yang sama;
                 # hasil itu bukan partai asli meskipun source_id-nya sama.
                 asal_kemas=FinishedGoodsStock.__table__.alias('asal_kemas')
                 hasil_kemas=await db.scalar(select(KemasUlang.id).join(asal_kemas,asal_kemas.c.id==KemasUlang.sumber_id).where(
-                    asal_kemas.c.source_type=='timbangan',asal_kemas.c.source_id==row.source_id,
+                    asal_kemas.c.source_type==row.source_type,asal_kemas.c.source_id==row.source_id,
                     KemasUlang.waktu==row.waktu,KemasUlang.sumber_id!=row.id).limit(1))
                 if hasil_kemas:alasan='Barang hasil kemas ulang bukan partai penerimaan asal.'
                 riwayat_kemas=(await db.scalars(select(KemasUlang).where(KemasUlang.sumber_id==row.id))).all()

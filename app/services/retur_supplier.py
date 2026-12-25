@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 from hmu_identitas import peran as P, pintu
 from app.database import now_local
 from app.models import User, Warehouse, Supplier, PkGudang2Intake
-from app.models.retur_supplier import ReturSupplier, ReturSupplierItem
+from app.models.retur_supplier import AsalManual, ReturSupplier, ReturSupplierItem
 from app.services import barang_keluar as keluar
 from app.services import retur_supplier_sumber as sumber
 from app.services.activity_log import log_activity
@@ -52,17 +52,22 @@ async def pelaku(db, user, *, tulis=False, gudang=None):
 
 
 async def siapkan(db, tid, user, *, kecuali=None, kunci=False,izin=None):
+    """`tid`: nomor tiket masuk, atau `AsalManual` untuk penerimaan tanpa tiket."""
     tulis='muat' if kunci and izin=='muat' else kunci
     await pelaku(db,user,tulis=tulis)
-    meta=(await db.execute(text('SELECT jenis_kode FROM timbangan_transaksi WHERE id=:id AND arah=\'MASUK\''),{'id':tid})).first()
-    if not meta:raise ValueError('Penerimaan Barang Masuk tidak ditemukan.')
-    whkode='g1' if sumber.barang_masuk.jenis_tiket(meta.jenis_kode).startswith('gabah') else 'g2'
+    if isinstance(tid,AsalManual):
+        jenis=await sumber.jenis_manual(db,tid)
+    else:
+        meta=(await db.execute(text('SELECT jenis_kode FROM timbangan_transaksi WHERE id=:id AND arah=\'MASUK\''),{'id':tid})).first()
+        if not meta:raise ValueError('Penerimaan Barang Masuk tidak ditemukan.')
+        jenis=sumber.barang_masuk.jenis_tiket(meta.jenis_kode)
+    whkode='g1' if jenis.startswith('gabah') else 'g2'
     await pelaku(db,user,tulis=tulis,gudang=whkode)
     if kunci:
         await keluar._kunci_saldo_keluar(db)
         # Urutan yang sama dengan pemindahan/muat PK: intake dahulu, batch
         # kemudian. Tiket sudah menjadi sumber tunggal metadata penerimaan.
-        if sumber.barang_masuk.jenis_tiket(meta.jenis_kode)=='pk':
+        if jenis=='pk':
             await db.execute(select(PkGudang2Intake.id).where(PkGudang2Intake.tujuan=='ditumpuk').order_by(PkGudang2Intake.id).with_for_update())
     t,rows = await sumber.penerimaan(db,tid,kunci=kunci)
     opsi=await sumber.pilihan(db,t,rows,kecuali=kecuali)
@@ -145,7 +150,9 @@ async def simpan(db, *, user, tid, jumlah, alasan, catatan, kunci, dasar):
         if not dasar or dasar!=data['dasar']:
             raise ValueError('Sumber atau saldo berubah setelah diperiksa. Baca data terbaru dan periksa ulang; isian dipertahankan.')
         t=data['penerimaan'];now=now_local()
-        rec=ReturSupplier(kode=await next_retur_supplier_code(db),penerimaan_tiket_id=tid,
+        rec=ReturSupplier(kode=await next_retur_supplier_code(db),
+            penerimaan_tiket_id=None if isinstance(tid,AsalManual) else tid,
+            penerimaan_peristiwa_id=tid.peristiwa_id if isinstance(tid,AsalManual) else None,
             supplier_id=t['supplier_id'],status='diajukan',alasan=alasan,catatan=catatan or None,
             sumber=dict(kode_tiket=t['kode'],supplier=t['nama_supplier'],nota=t['nota'],
                         waktu=str(t['timbang1_waktu']) if t['timbang1_waktu'] else None),
@@ -167,7 +174,7 @@ async def simpan(db, *, user, tid, jumlah, alasan, catatan, kunci, dasar):
         await db.flush()
         await log_activity(db,table_name='retur_supplier',record_id=rec.id,action='INSERT',
             changed_by=user.id,aksi='retur_supplier_ajukan',alasan=alasan,
-            new_value=json.dumps(dict(kode=rec.kode,penerimaan=tid,supplier_id=rec.supplier_id,items=audit)))
+            new_value=json.dumps(dict(kode=rec.kode,penerimaan=str(tid) if isinstance(tid,AsalManual) else tid,supplier_id=rec.supplier_id,items=audit)))
         return rec
 
 
@@ -219,7 +226,7 @@ async def hubungkan(db, *, user, identitas, tiket_id):
             return rec
         from app.services import mode_timbang
         if await mode_timbang.mandiri(db):raise ValueError(mode_timbang.PESAN_TAUTAN_RETUR)
-        data=await periksa(db,rec.penerimaan_tiket_id,user,
+        data=await periksa(db,rec.asal,user,
             [dict(kunci=x.kunci_sumber,jumlah=str(x.jumlah)) for x in items],
             rec.alasan,rec.catatan,kunci=True,kecuali=rec.id)
         baru={x['kunci']:x for x in data['items']}

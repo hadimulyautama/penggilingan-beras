@@ -534,7 +534,10 @@ async def hitung_stok_bekatul(
                    milik(OutgoingItem))
         )
     ).scalar_one()
-    return float(masuk) - float(keluar)
+    # Yang sudah kembali ke pemasok bukan lagi stok, sama seperti broken.
+    from app.services.retur_supplier_stok import keluar as keluar_supplier
+    retur=await keluar_supplier(db,tipe='byproduct_curah',jenis='bekatul',user=user) if jasa_id is None else (0,0)
+    return float(masuk) - float(keluar) - float(retur[0])
 
 
 async def hitung_stok_broken_curah(
@@ -655,7 +658,9 @@ async def hitung_stok_byproduct_curah(
                    milik(OutgoingItem))
         )
     ).scalar_one())
-    return masuk - keluar
+    from app.services.retur_supplier_stok import keluar as keluar_supplier
+    retur=await keluar_supplier(db,tipe='byproduct_curah',jenis=jenis) if jasa_id is None else (0,0)
+    return masuk - keluar - float(retur[0])
 
 
 async def hitung_stok_byproduct_total(

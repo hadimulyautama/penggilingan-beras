@@ -1,0 +1,18 @@
+{% extends '_retur_supplier_navigasi.html' %}
+{% block judul %}Penerimaan tanpa tiket{% endblock %}
+{% block isi %}
+{% import '_riwayat_retur_supplier.html' as r %}
+{% macro retur(x) %}{% for p in x.retur %}<br><a href="/riwayat-retur-supplier/{{ p.id }}">{{ p.kode }}</a>{% if p.status=='dibatalkan' %} · dibatalkan{% endif %}{% endfor %}{% endmacro %}
+<link rel="stylesheet" href="/static/retur_supplier.css?v={{ VERSI }}&rsp=3">
+<link rel="stylesheet" href="/static/riwayat_retur_supplier.css?v={{ VERSI }}&rsh=4">
+<div class="rsp rsh">
+ <a class="rsp-kembali" href="{{ kembali }}">← Kembali ke Retur ke Supplier</a>
+ <header class="rsp-kepala"><small>Barang Masuk · Retur ke Supplier</small><h1>Penerimaan tanpa tiket</h1><p>Pilih penerimaan pembelian yang barangnya akan dikembalikan ke supplier. Barang titipan pelanggan dikembalikan melalui Pesanan Jasa.</p></header>
+ <form method="get" class="kontrol-pencarian" role="search"><div class="kontrol-pencarian__form"><label class="kontrol-pencarian__field"><span class="sr-only">Cari penerimaan tanpa tiket</span><input class="kontrol-pencarian__input" type="search" name="q" value="{{ q }}" maxlength="200" placeholder="Kode, supplier, plat, barang…"></label><button class="kontrol-pencarian__submit cari-berikon" type="submit">Cari</button></div></form>
+ {% if data.rows %}<p class="bantu">{{ data.total }} penerimaan, terbaru di atas.</p>
+ <div class="rsh-tabel"><table><caption class="sr-only">Penerimaan pembelian tanpa tiket</caption><thead><tr><th scope="col">Penerimaan</th><th scope="col">Barang</th><th scope="col">Supplier · plat</th><th scope="col">Berat diterima</th><th scope="col">Tindakan</th></tr></thead><tbody>{% for x in data.rows %}<tr><td>{{ x.kode }}<p>{{ x.waktu|jam('%d/%m/%Y · %H:%M') }}</p></td><td>{{ x.barang }}</td><td>{{ x.supplier }}<p>{{ x.plat or 'Tanpa plat' }}</p></td><td>{{ r.kg(x.berat) }}</td><td><a href="/barang-masuk/manual/{{ x.id }}/retur-supplier">Retur ke Supplier</a>{{ retur(x) }}</td></tr>{% endfor %}</tbody></table></div>
+ <div class="rsh-kartu-daftar">{% for x in data.rows %}<article class="rsp-kartu"><h2>{{ x.supplier }}</h2><p>{{ x.kode }} · {{ x.waktu|jam('%d/%m/%Y · %H:%M') }}</p><dl class="rsp-fakta">{{ r.nilai('Barang',x.barang) }}{{ r.nilai('Berat diterima',r.kg(x.berat)) }}{{ r.nilai('Plat',x.plat or 'Tanpa plat') }}</dl><p><a class="btn" href="/barang-masuk/manual/{{ x.id }}/retur-supplier">Retur ke Supplier</a>{{ retur(x) }}</p></article>{% endfor %}</div>
+ {% if data.pages>1 %}<nav class="rsp-actions" aria-label="Halaman penerimaan">{% if data.halaman>1 %}<a class="btn" href="?{{ {'q':q,'halaman':data.halaman-1}|urlencode }}">Sebelumnya</a>{% endif %}<span>Halaman {{ data.halaman }} dari {{ data.pages }}</span>{% if data.halaman<data.pages %}<a class="btn" href="?{{ {'q':q,'halaman':data.halaman+1}|urlencode }}">Berikutnya</a>{% endif %}</nav>{% endif %}
+ {% else %}<section class="rsp-kartu"><h2>{{ 'Tidak ada yang cocok' if q else 'Belum ada penerimaan tanpa tiket' }}</h2><p>{{ 'Periksa kembali kode, supplier, plat, atau nama barangnya.' if q else 'Penerimaan bertiket diretur dari halaman tiketnya di Barang Masuk.' }}</p></section>{% endif %}
+</div>
+{% endblock %}

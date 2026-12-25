@@ -5,8 +5,10 @@ asli; JSON hanya menyimpan keterangan saat diajukan, bukan pengganti relasi.
 Rincian awal tidak ditimpa aktual. Stok hanya membaca proyeksi peristiwa
 keluar yang sudah tercatat. Tidak ada jurnal pembelian atau Kledo otomatis.
 """
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from urllib.parse import quote
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, JSON, Numeric, String, Text, UniqueConstraint, Integer
 from sqlalchemy.orm import Mapped, mapped_column
@@ -14,15 +16,34 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base, TimestampMixin
 
 
+@dataclass(frozen=True)
+class AsalManual:
+    """Penerimaan tanpa tiket, dikenal lewat peristiwanya.
+
+    Tipe tersendiri, bukan angka: nomor peristiwa dan nomor tiket bisa sama,
+    dan tertukar di antara keduanya berarti meretur barang orang lain.
+    """
+    peristiwa_id: int
+
+    def __str__(self):
+        return f'manual:{self.peristiwa_id}'
+
+
 class ReturSupplier(Base, TimestampMixin):
     __tablename__ = 'retur_supplier'
     __table_args__ = (
         CheckConstraint("status IN ('diajukan','dibatalkan','selesai_gudang')", name='ck_retur_supplier_status'),
+        CheckConstraint('(penerimaan_tiket_id IS NULL) <> (penerimaan_peristiwa_id IS NULL)',
+                        name='ck_retur_supplier_satu_asal'),
         Index('ix_retur_supplier_penerimaan', 'penerimaan_tiket_id'),
+        Index('ix_retur_supplier_penerimaan_peristiwa', 'penerimaan_peristiwa_id'),
     )
     id: Mapped[int] = mapped_column(primary_key=True)
     kode: Mapped[str] = mapped_column(String(32), unique=True)
-    penerimaan_tiket_id: Mapped[int] = mapped_column(nullable=False)
+    # Tepat satu terisi: tiket masuk TeraFlow, atau peristiwa penerimaan manual.
+    penerimaan_tiket_id: Mapped[int | None] = mapped_column()
+    penerimaan_peristiwa_id: Mapped[int | None] = mapped_column(
+        BigInteger().with_variant(Integer, 'sqlite'), ForeignKey('peristiwa.id', name='fk_retur_supplier_penerimaan_peristiwa'))
     supplier_id: Mapped[int] = mapped_column(ForeignKey('suppliers.id'), nullable=False)
     # Tabel tiket dikelola TeraFlow dan tidak dimasukkan metadata PadiFlow.
     # UNIQUE tetap menjaga satu tiket satu pengajuan, termasuk riwayat batal.
@@ -44,6 +65,19 @@ class ReturSupplier(Base, TimestampMixin):
     wajib_manual: Mapped[bool] = mapped_column(Boolean,default=False,server_default='false')
     dasar_selisih_besar: Mapped[dict | None] = mapped_column(JSON)
     verifikasi: Mapped[dict | None] = mapped_column(JSON)
+
+    @property
+    def asal(self):
+        """Identitas penerimaan asal: nomor tiket, atau `AsalManual`."""
+        return (self.penerimaan_tiket_id if self.penerimaan_peristiwa_id is None
+                else AsalManual(self.penerimaan_peristiwa_id))
+
+    @property
+    def alamat_penerimaan(self):
+        if self.penerimaan_peristiwa_id is None:
+            return f'/barang-masuk/{self.penerimaan_tiket_id}'
+        # Penerimaan manual tak punya halaman detail tiket.
+        return '/barang-masuk/manual?q=' + quote(self.sumber['kode_tiket'])
 
 
 class ReturSupplierItem(Base):

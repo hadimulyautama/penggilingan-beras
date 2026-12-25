@@ -176,6 +176,8 @@ async def batalkan_manual(db: AsyncSession, *, tabel: str, baris_id: int,
     e = await db.get(Peristiwa, baris.source_id) if baris and baris.source_type == "manual" else None
     if e is None or e.jenis != PRODUK_MANUAL:
         raise ValueError("Catatan penerimaan manual ini sudah tidak utuh.")
+    from app.services.retur_supplier_reservasi import pastikan_boleh_batal_sumber
+    await pastikan_boleh_batal_sumber(db, f"{'beras' if bentuk == 'barang' else 'broken'}:{baris.id}")
     berat = D(baris.berat_total_kg if bentuk == "barang" else baris.berat_kg)
     penuh = D(baris.jumlah_karung) if bentuk == "barang" else berat
     pindah = await db.scalar(select(PermintaanTransferBarang.id).where(
