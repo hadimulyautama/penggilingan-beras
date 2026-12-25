@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import now_local
 from app.models import ActivityLog, User
-from app.services.undo import BATAS_UNDO, _UNDOABLE, label_tabel
+from app.services.undo import BATAS_UNDO, bisa_dibatalkan, label_tabel
 
 #: Lewat ini, catatan terkunci. Diambil dari `undo` supaya batas yang
 #: DITEGAKKAN dan batas yang DITAMPILKAN tak pernah berbeda — dua angka untuk
@@ -136,7 +136,7 @@ async def daftar(
             label=label_tabel(log.table_name), aksi=log.action,
             ringkas=ringkas.split("|")[0].strip()[:110],
             oleh=nama.get(log.changed_by or 0) or "—",
-            muda=muda, bisa_batal=muda and log.table_name in _UNDOABLE and log.dibatalkan_pada is None,
+            muda=muda, bisa_batal=muda and bisa_dibatalkan(log) and log.dibatalkan_pada is None,
             dibatalkan=log.dibatalkan_pada is not None,
             koreksi_url=(f'/koreksi-persediaan/pembelian-karung/{log.record_id}' if log.table_name == 'packaging_purchases'
                 else f'/koreksi-persediaan/kemas-ulang/{log.record_id}' if log.table_name == 'kemas_ulang'

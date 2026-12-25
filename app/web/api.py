@@ -1362,6 +1362,38 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                  {"name": "no_polisi", "label": "Plat nomor truk", "type": "text", "wajib": True},
                  {"name": "kadar_air", "label": "Kadar air (%, opsional)", "type": "number"},
              ]},
+            {"akses": "admin", "id": "catat_penerimaan_manual_beras",
+             "label": "✍️ Catat penerimaan beras manual (tanpa tiket)",
+             "post": "/api/actions/catat-penerimaan-manual-produk",
+             "kiriman_silo_idempoten": True,
+             "hint": "Hanya untuk truk yang TIDAK punya tiket timbang. Kalau "
+                     "tiketnya ada, terima lewat Barang Masuk supaya stok tidak "
+                     "tercatat dua kali. Langsung jadi stok, dihitung sebagai karung polos 50 kg.",
+             "fields": [
+                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 {"name": "spesifikasi_beras", "label": "Spesifikasi beras", "type": "select",
+                  "options": [["", "— pilih spesifikasi —"], *[[r['kode'],r['nama']] for r in SPEK_BERAS]],
+                  "bawaan": BAWAAN_BERAS.kode if BAWAAN_BERAS else "", "wajib": True},
+                 {"name": "berat_kg", "label": "Berat (kg)", "type": "number", "wajib": True},
+                 {"name": "no_polisi", "label": "Plat nomor truk (opsional)", "type": "text",
+                  "optional": True},
+             ]},
+            {"akses": "admin", "id": "catat_penerimaan_manual_samping",
+             "label": "✍️ Catat penerimaan broken / hasil samping manual (tanpa tiket)",
+             "post": "/api/actions/catat-penerimaan-manual-produk",
+             "kiriman_silo_idempoten": True,
+             "hint": "Hanya untuk truk yang TIDAK punya tiket timbang. Kalau "
+                     "tiketnya ada, terima lewat Barang Masuk supaya stok tidak "
+                     "tercatat dua kali. Langsung jadi stok curah (kg).",
+             "fields": [
+                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 # Diisi dari master hasil samping di bawah, bukan daftar tetap.
+                 {"name": "jenis", "label": "Jenis barang", "type": "select",
+                  "options": [["", "— pilih jenis —"], ["broken", "Broken"]], "wajib": True},
+                 {"name": "berat_kg", "label": "Berat (kg)", "type": "number", "wajib": True},
+                 {"name": "no_polisi", "label": "Plat nomor truk (opsional)", "type": "text",
+                  "optional": True},
+             ]},
             {"akses": "admin", "id": "catat_beras_timbang_masuk", "label": "📦 Terima beras sebagai stok",
              "post": "/api/actions/catat-produk-timbang-masuk",
              "hint": "Spesifikasi mengikuti pilihan di bawah. Kemasan tetap karung putih polos tanpa merek 50 kg.",
@@ -1490,6 +1522,10 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
     async with SessionLocal() as db:
         jenis_samping = await master_samping(db, termasuk_nonaktif=True)
     contoh = next(a for a in actions if a['id'] == 'masukkan_menir_silo')
+    # Broken selalu ditawarkan, sama dengan penerimaan bertiketnya.
+    manual = next(a for a in actions if a['id'] == 'catat_penerimaan_manual_samping')
+    next(f for f in manual['fields'] if f['name'] == 'jenis')['options'] += [
+        [j['kode'], j['nama']] for j in jenis_samping if j['aktif'] and j['kode'] != 'broken']
     for jenis in jenis_samping:
         kode = jenis['kode']
         terima = dict(akses='admin',id='terima_samping_'+kode,
@@ -1539,7 +1575,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
         "wajib":True,"options":[["","— pilih gudang penerima —"]]+[[w.id,w.nama_gudang] for w in daftar_gudang]}
     if len(daftar_gudang)==1:gudang_field['bawaan']=daftar_gudang[0].id
     for aksi in actions:
-        if aksi['id'].startswith('terima_samping_') or aksi['id'] in {'gabah_masuk','catat_pk_luar','catat_beras_timbang_masuk','catat_broken_timbang_masuk','catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk'}:
+        if aksi['id'].startswith('terima_samping_') or aksi['id'] in {'gabah_masuk','catat_pk_luar','catat_beras_timbang_masuk','catat_broken_timbang_masuk','catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk','catat_penerimaan_manual_beras','catat_penerimaan_manual_samping'}:
             aksi['fields'].insert(1,dict(gudang_field))
 
     _lengkapi_formulir_jeda(actions)
@@ -1668,6 +1704,8 @@ _GRUP_AKSI = {
     # tak tenggelam di antara aksi bertiket; dipakai saat integrasi nonaktif.
     "catat_penerimaan_manual_gabah": "Penerimaan manual (tanpa tiket)",
     "catat_penerimaan_manual_pk": "Penerimaan manual (tanpa tiket)",
+    "catat_penerimaan_manual_beras": "Penerimaan manual (tanpa tiket)",
+    "catat_penerimaan_manual_samping": "Penerimaan manual (tanpa tiket)",
 }
 
 # ── Aksi yang dikerjakan DARI KARTU — katalog melewatkannya ──
@@ -1787,6 +1825,7 @@ _ACTION_WH = {
     "hentikan_penyosohan": "g2", "lanjutkan_penyosohan": "g2",
     "catat_pk_luar": "g2", "tolak_pk_luar": "g2", "qc_pk_luar": "g2",
     "catat_penerimaan_manual_gabah": "g1", "catat_penerimaan_manual_pk": "g2",
+    "catat_penerimaan_manual_beras": "g2", "catat_penerimaan_manual_samping": "g2",
     # Inventory: packing & bekatul lahir di Gudang 2. Pembelian karung, harga
     # hasil samping, dan seluruh barang keluar dikelompokkan ke G2 pula —
     # barang jadi memang berdiri di sana, dan dari sanalah ia berangkat.
@@ -3126,6 +3165,14 @@ class PenerimaanManualPkReq(PenerimaanManualReq):
     kadar_air: PersenOpsional = None
 
 
+class PenerimaanManualProdukReq(PenerimaanManualReq):
+    """Dua formulir, satu pintu: formulir beras mengirim spesifikasi, formulir
+    hasil samping mengirim jenis."""
+    jenis: str = Field(default="beras", max_length=20)
+    spesifikasi_beras: str | None = Field(default=None, max_length=20)
+    no_polisi: str | None = None
+
+
 @router.post("/actions/catat-penerimaan-manual-gabah")
 async def act_penerimaan_manual_gabah(req: PenerimaanManualGabahReq,
                                       user: User = Depends(pengguna_aksi)) -> dict:
@@ -3155,6 +3202,38 @@ async def act_penerimaan_manual_gabah(req: PenerimaanManualGabahReq,
     return {"ok": True, "log_id": await _id_jejak(user.id),
             "pesan": f"✓ Gabah *{r.batch.kode_batch}* ({r.batch.kondisi_gabah}) diterima dari "
                      f"{r.supplier.nama_supplier}. Lanjutkan dengan Tempatkan gabah."}
+
+
+@router.post("/actions/catat-penerimaan-manual-produk")
+async def act_penerimaan_manual_produk(req: PenerimaanManualProdukReq,
+                                       user: User = Depends(pengguna_aksi)) -> dict:
+    """Beras, broken, atau hasil samping masuk TANPA tiket; langsung jadi stok."""
+    _require(can_see_financials(user))
+    from app.services.cakupan_fasilitas import pilih_gudang_penerima
+    from app.services.fasilitas import FasilitasError
+    from app.services.jenis_hasil_samping import daftar as master_samping
+    from app.services.penerimaan_produk import catat_manual
+    async with SessionLocal() as db:
+        try:
+            wid = await pilih_gudang_penerima(db, user, req.warehouse_id, legacy="g2")
+        except FasilitasError as exc:
+            raise HTTPException(403, str(exc))
+        if req.jenis == "beras":
+            if not req.spesifikasi_beras:
+                raise HTTPException(400, "Pilih spesifikasi beras.")
+        elif req.jenis not in {"broken", *(j["kode"] for j in await master_samping(db))}:
+            raise HTTPException(400, "Pilih jenis barang yang masih aktif.")
+        try:
+            m, nama, log_id = await catat_manual(
+                db, user=user, warehouse_id=wid, jenis=req.jenis,
+                spesifikasi=req.spesifikasi_beras if req.jenis == "beras" else None,
+                berat_kg=req.berat_kg, nama_supplier=req.nama_supplier,
+                no_polisi=(req.no_polisi or "").strip() or None,
+                kunci_kiriman=req.kunci_kiriman)
+        except Exception as e:  # noqa: BLE001
+            raise _err(e, "Gagal mencatat penerimaan.") from e
+    return {"ok": True, "log_id": log_id,
+            "pesan": f"✓ {nama} dari {m['nama_supplier']} masuk stok: {_rp(m['berat_kg'])} kg."}
 
 
 @router.post("/actions/catat-penerimaan-manual-pk")
@@ -4109,14 +4188,11 @@ async def act_catat_produk_timbang_masuk(
     """Terima beras/broken dari tiket sebagai stok bertumpuk, dengan asal tiket."""
     _require(can_see_financials(user))
     from app.database import input_time
-    from app.models import FinishedGoodsStock
     from app.penggilingan.gudang1.services.timbang_link import (
         TiketSudahDipakai, ambil_tiket, bobot_awal_dari_tiket,
         kunci_tiket_untuk_ditaut)
-    from app.penggilingan.inventory.models import ByproductStock
-    from app.penggilingan.inventory.packaging import find_or_create_sku, get_standard
-    from app.penggilingan.gudang2.service import _g2_warehouse_id
     from app.services.activity_log import log_activity
+    from app.services.penerimaan_produk import tambah_stok
 
     async with SessionLocal() as db:
         from app.services.cakupan_fasilitas import pilih_gudang_penerima
@@ -4143,37 +4219,15 @@ async def act_catat_produk_timbang_masuk(
             from app.penggilingan.gudang1.services.purchase import pesanan_jasa_dari_tiket
             order, _ = await pesanan_jasa_dari_tiket(db, user=user, tiket=ticket)
             jasa_id = order.id
-        now = input_time(None)
-        if kind == "BERAS_MASUK":
-            from app.services.spesifikasi_beras import standar_penerimaan
-            try:
-                standard = await standar_penerimaan(db, req.spesifikasi_beras)
-            except ValueError as exc:
-                raise HTTPException(400, str(exc)) from exc
-            sku = await find_or_create_sku(
-                db, kategori="beras_putih", material_kode="putih", ukuran=50)
-            row = FinishedGoodsStock(
-                product_sku_id=sku.id, rice_quality_standard_id=standard.id,
-                source_type="timbangan", source_id=ticket["id"],
-                jumlah_karung=max(1, int((float(weight) + 49.999) // 50)),
-                berat_total_kg=float(weight), warehouse_id=wid,
-                waktu=now, input_by=user.id, jasa_id=jasa_id,
-                kemasan_mengurangi_stok=False)
-            db.add(row)
-            table, target = "finished_goods_stock", f"{standard.nama} · karung putih polos tanpa merek 50 kg"
-        else:
-            from app.services.jenis_hasil_samping import pastikan_identitas_penerimaan
-            if kind == 'BROKEN_MASUK':
-                await pastikan_identitas_penerimaan(db, 'broken', user=user)
-            jenis_diterima = 'broken' if kind == 'BROKEN_MASUK' else known[kind]['kode']
-            row = ByproductStock(
-                warehouse_id=wid, jenis_produk=jenis_diterima, source_type="timbangan", source_id=ticket["id"],
-                berat_kg=float(weight), tanggal=now.date(), waktu=now,
-                input_by=user.id, jasa_id=jasa_id)
-            db.add(row)
-            table, target = "byproduct_stock", "Broken · karung putih polos tanpa merek 50 kg" if kind == "BROKEN_MASUK" else known[kind]["nama"]
-        await db.flush()
-        await log_activity(db, table_name=table, record_id=row.id, action="INSERT",
+        jenis = {"BERAS_MASUK": "beras", "BROKEN_MASUK": "broken"}.get(kind) or known[kind]["kode"]
+        try:
+            row, target = await tambah_stok(
+                db, user=user, warehouse_id=wid, jenis=jenis, spesifikasi=req.spesifikasi_beras,
+                berat_kg=float(weight), waktu=input_time(None), source_type="timbangan",
+                source_id=ticket["id"], jasa_id=jasa_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        await log_activity(db, table_name=row.__tablename__, record_id=row.id, action="INSERT",
                            changed_by=user.id,
                            # ID tiket tetap terbaca walau baris stok habis.
                            aksi="produk_timbang_masuk",

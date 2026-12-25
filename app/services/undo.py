@@ -38,6 +38,7 @@ from app.models import (
 )
 from app.services.activity_log import log_activity
 from app.database import now_local
+from app.services.penerimaan_produk import AKSI_MANUAL
 
 # Tabel yang tindakannya bisa di-undo.
 _UNDOABLE = {
@@ -72,6 +73,13 @@ _UNDOABLE = {
     # penangan WAJIB tagnya — lihat `_undo_barang_keluar`.
     "outgoing_records",
 }
+
+
+def bisa_dibatalkan(log: ActivityLog) -> bool:
+    """Ada penangannya? Tabel stok barang jadi TIDAK masuk `_UNDOABLE`: hanya
+    baris dari penerimaan manual yang punya jalan kembali, bukan packing atau
+    penerimaan bertiket yang menulis ke tabel yang sama."""
+    return log.table_name in _UNDOABLE or log.aksi in ("akhiri_penyosohan", AKSI_MANUAL)
 
 #: Label ramah per tabel — untuk pesan "belum bisa di-undo" MAUPUN untuk
 #: memberitahu apa yang akan dibatalkan sebelum tombolnya ditekan.
@@ -1305,6 +1313,13 @@ async def _undo_one(db: AsyncSession, log: ActivityLog, *, actor_id=None) -> str
         return await _undo_silo_merge_baris(db, log.record_id)
     if tag == "akhiri_penyosohan":
         return await _undo_akhiri_penyosohan(db, log.record_id)
+    if tag == AKSI_MANUAL:
+        from app.services.penerimaan_produk import batalkan_manual
+        try:
+            return await batalkan_manual(db, tabel=log.table_name, baris_id=log.record_id,
+                                         pelaku_id=actor_id or log.changed_by)
+        except ValueError as e:
+            raise UndoError(str(e)) from e
     if tag == "tutup_silo_sosoh":
         return await _undo_tutup_silo_sosoh(db, log.record_id)
     if tag and tag.startswith("barang_keluar_"):
@@ -1712,7 +1727,7 @@ async def undo_last(
             f"{BATAS_UNDO.total_seconds() / 3600:.0f} jam. "
             "Perbaiki dengan catatan baru, bukan dengan membatalkan yang lama."
         )
-    if log.table_name not in _UNDOABLE and log.aksi != "akhiri_penyosohan":
+    if not bisa_dibatalkan(log):
         raise UndoError(
             f"Tindakan terakhir ({label_tabel(log.table_name)}) "
             "belum bisa dibatalkan otomatis — koreksi lewat admin."
@@ -1755,7 +1770,7 @@ async def sebab_terkunci(db: AsyncSession, log: ActivityLog) -> str | None:
         return "Tindakan ini sudah dibatalkan. Periksa riwayat koreksinya."
     if now_local() - log.waktu_perubahan > BATAS_UNDO:
         return "Lewat batas 48 jam. Mintakan catatan koreksi baru kepada Admin."
-    if log.table_name not in _UNDOABLE and log.aksi != "akhiri_penyosohan":
+    if not bisa_dibatalkan(log):
         return "Jenis tindakan belum mendukung pembatalan otomatis. Mintakan koreksi kepada Admin."
     # Koneksi terpisah memastikan simulasi tidak mengubah objek ORM pemanggil.
     async with db.bind.connect() as koneksi:
