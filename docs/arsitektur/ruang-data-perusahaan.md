@@ -1,9 +1,12 @@
 # Ruang data perusahaan PadiFlow–TeraFlow
 
-Keputusan 14 November 2026: satu pasangan layanan PadiFlow–TeraFlow berbagi
-satu database operasional untuk satu perusahaan. Perusahaan berbeda memakai
+**Berlaku sejak 26 Desember 2026:** PadiFlow dan TeraFlow masing-masing memakai
+database sendiri. Keduanya melayani satu perusahaan dan bertukar data hanya
+lewat API: klaim tiket (`docs/klaim-tiket-teraflow.md`) dan salinan tabel
+(`app/services/salinan/`). Ini menggantikan keputusan 14 November 2026 bahwa
+satu pasangan layanan berbagi satu database. Perusahaan berbeda tetap memakai
 database, pasangan layanan, domain, volume berkas, dan kredensial terpisah.
-HMU tetap pada database lama. Ini bukan penyaringan baris oleh parameter
+PadiFlow HMU tetap pada database lama; TeraFlow HMU yang pindah. Ini bukan penyaringan baris oleh parameter
 `company_id` dan bukan pergantian perusahaan melalui cookie/header pengguna.
 
 Registry Console boleh memuat banyak master perusahaan/lokasi. Baris registry
