@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/static/retur_supplier.css?v={{ VERSI }}&rsp=3">
 <div class="rsp" data-rsp-form-root data-tid="{{ penerimaan.id }}" data-actor="{{ pemilik_draf }}" data-key="{{ kunci }}">
  <a class="rsp-kembali" href="{{ kembali }}">← Kembali ke penerimaan</a>
- <ol class="rsp-tahap" aria-label="Tahap retur"><li aria-current="step">1 Penerimaan</li><li>2 Barang & jumlah</li><li>3 Periksa</li><li>4 Tiket TeraFlow</li></ol>
+ <ol class="rsp-tahap" aria-label="Tahap retur"><li aria-current="step">1 Penerimaan</li><li>2 Barang & jumlah</li><li>3 Periksa</li><li>4 {{ 'Barang keluar' if mandiri else 'Tiket TeraFlow' }}</li></ol>
  <header class="rsp-kepala"><small>Barang Masuk · Retur ke Supplier</small><h1>{{ penerimaan.nama_supplier }}</h1><p>{{ penerimaan.kode }} · Catatan penerimaan sudah diterima</p></header>
  <div class="rsp-pesan" data-rsp-pesan role="alert" hidden></div>
  <button type="button" class="btn" data-rsp-status hidden>Periksa status pengajuan</button>
@@ -39,7 +39,7 @@
    <div class="rsp-actions"><button class="btn" type="button" data-rsp-back="1">Kembali</button><button class="btn btn--utama" type="submit">Periksa pengajuan →</button></div>
   </form>
  </section>
- <section data-rsp-stage="3" hidden><h2 tabindex="-1">Periksa pengajuan retur</h2><div class="rsp-grid"><div class="rsp-stack"><section class="rsp-kartu"><h2>Barang yang akan dikembalikan</h2><div data-rsp-review></div></section><section class="rsp-kartu"><h2>Alasan & catatan</h2><p data-rsp-reason></p><p data-rsp-note></p></section><p class="rsp-peringatan">Pengajuan belum mencatat barang keluar. Saldo dan hubungan penerimaan diperiksa kembali saat disimpan.</p></div><aside>{% include '_retur_supplier_sumber.html' %}</aside></div><div class="rsp-actions"><button class="btn" type="button" data-rsp-back="2">Ubah pengajuan</button><button class="btn btn--utama" type="button" data-rsp-save>Simpan pengajuan & pilih tiket</button></div></section>
+ <section data-rsp-stage="3" hidden><h2 tabindex="-1">Periksa pengajuan retur</h2><div class="rsp-grid"><div class="rsp-stack"><section class="rsp-kartu"><h2>Barang yang akan dikembalikan</h2><div data-rsp-review></div></section><section class="rsp-kartu"><h2>Alasan & catatan</h2><p data-rsp-reason></p><p data-rsp-note></p></section><p class="rsp-peringatan">Pengajuan belum mencatat barang keluar. Saldo dan hubungan penerimaan diperiksa kembali saat disimpan.</p></div><aside>{% include '_retur_supplier_sumber.html' %}</aside></div><div class="rsp-actions"><button class="btn" type="button" data-rsp-back="2">Ubah pengajuan</button><button class="btn btn--utama" type="button" data-rsp-save>{{ "Simpan pengajuan" if mandiri else "Simpan pengajuan & pilih tiket" }}</button></div></section>
  {% endif %}
  <p class="rsp-catatan">Pengajuan tidak mengurangi stok fisik. Pengurangan stok hanya melalui pemeriksaan dan konfirmasi barang keluar. Tidak ada jurnal pembelian atau transaksi Kledo otomatis.</p>
  <noscript>Aktifkan JavaScript untuk pemeriksaan pengajuan bertahap. Membuka halaman ini tidak mengubah data.</noscript>

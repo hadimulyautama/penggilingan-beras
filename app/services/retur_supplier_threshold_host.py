@@ -23,6 +23,23 @@ def enabled():
     return os.environ.get(FLAG) == '1'
 
 
+async def _aturan(db, rec):
+    """Aturan tiket yang dibekukan untuk pengajuan ini, atau None."""
+    ruang = RuangData.lingkungan()
+    if ruang is None:
+        return None
+    return await db.scalar(text("""SELECT rule FROM retur_supplier_threshold_snapshot
+        WHERE company_id=:company AND flow='return_out' AND process_namespace='retur_supplier'
+        AND process_id=:process"""), {'company': ruang.company_id, 'process': rec.id})
+
+
+async def diizinkan(db, rec):
+    """Boleh diperiksa tanpa tiket: fitur ambang aktif, atau pengajuan dibuat
+    saat integrasi mati. Dibaca dari snapshot, bukan sakelar sekarang, supaya
+    koreksinya tetap bisa sesudah integrasi menyala lagi."""
+    return enabled() or await _aturan(db, rec) == 'standalone'
+
+
 async def _scope(db, effective):
     # Recheck the persisted fence in this SAME session, even outside app startup.
     ruang = RuangData.lingkungan(wajib=True)
@@ -37,7 +54,8 @@ async def _scope(db, effective):
 
 
 async def capture_new(db, rec, user):
-    if not enabled():
+    from app.services import mode_timbang
+    if not enabled() and not await mode_timbang.mandiri(db):
         return
     from app.services import retur_supplier as source
     effective = await source.pelaku(db, user, tulis=True)
@@ -107,7 +125,7 @@ def _rust_context(effective, bound):
 
 
 async def decide(db, rec, effective, *, bound, rows, weight, previous):
-    if not enabled():
+    if not await diizinkan(db, rec):
         raise ValueError('Hubungkan tiket Retur ke Supplier terlebih dahulu.')
     ruang = await _scope(db, effective)
     if (bound['company_id'] != ruang.company_id or bound['record_id'] != rec.id
@@ -136,7 +154,9 @@ async def inspection_available(db, rec, user):
     A new, scoped frozen record can be inspected. The Rust decision still runs
     on actual quantities before any verification or stock write. No lazy capture.
     """
-    if not enabled() or rec.timbangan_transaksi_id is not None or rec.wajib_manual or rec.status != 'diajukan':
+    if rec.timbangan_transaksi_id is not None or rec.wajib_manual or rec.status != 'diajukan':
+        return False
+    if not await diizinkan(db, rec):
         return False
     from app.services import retur_supplier as source
     effective = await source.pelaku(db, user)

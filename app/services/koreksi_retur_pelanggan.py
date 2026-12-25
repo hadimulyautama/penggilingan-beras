@@ -218,9 +218,8 @@ async def rencana(db,ident,user,req,*,lock=False):
         quantity[x['asal']['id']]=format(value,'f')
     muatan=None;tiket_stamp=None
     if receipt.dasar_bobot_lokal and (changed or clean['aksi']=='batal'):
-        from app.services import ticket_process_policy as policy
-        import os
-        if os.environ.get(policy.FLAG)!='1':raise ValueError('Perubahan stok retur lokal sementara dihentikan; catatan dan status tetap dapat dibaca.')
+        from app.services.retur_lokal import diizinkan
+        if not await diizinkan(db,rincian):raise ValueError('Perubahan stok retur lokal sementara dihentikan; catatan dan status tetap dapat dibaca.')
     if clean['aksi']=='batal':
         muatan=[]
     elif changed:

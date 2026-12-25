@@ -24,7 +24,7 @@
 </section>
 {% endif %}
 <section class="retur-asal__panel"><h2>Tindakan saat ini</h2>
-{% if not terkunci %}{{ dt.taut('barang','Koreksi rincian' if rincian else 'Isi barang & pilih tiket') }}{% endif %}
+{% if not terkunci %}{{ dt.taut('barang','Koreksi rincian' if rincian else 'Isi barang yang diterima' if mandiri else 'Isi barang & pilih tiket') }}{% endif %}
 {% if terkunci %}<p>Catatan terkunci. Rincian historis tetap dapat dilihat.</p>{% endif %}
 {% if rincian and not terkunci %}
 <form action="/retur/pengajuan/{{ rincian.id }}/verifikasi" method="post" data-retur-form>
@@ -44,13 +44,15 @@
 <input type="hidden" name="_csrf" value="{{ CSRF }}">
 {% if rincian %}<input type="hidden" name="pengajuan_id" value="{{ rincian.id }}">{% endif %}
 <div class="retur-form-layout"><fieldset {% if terkunci %}disabled{% endif %} class="retur-asal__panel">
-<legend>Tiket dan rincian penerimaan</legend>
-<input type="hidden" name="intent_id" value="{{ intent_id }}"><label for="tiket-retur">{{ "Tiket RTP · sesuai kebijakan bobot retur" if lokal_boleh else "Tiket RTP wajib dipilih" }}</label>
+<legend>{{ 'Rincian penerimaan' if mandiri and lokal_boleh else 'Tiket dan rincian penerimaan' }}</legend>
+<input type="hidden" name="intent_id" value="{{ intent_id }}">{% if mandiri and lokal_boleh %}{% if not terkunci %}<p id="tiket-retur" role="status">Integrasi Pos Timbang tidak aktif; tiket tidak diperlukan. Isi jumlah yang benar-benar diterima. Stok bertambah saat disimpan.</p>{% endif %}
+{% else %}<label for="tiket-retur">{{ "Tiket RTP · sesuai kebijakan bobot retur" if lokal_boleh else "Tiket RTP wajib dipilih" }}</label>
 <select class="retur-asal__tiket" name="tiket_id" id="tiket-retur" {% if not lokal_boleh %}required{% endif %}>
 <option value="">{{ "Tanpa tiket jika kebijakan retur mengizinkan" if lokal_boleh else "Pilih tiket retur pelanggan ini" }}</option>
 {% for t in tickets %}<option value="{{ t.id }}" {% if tiket_terpilih|string == t.id|string %}selected{% endif %}>{{ t.kode }} · {{ t.nomor_polisi or 'Plat belum dicatat' }} · {{ 'Menunggu timbang kedua' if t.status_tiket == 'TERBUKA' else 'Selesai ditimbang' }}</option>{% endfor %}
 </select>
 {% if not tickets and not terkunci and not lokal_boleh %}<p role="status">Belum ada tiket RTP aktif yang tersedia untuk pelanggan ini. Buat tiket di Pos Timbang terlebih dahulu.</p>{% endif %}
+{% if mandiri and not terkunci %}<p role="status">Integrasi Pos Timbang tidak aktif. Bila tiket ini belum selesai ditimbang, batalkan pengajuan lalu ajukan ulang tanpa tiket.</p>{% endif %}{% endif %}
 <h2>Barang yang benar-benar dikirim</h2>
 {% if not aktual_aktif %}<p role="status">Retur sebagian barang kemasan sementara tidak tersedia. Data yang sudah diterima tetap dapat dibaca.</p>{% endif %}
 <p>Isi 0 untuk barang yang tidak dikembalikan. Pengajuan yang masih menunggu pemeriksaan ikut mengurangi sisa yang dapat diajukan.</p>
@@ -71,8 +73,8 @@
 </div>{% endfor %}
 <p><label for="catatan-retur">Catatan penerimaan</label><textarea id="catatan-retur" name="catatan" maxlength="500">{{ isian.get('catatan','') if isian is not none else rincian.catatan or '' if rincian else '' }}</textarea></p>
 {% if rincian %}<p><label for="alasan-koreksi">Alasan koreksi data</label><textarea id="alasan-koreksi" name="alasan" maxlength="500" required>{{ isian.get('alasan','') if isian is not none else '' }}</textarea></p>{% endif %}
-<p>Data timbang diubah melalui Pos Timbang sesuai hak akses. Menyimpan rincian saat tiket terbuka belum menambah stok. Tara digunakan sebagai toleransi pencocokan bobot, tanpa memotong berat rincian.</p>
-{% if not terkunci %}<div class="retur-asal__aksi"><button class="btn" type="submit">{{ 'Simpan koreksi rincian' if rincian else 'Simpan pengajuan retur' }}</button></div>{% endif %}
+{% if not (mandiri and lokal_boleh) %}<p>Data timbang diubah melalui Pos Timbang sesuai hak akses. Menyimpan rincian saat tiket terbuka belum menambah stok. Tara digunakan sebagai toleransi pencocokan bobot, tanpa memotong berat rincian.</p>{% endif %}
+{% if not terkunci %}<div class="retur-asal__aksi"><button class="btn" type="submit">{{ 'Simpan koreksi rincian' if rincian else 'Terima retur ke stok' if mandiri else 'Simpan pengajuan retur' }}</button></div>{% endif %}
 </fieldset><aside class="retur-form-summary"><h2>Retur pelanggan ini</h2><p>{{ pelanggan_asal }} · {{ asal.kode }}</p><p>Jumlah retur mengikuti item asal ini. Batas memperhitungkan pengajuan lain; koreksi tidak menghitung pengajuan ini dua kali.</p><h3>{{ 'Pemeriksaan pengajuan tersimpan' if rincian else 'Pemeriksaan setelah disimpan' }}</h3><p>Perubahan isian diperiksa oleh server saat disimpan; angka pemeriksaan tersimpan di bawah belum mewakili perubahan yang belum disimpan.</p>{% include '_retur_perbandingan.html' %}<p>Belum ada stok bertambah saat menunggu timbang kedua atau koreksi. Penerimaan yang sah dicatat tepat sekali.</p></aside></div></form>
 </div>
 {{ dt.buka('tiket') }}<section class="retur-asal__panel"><h2>Tiket retur</h2>{% include '_retur_tiket_fakta.html' %}</section><section class="retur-asal__panel"><h2>Pencocokan bobot</h2>{% include '_retur_perbandingan.html' %}</section></div>

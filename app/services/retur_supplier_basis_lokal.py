@@ -8,7 +8,7 @@ from app.services import retur_supplier as sumber
 from hmu_identitas.ruang_data import RuangData
 
 LOCAL = 'padi_lokal_v1'
-from app.services.retur_supplier_threshold_host import decide as _official_port, enabled
+from app.services.retur_supplier_threshold_host import decide as _official_port, diizinkan
 
 class VerifiedLocalDecision:
     __slots__ = ('_bound','_basis')
@@ -21,12 +21,12 @@ class VerifiedLocalDecision:
 def local(snap):
     return isinstance(snap,dict) and snap.get('basis_jenis') == LOCAL
 
-def require_port():
-    if _official_port is None or not enabled():
+async def require_port(db,rec):
+    if _official_port is None or not await diizinkan(db,rec):
         raise ValueError('Hubungkan tiket Retur ke Supplier terlebih dahulu.')
 
 async def prepare(db,rec,user,*,operation,rows,source_basis,version,previous=None,history_manual=False,weight='bobot_kg'):
-    require_port()
+    await require_port(db,rec)
     if operation not in ('prepare','correct_quantity','metadata','cancel') or weight not in ('bobot_kg','bobot_baru'):
         raise ValueError('Jenis pemeriksaan lokal tidak sah.')
     # Canonical active/effective role is re-read using the WRITER's session.

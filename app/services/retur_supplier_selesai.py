@@ -124,7 +124,7 @@ async def _siapkan_pemeriksaan(db,identitas,user,jumlah):
     # dikirim secara eksplisit untuk mencegah pewarisan hak pengaju lama.
     local_attempt = t is None and rec.timbangan_transaksi_id is None
     if local_attempt:
-        lokal.require_port()
+        await lokal.require_port(db,rec)
         calc,nilai,tara=await _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user)
         final=None
     else:

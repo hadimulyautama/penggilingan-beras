@@ -111,10 +111,11 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
                 b.update(jumlah=nilai.get(str(b['id']),b['jumlah']),catatan=isian.get(f"catatan_item_{b['id']}",b['catatan']),jumlah_karung=isian.get(f"karung_{b['id']}",b['jumlah_karung']),kemasan_id=isian.get(f"kemasan_{b['id']}",b['kemasan_id']))
                 b.update(bentuk=isian.get(f"bentuk_{b['id']}",b['bentuk']),
                          berat_aktual=isian.get(f"berat_aktual_{b['id']}",b['berat_aktual']))
-        from app.services import ticket_process_policy as policy
+        from app.services import mode_timbang, ticket_process_policy as policy
         # Explicit persisted integration mode, never inferred from remote availability.
         lokal_boleh=False;fetch_tickets=True
-        if os.environ.get(policy.FLAG)=='1' and not is_customer_read(request) and (not rincian or rincian.timbangan_transaksi_id is None):
+        mandiri=not is_customer_read(request) and await mode_timbang.mandiri(db)
+        if (mandiri or os.environ.get(policy.FLAG)=='1') and not is_customer_read(request) and (not rincian or rincian.timbangan_transaksi_id is None):
             try:co=await policy.authorize(db,akun.user)
             except PermissionError as exc:raise HTTPException(403,str(exc)) from None
             lokal_boleh=True
@@ -130,6 +131,9 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
                 AND r.outgoing_record_id IS NOT NULL AND r.id IS DISTINCT FROM :rid)
             ORDER BY t.id DESC
         '''), {'pid': asal.pelanggan_id, 'rid': pengajuan_id})).mappings().all() if fetch_tickets else []
+        if mandiri:
+            # Hanya tiket yang sudah terpasang; tiket lain tidak ditawarkan.
+            tickets = [t for t in tickets if rincian and t['id'] == rincian.timbangan_transaksi_id]
         logs = (await db.scalars(select(ReturPemeriksaanLog).where(
             ReturPemeriksaanLog.retur_rincian_id == pengajuan_id).order_by(
             ReturPemeriksaanLog.id.desc()))).all() if pengajuan_id else []
@@ -158,7 +162,7 @@ async def formulir(request: Request, pengiriman_id: int | None = None,
         nama_item=nama, kemasan_gabah=kemasan_gabah, manual_siap=manual_siap,
         pelanggan_asal=pelanggan_asal,
         gagal=getattr(request.state,'retur_gagal',None) or request.query_params.get('gagal'), pesan=request.query_params.get('pesan'),
-        isian=isian,lokal_boleh=lokal_boleh,intent_id=intent_id,
+        isian=isian,lokal_boleh=lokal_boleh,mandiri=mandiri,intent_id=intent_id,
         tiket_terpilih=isian.get('tiket_id') if isian is not None else rincian.timbangan_transaksi_id if rincian else request.query_params.get('tiket'),
         aktual_aktif=layanan.RETUR_AKTUAL_AKTIF,
         terkunci=bool(rincian and (rincian.customer_return_id or rincian.status_pemeriksaan == 'dibatalkan'
@@ -204,7 +208,8 @@ async def simpan(request: Request, pengiriman_id: int, akun=Depends(butuh_akun))
         # mengalihkan ke GET yang membuang jumlah, catatan, dan alasan koreksi.
         request.state.retur_isian=form;request.state.retur_gagal=str(exc)
         return await formulir(request,pengiriman_id=pengiriman_id,pengajuan_id=pengajuan_id,akun=akun)
-    alamat=f'/retur/pengajuan/{pengajuan_id}?pesan=Pengajuan%20retur%20tersimpan.'
+    pesan='Retur diterima ke stok.' if rincian.customer_return_id else 'Pengajuan retur tersimpan.'
+    alamat=f'/retur/pengajuan/{pengajuan_id}?pesan={quote(pesan)}'
     if request.headers.get('accept')=='application/json':
         return JSONResponse({'ok':True,'alamat':alamat,'pengajuan_id':pengajuan_id})
     return redirect(alamat)
