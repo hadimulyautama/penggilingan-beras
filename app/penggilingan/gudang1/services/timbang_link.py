@@ -872,7 +872,7 @@ async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int, *, diterima: bool
     from app.services import klaim_tiket, klien_timbangan
     pemakai = "penerimaan" if diterima else "penolakan"
     try:
-        galat = await klaim_tiket.sebelum(db, tid, pemakai)
+        await klaim_tiket.sebelum(db, tid, pemakai)
     except klaim_tiket.BelumPasti as e:
         raise TiketBelumPasti(str(e)) from e
     except klien_timbangan.DitolakTimbangan as e:
@@ -898,7 +898,7 @@ async def kunci_tiket_untuk_ditaut(db: AsyncSession, tid: int, *, diterima: bool
     if diterima and await mode_timbang.mandiri(db):
         raise TiketTidakDipakai(mode_timbang.PESAN_TERIMA_MANUAL)
     try:
-        await klaim_tiket.sahkan(db, tid, pemakai, galat)
+        await klaim_tiket.sahkan(db, tid, pemakai)
     except klaim_tiket.BelumPasti as e:
         raise TiketBelumPasti(str(e)) from e
 

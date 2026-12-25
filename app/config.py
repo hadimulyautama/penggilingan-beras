@@ -116,8 +116,9 @@ class Settings(BaseSettings):
     teraflow_api_url: str = ""
     teraflow_internal_token: str = ""
     teraflow_api_timeout: float = 8.0
-    # Cara Barang Masuk memakai tiket; lihat app/services/klaim_tiket.py.
-    klaim_masuk: Literal['langsung', 'berdampingan', 'api'] = 'langsung'
+    # `langsung` hanya berlaku selama basis datanya masih satu dengan TeraFlow;
+    # sesudah terpisah klaim selalu wajib. Lihat app/services/klaim_tiket.py.
+    klaim_masuk: Literal['langsung', 'api'] = 'langsung'
 
     # Kapasitas tumpukan PK Gudang 2. 0 = TANPA BATAS — keputusan pemilik
     # 12 September 2026: tumpukan Gudang 2 tidak dibatasi. Angka > 0 kembali

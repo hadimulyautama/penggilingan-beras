@@ -1,21 +1,18 @@
 """Klaim tiket timbang: satu truk, satu catatan stok, di alur mana pun.
 
-Kunci baris tiket di basis data bersama hanya menjaga selama basis datanya
-bersama. Klaim menjaga sesudahnya. Kunci baris itu TETAP dipakai di sini:
-sesudah dipisah ia mengunci salinan tiket milik PadiFlow, dan tetap
-mengurutkan dua petugas PadiFlow yang menekan simpan bersamaan.
+Tiketnya milik TeraFlow; yang ada di sini salinannya. Kunci baris salinan itu
+mengurutkan dua petugas PadiFlow yang menekan simpan bersamaan, sedangkan
+klaim yang memastikan tiketnya masih sah dan belum dipakai.
 
 Berlaku untuk Barang Masuk, Barang Keluar, dan Retur. Transfer PK dan siklus
 muat tidak mengajukan: tiketnya dibuat TeraFlow khusus untuk perjalanan itu,
 jadi tak ada yang bisa memperebutkannya. Pemakaiannya tetap dilaporkan.
 
-Tiga cara (`KLAIM_MASUK`), satu per layanan sehingga satu per perusahaan:
-
-  langsung      klaim tidak diajukan lebih dulu; pemakaiannya dilaporkan
-                sesudahnya.
-  berdampingan  klaim dicoba dan bedanya dicatat, tetapi petugas tidak pernah
-                ditahan olehnya.
-  api           tanpa klaim yang sah, catatannya tidak disimpan.
+Tanpa klaim yang sah, catatannya tidak disimpan. Pengecualiannya hanya
+instalasi yang basis datanya masih satu dengan TeraFlow dan belum menyetel
+`KLAIM_MASUK=api`: di sana kunci baris tiketnya sendiri yang menjaga, dan
+pemakaiannya dilaporkan sesudahnya. Begitu basis datanya terpisah, klaim
+wajib apa pun isi variabelnya (`wajib`).
 
 Janji yang dijaga: paling buruk tiketnya TERTAHAN sebentar, tidak pernah
 tercatat dua kali. Klaim dilepas hanya sesudah dibuktikan, di bawah kunci
@@ -42,12 +39,10 @@ from app.services import pelaku_kini, pemakaian_tiket
 
 log = logging.getLogger(__name__)
 
-LANGSUNG, BERDAMPINGAN, API = "langsung", "berdampingan", "api"
+LANGSUNG, API = "langsung", "api"
 #: Penerimaan yang gagal sesudah klaim (isian salah, layar ditutup) diberi
 #: waktu dicoba lagi dengan klaim yang sama sebelum tiketnya dilepas.
 TENGGANG = timedelta(minutes=2)
-#: Batas petugas menunggu saat klaim baru dicoba berdampingan.
-SABAR = 4.0
 
 MASUK = ("penerimaan", "penolakan")
 PUTUS = ("Pos Timbang belum bisa dihubungi, jadi penerimaan ini BELUM dicatat. Coba lagi sebentar. "
@@ -193,37 +188,30 @@ async def _klaim_yatim(klaim: dict) -> bool:
     return hasil["hasil"].get(k.kunci) == "ok"
 
 
-async def sebelum(db: AsyncSession, tid: int, pemakai: str) -> str | None:
-    """Pintu dari `kunci_tiket_untuk_ditaut`. → galat berdampingan, atau None.
-
-    Dalam mode `api` penolakannya dilempar; `berdampingan` mengembalikannya
-    sebagai teks untuk dicatat bila penerimaannya ternyata tetap jadi.
-    """
-    if settings.klaim_masuk == LANGSUNG:
-        return None
-    from app.services import mode_timbang
-    # Integrasi mati atau tiketnya memang sudah dipakai: pemeriksaan lama di
-    # bawah sudah punya jawaban yang lebih jelas daripada TeraFlow.
-    if await mode_timbang.mandiri(db) or await pemakaian_tiket.baca(db, tid) is not None:
-        return None
+async def wajib(db: AsyncSession) -> bool:
+    """Apakah tiket harus diklaim lebih dulu sebelum dicatat?"""
     if settings.klaim_masuk == API:
-        await pegang(tid, pemakai)
-        return None
-    try:
-        await asyncio.wait_for(pegang(tid, pemakai), SABAR)
-    except tf.DitolakTimbangan as e:
-        return f"{e.kode}: {e.pesan}"
-    except (BelumPasti, asyncio.TimeoutError):
-        return "TeraFlow tidak terjangkau"
-    except Exception as e:  # noqa: BLE001
-        log.exception("Klaim berdampingan tiket %s gagal", tid)
-        return type(e).__name__
-    return None
+        return True
+    from app.services.salinan import layanan
+    # Mencatat dari salinan tanpa bertanya bisa memakai tiket yang sudah batal.
+    return await layanan.terpisah(db)
 
 
-async def sahkan(db: AsyncSession, tid: int, pemakai: str, galat: str | None) -> None:
+async def sebelum(db: AsyncSession, tid: int, pemakai: str) -> None:
+    """Pintu dari `kunci_tiket_untuk_ditaut`. Penolakannya dilempar."""
+    if not await wajib(db):
+        return
+    from app.services import mode_timbang
+    # Integrasi mati atau tiketnya memang sudah dipakai: pemeriksaan sesudah
+    # ini sudah punya jawaban yang lebih jelas daripada TeraFlow.
+    if await mode_timbang.mandiri(db) or await pemakaian_tiket.baca(db, tid) is not None:
+        return
+    await pegang(tid, pemakai)
+
+
+async def sahkan(db: AsyncSession, tid: int, pemakai: str) -> None:
     """Dalam transaksi catatannya, sesudah tiketnya terkunci dan terbukti bebas."""
-    if settings.klaim_masuk == LANGSUNG:
+    if not await wajib(db):
         return
     from app.services import mode_timbang
     if await mode_timbang.mandiri(db):
@@ -231,18 +219,11 @@ async def sahkan(db: AsyncSession, tid: int, pemakai: str, galat: str | None) ->
     n = (await db.execute(update(KlaimTiket).where(
         KlaimTiket.tiket_id == tid, KlaimTiket.status == DIPEGANG, KlaimTiket.pemakai == pemakai)
         .values(status=MENCATAT, diubah=func.now(), coba_lagi=func.now()))).rowcount
-    if n:
-        _susulkan(db, tid)
-        return
-    if settings.klaim_masuk == API:
+    if not n:
         # Pekerja latar keburu melepasnya. Menyimpan sekarang berarti
         # menyimpan tanpa klaim.
         raise BelumPasti(BERUBAH)
-    if await _hidup(db, tid) is not None:
-        return  # permintaannya belum terjawab; pekerja latar yang menuntaskan
-    db.add(KlaimTiket(kunci=str(uuid.uuid4()), tiket_id=tid, pemakai=pemakai, status=SELISIH,
-                      galat=galat or "Klaim tidak didapat", **_kolom_pelaku()))
-    await db.flush()
+    _susulkan(db, tid)
 
 
 async def ikat(db: AsyncSession, tid: int, pemakai: str, galat: type[Exception] = ValueError) -> None:
@@ -251,12 +232,12 @@ async def ikat(db: AsyncSession, tid: int, pemakai: str, galat: type[Exception] 
     Tiket yang sudah tertaut dilewati: menyimpan ulang pengajuan yang sama
     sah, dan pemanggilnya punya pesan sendiri untuk tiket milik catatan lain.
     """
-    if settings.klaim_masuk == LANGSUNG or await pemakaian_tiket.baca(db, tid) is not None:
+    if not await wajib(db) or await pemakaian_tiket.baca(db, tid) is not None:
         return
     try:
-        sebab = await sebelum(db, tid, pemakai)
+        await sebelum(db, tid, pemakai)
         await db.execute(_KUNCI_TIKET, {"tid": tid})
-        await sahkan(db, tid, pemakai, sebab)
+        await sahkan(db, tid, pemakai)
     except BelumPasti as e:
         raise galat(str(e)) from e
     except tf.DitolakTimbangan as e:
@@ -449,12 +430,12 @@ async def _lepas_yatim() -> None:
 async def _cocokkan() -> None:
     """Bila semuanya sudah tersampaikan, minta TeraFlow membandingkan jumlahnya.
 
-    Hanya dalam cara `api`: di cara lain pemakaian bisa tercatat sebelum
-    TeraFlow tahu, jadi penjaganya belum boleh bersandar pada klaim.
+    Hanya bila klaim wajib: selain itu pemakaian bisa tercatat sebelum
+    TeraFlow tahu.
     """
-    if settings.klaim_masuk != API:
-        return
     async with database.SessionLocal() as db:
+        if not await wajib(db):
+            return
         n = dict((await db.execute(select(KlaimTiket.status, func.count()).group_by(KlaimTiket.status))).all())
     if any(n.get(s) for s in (DIMINTA, MENCATAT, MELEPAS)):
         return
@@ -529,7 +510,8 @@ async def ringkasan() -> str:
         basis = await db.scalar(_BASIS)
         s = await db.scalar(select(SambunganTeraflow.nilai).where(
             SambunganTeraflow.nama == "keadaan", SambunganTeraflow.waktu > func.now() - timedelta(minutes=2)))
-    return (f"{settings.klaim_masuk}; selesai={n.get(SELESAI, 0)}; "
+        cara = API if await wajib(db) else LANGSUNG
+    return (f"{cara}; selesai={n.get(SELESAI, 0)}; "
             f"tertunda={sum(n.get(s, 0) for s in (DIMINTA, DIPEGANG, MENCATAT, MELEPAS))}; "
             f"macet={macet}; selisih={n.get(SELISIH, 0)}; "
             f"basis-padiflow={basis}; sambungan={s or _sebab_diam()}")

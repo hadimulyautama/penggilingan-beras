@@ -36,7 +36,7 @@ async def test_perubahan_terkirim_tanpa_harga_dan_kursor_tidak_melewati_transaks
     assert {"harga_per_kg", "total_harga"} <= set(KIRIM["outgoing_items"].lewati)
 
 
-async def test_perintah_akun_langsung_selama_satu_basis_lalu_dititipkan_sesudah_terpisah(pg, monkeypatch):
+async def test_perintah_akun_selalu_dititipkan_tabel_akunnya_tidak_disentuh(pg, monkeypatch):
     kirim = []
     async def _kirim():
         kirim.append(1)
@@ -51,9 +51,9 @@ async def test_perintah_akun_langsung_selama_satu_basis_lalu_dititipkan_sesudah_
         await db.execute(text("INSERT INTO timbangan_akun (id, username, nama, role, password_hash, status, perangkat_kode, "
                               "token_version) VALUES (1, 'pos', 'Pos', 'PETUGAS', 'x', 'aktif', 'US', 1)"))
         await db.commit()
-    assert tuple(await putus()) == (2, 0) and not kirim
+    assert tuple(await putus()) == (1, 0) and not kirim  # belum ada TeraFlow yang tersambung
     await pisahkan(pg)
-    assert tuple(await putus()) == (2, 1)
+    assert tuple(await putus()) == (1, 1)
     await asyncio.sleep(0)
     assert kirim
 

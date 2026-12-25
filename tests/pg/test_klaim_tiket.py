@@ -19,6 +19,7 @@ from app.models.klaim_tiket import KlaimTiket
 from app.penggilingan.gudang1.services.purchase import create_purchase_batch_dari_timbang
 from app.penggilingan.gudang2 import service as g2
 from app.services import klaim_tiket, klien_timbangan, mode_timbang, undo
+from app.services.salinan import layanan
 from tests.pg.test_masuk_detail_timbang import contoh  # noqa: F401
 
 pytestmark = pytest.mark.asyncio
@@ -186,14 +187,14 @@ async def test_ditinggal_lalu_dilepas_pekerja_dan_batal_lalu_terima_lagi(pg, con
     assert await keadaan(pg, contoh) == (1, ["dilepas", "dilepas", "mencatat"])
 
 
-@pytest.mark.parametrize("cara,panggil,status", [("langsung", 0, []), ("berdampingan", 1, ["diminta"])])
-async def test_selain_api_tidak_pernah_menahan_petugas(pg, contoh, tf, monkeypatch, cara, panggil, status):  # noqa: F811
-    monkeypatch.setattr(settings, "klaim_masuk", cara)
+async def test_klaim_wajib_sesudah_basis_terpisah_walau_setelannya_langsung(pg, contoh, tf, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "klaim_masuk", "langsung")
+    async with pg() as db:
+        assert not await klaim_tiket.wajib(db)
+    async def terpisah(_):
+        return True
+    monkeypatch.setattr(layanan, "terpisah", terpisah)
     tf.putus = True
-    await terima(pg, contoh)
-    assert (tf.jumlah, await keadaan(pg, contoh)) == (panggil, (1, status))
-    if status:
-        tf.putus = False
-        await tuakan(pg)
-        await klaim_tiket.sekali()
-        assert await keadaan(pg, contoh) == (1, ["selesai"])
+    with pytest.raises(ValueError, match="BELUM dicatat"):
+        await terima(pg, contoh)
+    assert (await keadaan(pg, contoh))[0] == 0
