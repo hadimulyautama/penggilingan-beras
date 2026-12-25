@@ -1,7 +1,9 @@
 # Peta pemisahan database PadiFlow–TeraFlow
 
 25 Desember 2026. Dibaca dari kode live: PadiFlow `1b4e7b9d`, TeraFlow `70a8e27`.
-Data produksi tidak dibaca.
+Data produksi tidak dibaca. Bagian "Yang masih menyilang" diperiksa ulang pada PadiFlow `9fbcb02c`.
+
+Urutan kerja, API pengganti, dan cara pindahnya ada di [rencana-pemisahan-database.md](rencana-pemisahan-database.md).
 
 ## Ringkasan
 
@@ -34,7 +36,7 @@ Dijaga oleh `tests/pg/test_masuk_mode_mandiri.py`. Barang keluar, retur, dan Tra
 
 | Kelompok | Tabel | Pemilik |
 |---|---|---|
-| Timbang | 20 tabel `timbangan_*`: tiket, muatan, penimbangan, foto, cetak, pemeriksaan, audit, tara, sopir, akun pos | TeraFlow |
+| Timbang | 21 tabel `timbangan_*`: tiket, muatan, penimbangan, foto, cetak, pemeriksaan, audit, tara, sopir, akun pos | TeraFlow |
 | Produksi | Sekitar 88 tabel: penerimaan, QC, proses, stok, pengiriman, retur, jasa, transfer | PadiFlow |
 | Master | supplier, pelanggan, merek, ukuran dan bahan kemasan, standar mutu, gudang, silo | PadiFlow; TeraFlow memegang salinan baca |
 | Tara kemasan | `kemasan_tara` | TeraFlow (diputuskan). Sekarang tabelnya masih milik PadiFlow |
@@ -48,15 +50,20 @@ Dijaga oleh `tests/pg/test_masuk_mode_mandiri.py`. Barang keluar, retur, dan Tra
 | Arah | Yang ditulis | Lokasi |
 |---|---|---|
 | PadiFlow → TeraFlow | Mengisi pelanggan pada tiket armada | `app/services/barang_keluar.py:741` |
-| PadiFlow → TeraFlow | Menutup paksa tiket PK luar yang ditolak | `app/penggilingan/gudang1/services/timbang_link.py:894` |
+| PadiFlow → TeraFlow | Menutup paksa tiket PK luar yang ditolak | `app/penggilingan/gudang1/services/timbang_link.py:916` |
 | PadiFlow → TeraFlow | Reset sandi, mengaktifkan akun, memutus sesi | `app/services/console_bantuan.py` |
 | PadiFlow → TeraFlow | Tiket contoh untuk mode uji | `app/services/data_uji.py:190` |
 | TeraFlow → PadiFlow | Mengubah tara kemasan | `app/timbangan/kemasan_tara.py` |
 | TeraFlow → bersama | Membuat pengguna dan akun saat menautkan | `app/timbangan/identitas_tautan.py:156` |
+| TeraFlow → bersama | Mengganti sandi dan versi sesi akun bersama dari "Akun saya" | `app/timbangan/service.py:4037` |
+| TeraFlow → bersama | Indeks proses pada setiap tiket (`proses_terpadu`), dari Python dan Rust. Dibaca Kantor lewat `/internal/produksi/proses` | `app/timbangan/service.py:115`, `simpan_kedua_process.sql` |
+| TeraFlow → bersama | Catatan pemakaian untuk pemantauan Console | `hmu_identitas/monitoring.py` |
 
 ### 2. Mengunci tiket lintas aplikasi
 
 PadiFlow mengunci baris tiket saat mencatat pengiriman, siklus, koreksi, dan Transfer PK. Kunci ini mencegah stok tercatat dua kali. Sesudah dipisah, kunci seperti ini tidak ada lagi, jadi harus diganti nomor versi tiket dan kunci kiriman yang unik.
+
+Penjaga di TeraFlow ikut terdampak. `tautan_produksi.py` memeriksa tabel penerimaan milik PadiFlow; bila tabel itu kosong karena databasenya berbeda, tiket yang stoknya sudah masuk dianggap bebas dan boleh dibatalkan. Sudah dibuktikan di database uji.
 
 ### 3. Membaca langsung
 
@@ -67,7 +74,7 @@ PadiFlow mengunci baris tiket saat mencatat pengiriman, siklus, koreksi, dan Tra
 ### 4. Ikatan di database
 
 - 5 ikatan dari tabel PadiFlow ke TeraFlow: 3 ke tiket, 2 ke kendaraan.
-- Sedikitnya 13 ikatan dari tabel TeraFlow ke master, akun, jasa, dan penerimaan.
+- 14 ikatan dari tabel TeraFlow: 9 ke master, 2 ke akun, 1 ke jasa, 2 ke penerimaan.
 - Satu fungsi bukti retur (`check_local_return_proof`) menyebut tabel timbang.
 - Setiap transaksi memeriksa identitas perusahaan di `setelan_pabrik`, jadi database TeraFlow yang baru perlu baris identitas yang sama.
 
@@ -98,4 +105,4 @@ Setiap langkah bisa dirilis sendiri dan tidak mengubah kerja harian.
 
 ## Cara percobaan
 
-Database uji dibuat dengan `alembic upgrade head` PadiFlow saja, integrasi dimatikan, enam jenis barang diterima secara manual, dan tiga tiket masuk dibiarkan terbuka. Semua alamat baca dibuka sebagai Admin; alamat bernomor dicoba dengan nomor 1 dan 2. Uji mode mandiri untuk barang masuk, pengiriman, retur, dan Transfer PK dijalankan di database yang sama. Sisi TeraFlow disimpulkan dari kode dan ujinya, bukan dari percobaan yang sama.
+Database uji dibuat dengan `alembic upgrade head` PadiFlow saja, integrasi dimatikan, enam jenis barang diterima secara manual, dan tiga tiket masuk dibiarkan terbuka. Semua alamat baca dibuka sebagai Admin; alamat bernomor dicoba dengan nomor 1 dan 2. Uji mode mandiri untuk barang masuk, pengiriman, retur, dan Transfer PK dijalankan di database yang sama. Percobaan yang sama untuk sisi TeraFlow ada di dokumen rencana.
