@@ -296,7 +296,12 @@ async def batalkan(db,*,pid,user,alasan):
     if j.status!='dalam_perjalanan' or j.tiket_id is not None:raise PengirimanError('Pengiriman sudah mempunyai hasil timbang; pembatalan terpisah ditahan.')
     columns=await db.run_sync(lambda d:{c['name'] for c in inspect(d.connection()).get_columns('timbangan_transaksi')})
     ticket=await db.scalar(text('SELECT id FROM timbangan_transaksi WHERE pengiriman_pk_id=:id LIMIT 1'),{'id':pid}) if 'pengiriman_pk_id' in columns else None
-    if ticket is not None:raise PengirimanError('Pengiriman sudah memiliki tiket; periksa melalui jejak timbang, tidak membebaskan muatan diam-diam.')
+    # Integrasi mati: hasil timbang tidak akan datang lagi, sehingga muatan akan
+    # tertahan selamanya. Stok belum pernah berpindah, dan `sinkron` menolak
+    # perjalanan yang dibatalkan, jadi transfer ulang tidak tercatat dua kali.
+    from app.services import mode_timbang
+    tanpa_timbang=ticket is not None and await mode_timbang.mandiri(db)
+    if ticket is not None and not tanpa_timbang:raise PengirimanError('Pengiriman sudah memiliki tiket; periksa melalui jejak timbang, tidak membebaskan muatan diam-diam.')
     j.status='dibatalkan';j.alasan=alasan.strip();j.diputus_oleh=user.id
     await db.flush()
     ids=list((await db.scalars(select(PengirimanPkItem.permintaan_id).where(PengirimanPkItem.pengiriman_id==pid))).all())
@@ -304,7 +309,7 @@ async def batalkan(db,*,pid,user,alasan):
         allocated=await terpakai(db,r.id);r.berat_kirim_kg=allocated
         r.status='dikirim' if allocated>0 else 'disetujui'
 
-    await _jejak(db,j,user,'batal',j.alasan);await db.commit();return dict(ok=True)
+    await _jejak(db,j,user,'batal',j.alasan+(f' (tiket timbang #{ticket} tidak dipakai; integrasi Pos Timbang tidak aktif)' if tanpa_timbang else ''));await db.commit();return dict(ok=True)
 
 async def tutup_sisa(db,*,rid,user,alasan):
     """Batasi penutupan administratif ke sisa yang belum berangkat.

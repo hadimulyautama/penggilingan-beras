@@ -32,7 +32,7 @@ from hmu_core.proses_db import ProsesTerpadu
 async def perusahaan_integrasi(request: Request):
     if not integrasi_sah(request.headers):
         raise HTTPException(403, 'Sambungan PadiFlow–TeraFlow berbeda perusahaan. Hubungi pengelola sistem.')
-    if request.url.path.startswith(('/internal/pengiriman/','/internal/retur/','/internal/retur-supplier/','/internal/masuk/')):
+    if request.url.path.startswith(('/internal/pengiriman/','/internal/retur/','/internal/retur-supplier/','/internal/masuk/','/internal/pk/')):
         from hmu_identitas.produk import integrasi_lokal,ProdukDitolak
         async with SessionLocal() as db:
             try:await integrasi_lokal(db)

@@ -1419,8 +1419,9 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
              "post": "/api/actions/tolak-pk-luar",
              "hint": "PK yang datang tidak diterima — kembali ke truknya. Satu-satunya "
                      "yang wajib diisi alasannya; jenis PK & kadar air tak ditanya, "
-                     "sebab PK yang ditolak tak pernah jadi stok. Tiket timbangnya "
-                     "ikut ditutup otomatis sebagai \"truk pergi\", dengan alasan ini.",
+                     "sebab PK yang ditolak tak pernah jadi stok. Selama "
+                     "integrasi Pos Timbang aktif, tiket timbangnya ikut ditutup otomatis "
+                     "sebagai \"truk pergi\", dengan alasan ini.",
              "fields": [
                  {"name": "timbangan_transaksi_id", "label": "Tiket timbang PK yang masih aktif",
                   "type": "remote", "source": "/api/actions/timbang-pk-aktif",
@@ -4384,7 +4385,8 @@ async def act_tolak_pk_luar(req: TolakPkLuarReq, user: User = Depends(pengguna_a
             raise _err(e, "Gagal mencatat penolakan PK luar.")
     bstr = f"{float(r.rejection.berat_kg):g} kg" if r.rejection.berat_kg else "bobot belum diketahui"
     nopol = r.rejection.no_polisi_truk or "-"
-    ekor = ("" if r.tiket_ditutup else
+    ekor = (" (tiket timbangnya diselesaikan di TeraFlow)" if r.tiket_dibiarkan else
+           "" if r.tiket_ditutup else
            " (tiket timbangnya sudah selesai sendiri — tak disentuh)")
     pesan = (f"⛔ PK luar *{r.rejection.kode}* ditolak — {r.pihak_nama}, {bstr}, "
              f"truk {nopol}. {req.alasan.strip()}{ekor}")
