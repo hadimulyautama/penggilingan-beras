@@ -481,6 +481,11 @@ def _medan_unit_transfer(tahap):
     ]
 
 
+#: Pilihan tiket MASUK pada formulir penerimaan bertiket.
+SUMBER_TIKET_MASUK = {"/api/actions/timbang-masuk-aktif", "/api/actions/timbang-pk-aktif",
+                      "/api/actions/produk-timbang-masuk-aktif"}
+
+
 @router.get("/actions/menu")
 async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Katalog induk yang sama; tiap aksi membawa izin peran efektif."""
@@ -1600,8 +1605,16 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                 {"name": "alasan", "label": "Alasan dan dasar koreksi", "type": "text"}]})
 
     from app.services.cakupan_fasilitas import pilihan_gudang
+    from app.services import mode_timbang
     async with SessionLocal() as db:
         daftar_gudang = await pilihan_gudang(db,user)
+        tanpa_pos_timbang = await mode_timbang.mandiri(db)
+    if tanpa_pos_timbang:
+        # Tanpa ini pilihan yang kosong tetap menyuruh orang menunggu tiket.
+        for aksi in actions:
+            for isian in aksi.get('fields', ()):
+                if isian.get('source','').split('?')[0] in SUMBER_TIKET_MASUK:
+                    isian['kosong'] = mode_timbang.PESAN_TERIMA_MANUAL
     gudang_field={"name":"warehouse_id","label":"Gudang penerima","type":"select",
         "wajib":True,"options":[["","— pilih gudang penerima —"]]+[[w.id,w.nama_gudang] for w in daftar_gudang]}
     if len(daftar_gudang)==1:gudang_field['bawaan']=daftar_gudang[0].id
