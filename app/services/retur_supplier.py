@@ -217,6 +217,8 @@ async def hubungkan(db, *, user, identitas, tiket_id):
         if rec.timbangan_transaksi_id:
             if rec.timbangan_transaksi_id!=tiket_id:raise ValueError('Tiket sudah terhubung; penggantian diam-diam tidak diperbolehkan.')
             return rec
+        from app.services import mode_timbang
+        if await mode_timbang.mandiri(db):raise ValueError(mode_timbang.PESAN_TAUTAN_RETUR)
         data=await periksa(db,rec.penerimaan_tiket_id,user,
             [dict(kunci=x.kunci_sumber,jumlah=str(x.jumlah)) for x in items],
             rec.alasan,rec.catatan,kunci=True,kecuali=rec.id)

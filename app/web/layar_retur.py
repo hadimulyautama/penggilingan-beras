@@ -31,12 +31,8 @@ def _boleh(akun) -> bool:
 
 async def _siapkan(db, sebelum: int | None = None, *, scope=None):
     """Data layar: tiket retur belum dicatat, SKU valid, dan penerimaan terakhir."""
-    from app.services import ticket_process_policy as policy
-    import os
-    standalone=False
-    if os.environ.get(policy.FLAG)=='1':
-        co=await policy.company(db)
-        standalone=not bool(await db.scalar(text("SELECT aktif FROM hmu_company_integrations WHERE company_id=:co AND kode='padiflow_teraflow'"),{'co':co}))
+    from app.services import mode_timbang
+    standalone=await mode_timbang.mandiri(db)
     tickets = (await db.execute(text("""
         SELECT t.id, t.kode, t.tanggal, t.pelanggan_id,
                COALESCE(p.nama_pelanggan, t.pihak_nama, 'Pelanggan tidak tercatat') AS pelanggan,
@@ -226,8 +222,11 @@ async def terima_retur(request: Request, akun=Depends(butuh_akun)):
     except (ValueError, InvalidOperation) as exc:
         return redirect(_pesan_url("/retur", "gagal", str(exc)))
 
+    from app.services import mode_timbang
     async with SessionLocal() as db:
         try:
+            if await mode_timbang.mandiri(db):
+                raise ValueError(mode_timbang.PESAN_TAUTAN_RETUR)
             ticket = (await db.execute(text("""
                 SELECT t.id, t.kode, t.pelanggan_id,
                        COALESCE(p.nama_pelanggan, t.pihak_nama) AS pelanggan,

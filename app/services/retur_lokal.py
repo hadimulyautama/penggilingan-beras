@@ -25,9 +25,17 @@ async def replay(db,co,key,actor,source,payload):
 async def record_intent(db,co,key,rincian,payload):
     await db.execute(text('INSERT INTO return_in_local_intent(company_id,request_id,actor_id,outgoing_record_id,payload,retur_rincian_id) VALUES(:co,CAST(:key AS uuid),:actor,:source,CAST(:payload AS jsonb),:rid)'),dict(co=co,key=key,actor=rincian.input_by,source=rincian.outgoing_record_id,payload=json.dumps(payload),rid=rincian.id))
 
+async def diizinkan(db,rincian):
+    """Retur tanpa tiket boleh ditulis: fitur ambang aktif, atau retur ini
+    memang dicatat saat integrasi mati. Aturannya dibaca dari snapshot, bukan
+    sakelar sekarang, supaya koreksinya tetap bisa sesudah integrasi menyala."""
+    if os.environ.get(policy.FLAG)=='1':return True
+    _,snapshot=await policy.read(db,'retur_rincian',rincian.id,'return_in')
+    return snapshot['rule']=='standalone'
+
 async def result(db,rincian,muatan,*,actor):
     from app.peran import can_see_financials
-    if os.environ.get(policy.FLAG)!='1':raise ValueError('Penulisan retur lokal sementara dihentikan. Periksa status penerimaan yang sama.')
+    if not await diizinkan(db,rincian):raise ValueError('Penulisan retur lokal sementara dihentikan. Periksa status penerimaan yang sama.')
     if not actor or not can_see_financials(actor):raise ValueError('Bukti retur lokal hanya dapat diperiksa pengguna berwenang.')
     co=await policy.authorize(db,actor)
     if rincian.timbangan_transaksi_id is not None or rincian.wajib_manual:raise ValueError('Kewajiban tiket atau pemeriksaan lama tidak boleh dilepas.')

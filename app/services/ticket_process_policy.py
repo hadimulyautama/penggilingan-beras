@@ -32,9 +32,10 @@ async def authorize(db,user):
         return co
     except SQLAlchemyError:
         raise PolicyUnavailable('Kebijakan tiket belum dapat dipastikan. Pencatatan tidak dilanjutkan.') from None
-async def prepare_creation(db,user):
+async def prepare_creation(db,user,*,mandiri=False):
     # Existing/default-OFF writers freeze legacy rules through the DB trigger.
-    if os.environ.get(FLAG)!='1':return
+    # mandiri: integrasi mati, pemicu DB sendiri yang membekukan 'standalone'.
+    if os.environ.get(FLAG)!='1' and not mandiri:return
     await authorize(db,user)
     await db.execute(text("SELECT set_config('padiflow.threshold_capture','current',true)"))
 

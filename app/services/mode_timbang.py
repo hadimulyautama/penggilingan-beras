@@ -12,6 +12,8 @@ from hmu_identitas.ruang_data import RuangData
 
 PESAN_TAUTAN = ("Integrasi Pos Timbang tidak aktif, jadi tiket timbang tidak dapat ditautkan. "
                 "Kosongkan pilihan tiket; isi nomor polisi langsung pada pengiriman.")
+PESAN_TAUTAN_RETUR = ("Integrasi Pos Timbang tidak aktif, jadi tiket timbang tidak dapat ditautkan. "
+                      "Lanjutkan retur berdasarkan jumlah barang yang sebenarnya.")
 ALASAN_TANPA_TIKET = "Integrasi Pos Timbang tidak aktif; ditutup berdasarkan jumlah aktual yang dimuat."
 
 

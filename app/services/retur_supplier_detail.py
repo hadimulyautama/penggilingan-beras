@@ -23,7 +23,8 @@ async def detail(db, identitas, user):
     audit=(await db.execute(text('''SELECT l.action,l.aksi,l.alasan_perubahan,l.new_value,
             l.waktu_perubahan,u.nama FROM activity_logs l LEFT JOIN users u ON u.id=l.changed_by
             WHERE l.table_name='retur_supplier' AND l.record_id=:id ORDER BY l.id'''),{'id':rec.id})).mappings().all()
-    return dict(pemeriksaan_lokal=pemeriksaan_lokal,rec=rec,items=items,pengaju=pengaju.nama if pengaju else 'Tidak tercatat',tiket=t,
+    from app.services import mode_timbang
+    return dict(mandiri=await mode_timbang.mandiri(db),pemeriksaan_lokal=pemeriksaan_lokal,rec=rec,items=items,pengaju=pengaju.nama if pengaju else 'Tidak tercatat',tiket=t,
                 total_kg=bobot,total_karung=sum(int(x.jumlah) for x in items if x.satuan=='karung'),
                 total_curah_kg=sum((x.bobot_kg for x in items if x.satuan=='kg'),layanan.D(0)),
                 hasil_kg=final,selisih_kg=layanan.D(final)-bobot if final is not None else None,
@@ -31,6 +32,8 @@ async def detail(db, identitas, user):
 
 
 async def kandidat(db, rec):
+    from app.services import mode_timbang
+    if await mode_timbang.mandiri(db):return []
     rows=(await db.execute(text('''SELECT t.id,t.kode,t.nomor_polisi,t.status_tiket,t.status_transaksi,
           r.id AS pengajuan_id FROM timbangan_transaksi t
           LEFT JOIN retur_supplier r ON r.timbangan_transaksi_id=t.id

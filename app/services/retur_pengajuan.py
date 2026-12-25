@@ -279,7 +279,7 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
     pelaku = await db.get(User, pelaku_id)
     if not pelaku or pelaku.status != 'aktif' or not can_see_financials(pelaku):
         raise ValueError('Pengajuan retur hanya dapat disimpan oleh pengguna berwenang.')
-    from app.services import ticket_process_policy as policy, retur_lokal
+    from app.services import mode_timbang, ticket_process_policy as policy, retur_lokal
     local=tiket_id is None
     co=None
     from app.services.cakupan_fasilitas import boleh_objek
@@ -292,13 +292,14 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
     # Same lock order as Shipping/receiver: balance -> identity -> policy.
     if local or os.environ.get(policy.FLAG)=='1':
         co=await policy.authorize(db,pelaku)
+    mandiri=await mode_timbang.mandiri(db)
     if local:
         if pengajuan_id:raise ValueError('Koreksi penerimaan lokal dilakukan melalui catatan penerimaan yang sama.')
         key=retur_lokal.intent_key(intent_id)
         payload=retur_lokal.intent_payload(jumlah=jumlah,catatan=catatan,catatan_item=catatan_item,kemasan_item=kemasan_item,karung_item=karung_item,bentuk_item=bentuk_item)
         previous=await retur_lokal.replay(db,co,key,pelaku_id,pengiriman_id,payload)
         if previous is not None:return previous
-        if os.environ.get(policy.FLAG)!='1':raise ValueError('Pencatatan retur lokal baru belum aktif.')
+        if os.environ.get(policy.FLAG)!='1' and not mandiri:raise ValueError('Pencatatan retur lokal baru belum aktif.')
     asal = await kunci_asal(db, pengiriman_id)
     rincian = None
     sebelum = None
@@ -311,6 +312,9 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
         if not alasan or not alasan.strip() or len(alasan) > 500:
             raise ValueError('Isi alasan koreksi, maksimal 500 karakter.')
         sebelum = cuplikan(rincian)
+    # Tiket yang sudah terpasang sebelum integrasi dimatikan tetap boleh dituntaskan.
+    if not local and mandiri and (rincian is None or rincian.timbangan_transaksi_id != tiket_id):
+        raise ValueError(mode_timbang.PESAN_TAUTAN_RETUR)
     tiket = await kunci_tiket(db, tiket_id, asal.pelanggan_id) if not local else None
     pemakai = await db.scalar(select(ReturRincian).where(
         ReturRincian.timbangan_transaksi_id == tiket_id)) if not local else None
@@ -339,7 +343,7 @@ async def simpan(db, *, pengiriman_id, tiket_id, jumlah, pelaku_id,
     if catatan and len(catatan) > 500:
         raise ValueError('Catatan maksimal 500 karakter.')
     if rincian is None:
-        await policy.prepare_creation(db,pelaku)
+        await policy.prepare_creation(db,pelaku,mandiri=local and mandiri)
         rincian = ReturRincian(outgoing_record_id=asal.id,
             timbangan_transaksi_id=tiket_id, muatan=muatan, input_by=pelaku_id,
             wajib_manual=False)

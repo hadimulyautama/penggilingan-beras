@@ -98,7 +98,7 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
     snap['efektif_sebelum']=[dict(item_id=i.id,**nilai[i.id],warehouse_id=i.warehouse_id,kunci=i.kunci_sumber) for i in items]
     if jenis!='jumlah':
         if local_basis:
-            lokal.require_port()
+            await lokal.require_port(db,rec)
             snap['tiket_terkini']=None
         else:
             current=await s.tiket(db,rec.timbangan_transaksi_id,kunci=True)
@@ -127,7 +127,7 @@ async def _rencana(db,*,identitas,user,jenis,jumlah=None,keterangan='',keberadaa
         if asal['supplier_id']!=rec.supplier_id:raise ValueError('Supplier penerimaan asal berubah. Periksa relasi sebelum koreksi.')
         opts={x['kunci']:x for x in opsi};original={a.item_id:a for a in (await db.scalars(select(A).where(A.item_id.in_(byid)))).all()}
         if local_basis:
-            lokal.require_port()
+            await lokal.require_port(db,rec)
             t=None;final=None
         else:
             t=await s.tiket(db,rec.timbangan_transaksi_id,kunci=True);s.syarat_tiket(t,rec)
