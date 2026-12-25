@@ -711,6 +711,8 @@ async def _armada_dari_tiket(db: AsyncSession, tid: int, pelanggan_id: int | Non
     from app.services.pilihan_tiket_armada import tiket_terikat_siklus
     if await tiket_terikat_siklus(db,[tid]):
         raise BarangKeluarError("Tiket sudah terikat siklus muat resmi; gunakan verifikasi siklus yang sama, jangan tautkan ulang lewat formulir lama.")
+    from app.services import klaim_tiket
+    await klaim_tiket.ikat(db, tid, "pengiriman", BarangKeluarError)
     tiket = (await db.execute(text("""
         SELECT id,kode,arah,status_transaksi,status_tiket,nomor_polisi,
                pelanggan_id,pihak_nama,timbang1_kg
@@ -737,12 +739,10 @@ async def _armada_dari_tiket(db: AsyncSession, tid: int, pelanggan_id: int | Non
         raise BarangKeluarError("Tiket lama sudah digantikan pada pengiriman asal. Gunakan tiket aktif atau periksa koreksi pengiriman; jangan menautkannya lagi.")
     # Identitas pelanggan berasal dari perintah, setelah tiket dipastikan bebas.
     if pelanggan_id is not None:
-        await db.execute(text("""
-        UPDATE timbangan_transaksi
-        SET pelanggan_id=:pid, pihak_nama=(
-            SELECT nama_pelanggan FROM pelanggan WHERE id=:pid)
-        WHERE id=:tid
-        """), {"pid": pelanggan_id, "tid": tid})
+        # Tiketnya milik TeraFlow, jadi TeraFlow yang mengisinya.
+        nama = await db.scalar(text("SELECT nama_pelanggan FROM pelanggan WHERE id=:pid"), {"pid": pelanggan_id})
+        if tiket["pelanggan_id"] is None:
+            await klaim_tiket.suruh(db, tid, "pengiriman", {"pelanggan_id": pelanggan_id, "pelanggan": nama})
     return tiket
 
 
@@ -2136,6 +2136,8 @@ async def _tiket_keluar(db: AsyncSession, tid: int) -> tuple[float, str]:
     from app.services.pilihan_tiket_armada import tiket_terikat_siklus
     if await tiket_terikat_siklus(db,[int(tid)]):
         raise BarangKeluarError("Tiket sudah terikat siklus muat resmi; verifikasi melalui siklus yang sama.")
+    from app.services import klaim_tiket
+    await klaim_tiket.ikat(db, int(tid), "pengiriman", BarangKeluarError)
 
     status = (await db.execute(text("SELECT status_tiket FROM timbangan_transaksi WHERE id=:id FOR UPDATE"),
                                {"id": int(tid)})).scalar_one_or_none()

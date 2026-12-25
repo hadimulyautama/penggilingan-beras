@@ -19,6 +19,8 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
 
+from app.models.klaim_tiket import KlaimTiket
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -126,12 +128,12 @@ async def test_ditolak_tercatat_tutup_paksa_dan_tak_jadi_stok(pg, admin, pemasok
         assert intake is None
 
     async with pg() as db:
-        tiket = await _status_tiket(db, tid)
-    assert tiket["status_tiket"] == "DITUTUP_PAKSA"
-    assert "Kadar air jauh di atas ambang" in tiket["alasan"]
-    assert "PK ditolak di produksi" in tiket["alasan"]
-    # `_kosongkan_hasil` ikut diterapkan — truk ini tak pernah "selesai timbang".
-    assert tiket["netto"] is None
+        # Tiketnya milik TeraFlow: penutupannya dititipkan, bukan ditulis dari sini.
+        assert (await _status_tiket(db, tid))["status_tiket"] == "TERBUKA"
+        k = await db.scalar(select(KlaimTiket).where(KlaimTiket.tiket_id == tid))
+        assert (k.pemakai, k.status) == ("penolakan", "mencatat")
+        assert k.perintah == {"tutup_paksa": "PK ditolak di produksi: "
+                              "Kadar air jauh di atas ambang, truk ditolak di pintu gudang."}
 
 
 async def test_alasan_wajib_diisi(pg, admin, pemasok):

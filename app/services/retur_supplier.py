@@ -218,6 +218,8 @@ async def hubungkan(db, *, user, identitas, tiket_id):
         await keluar._kunci_saldo_keluar(db)
         rec,items=await ambil(db,identitas,user,kunci=True)
         if rec.status!='diajukan':raise ValueError('Pengajuan sudah dibatalkan.')
+        from app.services import klaim_tiket
+        await klaim_tiket.ikat(db,tiket_id,'retur_supplier')
         t=await tiket(db,tiket_id,kunci=True);syarat_tiket(t,rec)
         lain=await db.scalar(select(ReturSupplier.id).where(ReturSupplier.timbangan_transaksi_id==tiket_id,ReturSupplier.id!=rec.id))
         if lain:raise ValueError('Tiket sudah digunakan pengajuan retur lain, termasuk riwayat batal.')
