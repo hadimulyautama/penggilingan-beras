@@ -2444,6 +2444,29 @@ async def pelanggan_ada_barang_jasa(user: User = Depends(pengguna_aksi)) -> list
     return out
 
 
+@router.get("/actions/titipan-jasa")
+async def titipan_jasa(user: User = Depends(pengguna_aksi)) -> list[dict]:
+    """Pemilik untuk titipan tanpa tiket: pesanan berjalan lalu pelanggan.
+
+    Digabung jadi SATU daftar supaya pesanan milik pelanggan lain tak mungkin
+    terpilih, dan supaya orang yang mengetik nama pelanggan langsung melihat
+    pesanannya yang masih berjalan sebelum membuka yang baru. Pesanan
+    didahulukan karena layarnya hanya menampilkan delapan saran."""
+    pelanggan = await pelanggan_kledo(user)
+    from app.models import Jasa, Pelanggan
+    from app.models.jasa import BERJALAN
+
+    async with SessionLocal() as db:
+        pesanan = (await db.execute(
+            select(Jasa.id, Jasa.kode, Pelanggan.nama_pelanggan)
+            .join(Pelanggan, Pelanggan.id == Jasa.pelanggan_id)
+            .where(Jasa.status == BERJALAN).order_by(Jasa.id.desc()))).all()
+    return [*({"value": f"jasa:{i}", "label": f"{nama} · lanjutkan {kode}"}
+              for i, kode, nama in pesanan),
+            *({"value": f"pelanggan:{p['value']}", "label": f"{p['label']} · pesanan baru"}
+              for p in pelanggan)]
+
+
 @router.get("/actions/jasa-berjalan")
 async def jasa_berjalan(user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Pesanan jasa yang masih berjalan — untuk `tutup_jasa`/`batalkan_jasa`.

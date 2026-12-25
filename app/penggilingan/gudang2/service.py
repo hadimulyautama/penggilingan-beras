@@ -772,13 +772,15 @@ async def create_pk_purchase(
     jenis_pk: str | None = None, kadar_air: float | None = None,
     no_polisi: str | None = None, tanggal: date | None = None, jam: time | None = None,
     warehouse_id: int | None = None, kunci_kiriman: str | None = None,
+    titipan: dict | None = None,
 ) -> PkPurchaseResult:
     """Catat PK dari luar yang MASUK (Gudang 2). PK yang masuk = PASTI diterima
     (tak ada penolakan). Selanjutnya catat KUALITAS bila diperlukan.
     Verifikasi harga sudah tidak dikerjakan melalui PadiFlow.
 
     `kunci_kiriman`: lihat `gudang1…purchase.create_purchase_batch` — tanpa
-    tiket, kunci inilah yang menahan satu truk tercatat dua kali.
+    tiket, kunci inilah yang menahan satu truk tercatat dua kali. `titipan`
+    juga sama: barang jasa milik pelanggan, tanpa pemasok.
 
     Master §2: input PK dari luar = STAFF/ADMIN saja (bukan operator).
     Wajib: supplier, berat, plat truk, jenis PK (ks/kl/campuran/semi_ks).
@@ -787,7 +789,7 @@ async def create_pk_purchase(
         raise Gudang2Error(
             "🔒 Input PK dari luar (+ QC) hanya bisa dilakukan oleh Staff/Admin."
         )
-    if not nama_supplier:
+    if titipan is None and not nama_supplier:
         raise Gudang2Error("Sebutkan supplier PK-nya, contoh: `beli PK dari pak andi 5 ton`")
     if not berat_kg:
         raise Gudang2Error("Sebutkan berat PK-nya (mis. `5 ton`).")
@@ -801,15 +803,27 @@ async def create_pk_purchase(
         await buku.antre_kiriman(db, kunci_kiriman)
         ada = await _pk_batch_dari_kunci(db, kunci_kiriman)
         if ada is not None:
-            pemasok = await db.get(Supplier, ada.supplier_id)
-            return PkPurchaseResult(batch=ada, supplier_nama=pemasok.nama_supplier,
-                                    supplier_created=False)
+            pemasok = await db.get(Supplier, ada.supplier_id) if ada.supplier_id else None
+            pesanan = await db.get(Jasa, ada.jasa_id) if ada.jasa_id else None
+            return PkPurchaseResult(
+                batch=ada, supplier_created=False,
+                supplier_nama=pemasok.nama_supplier if pemasok else f"JASA {pesanan.kode}")
     now = input_time(tanggal, jam)  # BackdateError bila di masa depan
     try:
         armada = await armada_dari_nomor_polisi(db, no_polisi)
     except ValueError as e:
         raise Gudang2Error(str(e)) from e
-    supplier, created = await find_or_create_supplier(db, nama_supplier)
+    supplier, created, jasa_ini, jasa_baru, pelanggan = None, False, None, False, None
+    if titipan is None:
+        supplier, created = await find_or_create_supplier(db, nama_supplier)
+        sebut = supplier.nama_supplier
+    else:
+        from app.penggilingan.gudang1.services.purchase import pesanan_jasa_manual
+        try:
+            jasa_ini, jasa_baru, pelanggan = await pesanan_jasa_manual(db, user=user, **titipan)
+        except ValueError as e:
+            raise Gudang2Error(str(e)) from e
+        sebut = f"JASA {jasa_ini.kode} {pelanggan}"
     kode = await next_pk_purchase_code(db, now.date())
     plat = armada.nomor_polisi if armada else no_polisi
     e = None
@@ -817,8 +831,13 @@ async def create_pk_purchase(
         e = await buku.catat(
             db, jenis=PK_LUAR_MASUK, pelaku_id=user.id, kunci_kiriman=kunci_kiriman, waktu=now,
             muatan={"warehouse_id": warehouse_id, "kode_batch": kode,
-                    "timbangan_transaksi_id": None, "supplier_id": supplier.id,
-                    "nama_supplier": supplier.nama_supplier, "jasa_id": None,
+                    "timbangan_transaksi_id": None,
+                    "supplier_id": supplier.id if supplier else None,
+                    "nama_supplier": supplier.nama_supplier if supplier else None,
+                    "jasa_id": jasa_ini.id if jasa_ini else None,
+                    "jasa_kode": jasa_ini.kode if jasa_ini else None,
+                    "pelanggan_id": jasa_ini.pelanggan_id if jasa_ini else None,
+                    "nama_pelanggan": pelanggan,
                     "berat_kg": berat_kg, "sumber_berat": "manual", "jenis_pk": jenis,
                     "kadar_air": kadar_air, "no_polisi": plat,
                     "tanggal": now.date(), "waktu": now})
@@ -827,7 +846,8 @@ async def create_pk_purchase(
                                "Buka formulir baru untuk mencatat lagi.")
     batch = PkPurchaseBatch(
         warehouse_id=warehouse_id, peristiwa_id=e.id if e else None,
-        kode_batch=kode, supplier_id=supplier.id, berat_total_kg=berat_kg,
+        kode_batch=kode, supplier_id=supplier.id if supplier else None,
+        jasa_id=jasa_ini.id if jasa_ini else None, berat_total_kg=berat_kg,
         no_polisi_truk=plat,
         jenis_pk=jenis, kadar_air_awal_persen=kadar_air,
         armada_id=armada.id if armada else None,
@@ -839,15 +859,17 @@ async def create_pk_purchase(
     await db.flush()
     if e is not None:
         e.proyeksi.pk_purchase_batch_id = batch.id
+        if jasa_baru:
+            jasa_ini.peristiwa_id = e.id
     await log_activity(
         db, table_name="pk_purchase_batches", record_id=batch.id, action="INSERT",
         changed_by=user.id,
-        new_value=f"{kode} | {supplier.nama_supplier} | {berat_kg:.0f}kg PK luar",
+        new_value=f"{kode} | {sebut} | {berat_kg:.0f}kg PK luar",
     )
     await create_notification(
         db, tipe="verifikasi_pk_luar",
         pesan=(
-            f"🟡 PK luar {kode} ({supplier.nama_supplier}, {label_bobot(berat_kg)} kg) MASUK "
+            f"🟡 PK luar {kode} ({sebut}, {label_bobot(berat_kg)} kg) MASUK "
             "— periksa penerimaan dan catat hasil QC bila diperlukan."
         ),
         target_role="admin", prioritas="kuning",
@@ -855,8 +877,7 @@ async def create_pk_purchase(
     )
     await db.commit()
     await db.refresh(batch)
-    return PkPurchaseResult(batch=batch, supplier_nama=supplier.nama_supplier,
-                            supplier_created=created)
+    return PkPurchaseResult(batch=batch, supplier_nama=sebut, supplier_created=created)
 
 
 async def create_pk_purchase_dari_timbang(

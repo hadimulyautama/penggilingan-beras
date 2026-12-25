@@ -1668,4 +1668,15 @@ Tabel stoknya tak punya kolom pemasok/plat; keduanya di muatan peristiwa.
 Jejaknya bertag `produk_manual_masuk`, JANGAN `produk_timbang_masuk` (bukti
 tiket diterima). Bisa dibatalkan 48 jam selama stoknya utuh; tabelnya sengaja
 tidak masuk `_UNDOABLE` supaya packing tak ikut bisa dibatalkan.
+
+Titipan jasa menyusul (masih hari yang sama): SATU formulir untuk semua jenis,
+`catat_penerimaan_manual_jasa`, memakai ketiga penulis di atas dengan parameter
+`titipan` (`pelanggan_id` = pesanan baru, `jasa_id` = menambah pesanan
+berjalan). JANGAN membuat pemasok dari nama pelanggan. Pemilik dipilih dari
+satu daftar (`/actions/titipan-jasa`) supaya pesanan orang lain tak bisa
+terpilih. Pesanan dikunci sampai barangnya tersimpan, dan ikut dibatalkan bila
+penerimaan terakhirnya dibatalkan (`jasa.batalkan_bila_kosong`, dipakai juga
+oleh gabah dan PK bertiket). Beras/hasil samping titipan kini dihitung
+`pernah_ada_barang`; di nota dan tab Penerimaan pelanggan ia dibaca dari
+peristiwanya. Yang BERTIKET belum masuk "Dibawa" di nota.
 Uji: `tests/pg/test_penerimaan_manual.py`.

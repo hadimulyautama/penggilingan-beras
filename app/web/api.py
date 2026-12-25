@@ -1394,6 +1394,33 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                  {"name": "no_polisi", "label": "Plat nomor truk (opsional)", "type": "text",
                   "optional": True},
              ]},
+            # SATU formulir untuk semua jenis, bukan empat kembaran: pemilik dan
+            # pesanannya sama, dan satu truk titipan bisa membawa jenis apa pun.
+            {"akses": "admin", "id": "catat_penerimaan_manual_jasa",
+             "label": "✍️ Catat titipan jasa manual (tanpa tiket)",
+             "post": "/api/actions/catat-penerimaan-manual-jasa",
+             "kiriman_silo_idempoten": True,
+             "hint": "Barang MILIK PELANGGAN, bukan pembelian. Hanya untuk truk "
+                     "yang TIDAK punya tiket timbang; kalau tiketnya ada, terima "
+                     "lewat Barang Masuk supaya stok tidak tercatat dua kali. "
+                     "Truk berikutnya dari pekerjaan yang sama: pilih pesanan "
+                     "yang berjalan.",
+             "fields": [
+                 {"name": "pemilik", "label": "Pelanggan atau pesanan berjalan", "type": "kombo",
+                  "source": "/api/actions/titipan-jasa",
+                  "placeholder": "Ketik nama pelanggan atau kode pesanan…"},
+                 # Hasil samping aktif ditambahkan dari master di bawah.
+                 {"name": "barang", "label": "Jenis barang", "type": "select", "wajib": True,
+                  "options": [["", "— pilih jenis —"],
+                              ["gabah:basah", "Gabah basah"], ["gabah:kering", "Gabah kering"],
+                              *[["pk:" + k, "PK · " + n] for k, n in JENIS_PK if k],
+                              *[["beras:" + r["kode"], "Beras · " + r["nama"]] for r in SPEK_BERAS],
+                              ["samping:broken", "Broken"]]},
+                 {"name": "berat_kg", "label": "Berat (kg)", "type": "number", "wajib": True},
+                 {"name": "no_polisi", "label": "Plat nomor truk", "type": "text", "wajib": True},
+                 {"name": "kadar_air", "label": "Kadar air (%, khusus gabah & PK, opsional)",
+                  "type": "number"},
+             ]},
             {"akses": "admin", "id": "catat_beras_timbang_masuk", "label": "📦 Terima beras sebagai stok",
              "post": "/api/actions/catat-produk-timbang-masuk",
              "hint": "Spesifikasi mengikuti pilihan di bawah. Kemasan tetap karung putih polos tanpa merek 50 kg.",
@@ -1525,8 +1552,11 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
     contoh = next(a for a in actions if a['id'] == 'masukkan_menir_silo')
     # Broken selalu ditawarkan, sama dengan penerimaan bertiketnya.
     manual = next(a for a in actions if a['id'] == 'catat_penerimaan_manual_samping')
-    next(f for f in manual['fields'] if f['name'] == 'jenis')['options'] += [
-        [j['kode'], j['nama']] for j in jenis_samping if j['aktif'] and j['kode'] != 'broken']
+    lain = [[j['kode'], j['nama']] for j in jenis_samping if j['aktif'] and j['kode'] != 'broken']
+    next(f for f in manual['fields'] if f['name'] == 'jenis')['options'] += lain
+    titipan = next(a for a in actions if a['id'] == 'catat_penerimaan_manual_jasa')
+    next(f for f in titipan['fields'] if f['name'] == 'barang')['options'] += [
+        ['samping:' + kode, nama] for kode, nama in lain]
     for jenis in jenis_samping:
         kode = jenis['kode']
         terima = dict(akses='admin',id='terima_samping_'+kode,
@@ -1576,7 +1606,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
         "wajib":True,"options":[["","— pilih gudang penerima —"]]+[[w.id,w.nama_gudang] for w in daftar_gudang]}
     if len(daftar_gudang)==1:gudang_field['bawaan']=daftar_gudang[0].id
     for aksi in actions:
-        if aksi['id'].startswith('terima_samping_') or aksi['id'] in {'gabah_masuk','catat_pk_luar','catat_beras_timbang_masuk','catat_broken_timbang_masuk','catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk','catat_penerimaan_manual_beras','catat_penerimaan_manual_samping'}:
+        if aksi['id'].startswith('terima_samping_') or aksi['id'] in {'gabah_masuk','catat_pk_luar','catat_beras_timbang_masuk','catat_broken_timbang_masuk','catat_penerimaan_manual_gabah','catat_penerimaan_manual_pk','catat_penerimaan_manual_beras','catat_penerimaan_manual_samping','catat_penerimaan_manual_jasa'}:
             aksi['fields'].insert(1,dict(gudang_field))
 
     _lengkapi_formulir_jeda(actions)
@@ -1707,6 +1737,7 @@ _GRUP_AKSI = {
     "catat_penerimaan_manual_pk": "Penerimaan manual (tanpa tiket)",
     "catat_penerimaan_manual_beras": "Penerimaan manual (tanpa tiket)",
     "catat_penerimaan_manual_samping": "Penerimaan manual (tanpa tiket)",
+    "catat_penerimaan_manual_jasa": "Penerimaan manual (tanpa tiket)",
 }
 
 # ── Aksi yang dikerjakan DARI KARTU — katalog melewatkannya ──
@@ -1827,6 +1858,7 @@ _ACTION_WH = {
     "catat_pk_luar": "g2", "tolak_pk_luar": "g2", "qc_pk_luar": "g2",
     "catat_penerimaan_manual_gabah": "g1", "catat_penerimaan_manual_pk": "g2",
     "catat_penerimaan_manual_beras": "g2", "catat_penerimaan_manual_samping": "g2",
+    "catat_penerimaan_manual_jasa": "g2",
     # Inventory: packing & bekatul lahir di Gudang 2. Pembelian karung, harga
     # hasil samping, dan seluruh barang keluar dikelompokkan ke G2 pula —
     # barang jadi memang berdiri di sana, dan dari sanalah ia berangkat.
@@ -3237,6 +3269,18 @@ async def act_penerimaan_manual_produk(req: PenerimaanManualProdukReq,
             "pesan": f"✓ {nama} dari {m['nama_supplier']} masuk stok: {_rp(m['berat_kg'])} kg."}
 
 
+async def _tumpuk_pk_manual(db, user: User, kode: str) -> str:
+    """Tumpuk PK manual yang baru tercatat; mengembalikan ekor pesannya."""
+    from app.penggilingan.gudang2.service import Gudang2Error, masukkan_pk_luar
+    try:
+        await masukkan_pk_luar(db, user=user, kode=kode)
+    except Gudang2Error as e:
+        # Kiriman ulang sesudah penumpukan berhasil: bukan kegagalan.
+        if "sudah dimasukkan" not in str(e):
+            return f" ⚠️ BELUM masuk tumpukan: {e} Selesaikan lewat Masukkan PK."
+    return " Sudah masuk tumpukan; catat mutunya di Mutu & QC."
+
+
 @router.post("/actions/catat-penerimaan-manual-pk")
 async def act_penerimaan_manual_pk(req: PenerimaanManualPkReq,
                                    user: User = Depends(pengguna_aksi)) -> dict:
@@ -3245,8 +3289,7 @@ async def act_penerimaan_manual_pk(req: PenerimaanManualPkReq,
     Tanpa `log_id`, sama dengan `act_catat_pk_luar`: jejak terakhirnya
     PENUMPUKAN, jadi tombol Batalkan akan menyisakan PK yang tetap tercatat."""
     _require(can_see_financials(user))
-    from app.penggilingan.gudang2.service import (
-        Gudang2Error, create_pk_purchase, masukkan_pk_luar)
+    from app.penggilingan.gudang2.service import create_pk_purchase
     from app.services.cakupan_fasilitas import pilih_gudang_penerima
     from app.services.fasilitas import FasilitasError
     async with SessionLocal() as db:
@@ -3262,14 +3305,94 @@ async def act_penerimaan_manual_pk(req: PenerimaanManualPkReq,
         except Exception as e:  # noqa: BLE001
             raise _err(e, "Gagal mencatat PK luar.")
         kode = r.batch.kode_batch
-        ekor = " Sudah masuk tumpukan; catat mutunya di Mutu & QC."
-        try:
-            await masukkan_pk_luar(db, user=user, kode=kode)
-        except Gudang2Error as e:
-            # Kiriman ulang sesudah penumpukan berhasil: bukan kegagalan.
-            if "sudah dimasukkan" not in str(e):
-                ekor = f" ⚠️ BELUM masuk tumpukan: {e} Selesaikan lewat Masukkan PK."
+        ekor = await _tumpuk_pk_manual(db, user, kode)
     return {"ok": True, "pesan": f"✓ PK luar *{kode}* diterima dari {r.supplier_nama}.{ekor}"}
+
+
+class PenerimaanManualJasaReq(BaseModel):
+    """`pemilik`: `pelanggan:<id>` (pesanan baru) atau `jasa:<id>` (menambah
+    pesanan berjalan). `barang`: `<kelompok>:<jenis>` dari pilihan formulirnya."""
+
+    warehouse_id: int | None = None
+    pemilik: str = Field(pattern=r"^(pelanggan|jasa):[1-9][0-9]{0,8}$")
+    barang: str = Field(pattern=r"^(gabah|pk|beras|samping):[^:]{1,20}$")
+    berat_kg: Positif
+    no_polisi: str = Field(max_length=20)
+    kadar_air: PersenOpsional = None
+    kunci_kiriman: str = Field(min_length=16, max_length=120)
+
+
+@router.post("/actions/catat-penerimaan-manual-jasa")
+async def act_penerimaan_manual_jasa(req: PenerimaanManualJasaReq,
+                                     user: User = Depends(pengguna_aksi)) -> dict:
+    """Barang titipan pelanggan TANPA tiket. Penulis stoknya sama dengan
+    penerimaan manual milik pabrik; yang beda hanya pemiliknya."""
+    _require(can_see_financials(user))
+    plat = req.no_polisi.strip()
+    if not plat:
+        raise HTTPException(400, "Isi plat nomor truk.")
+    kelompok, jenis = req.barang.split(":")
+    if req.kadar_air is not None and kelompok not in ("gabah", "pk"):
+        raise HTTPException(400, "Kadar air hanya untuk gabah dan PK. Kosongkan isiannya.")
+    if kelompok == "gabah" and jenis not in ("basah", "kering"):
+        raise HTTPException(400, "Pilih kondisi gabah: basah atau kering.")
+    asal, nomor = req.pemilik.split(":")
+    titipan = {"jasa_id" if asal == "jasa" else "pelanggan_id": int(nomor)}
+
+    from sqlalchemy import select
+    from app.models import Jasa, Pelanggan
+    from app.services.cakupan_fasilitas import pilih_gudang_penerima
+    from app.services.fasilitas import FasilitasError
+    log_id = None
+    async with SessionLocal() as db:
+        try:
+            wid = await pilih_gudang_penerima(
+                db, user, req.warehouse_id, legacy="g1" if kelompok == "gabah" else "g2")
+        except FasilitasError as exc:
+            raise HTTPException(403, str(exc))
+        umum = dict(user=user, warehouse_id=wid, nama_supplier=None, berat_kg=req.berat_kg,
+                    kunci_kiriman=req.kunci_kiriman, titipan=titipan)
+        try:
+            if kelompok == "gabah":
+                from app.penggilingan.gudang1.services.purchase import create_purchase_batch
+                r = await create_purchase_batch(
+                    db, **umum, kondisi_gabah=jenis, no_polisi_truk=plat,
+                    kadar_air_awal_persen=req.kadar_air)
+                jasa_id = r.batch.jasa_id
+                barang = f"Gabah *{r.batch.kode_batch}* ({jenis})"
+                ekor = " Lanjutkan dengan Tempatkan gabah."
+                log_id = await _id_jejak(user.id)
+            elif kelompok == "pk":
+                from app.penggilingan.gudang2.service import create_pk_purchase
+                r = await create_pk_purchase(
+                    db, **umum, jenis_pk=jenis, kadar_air=req.kadar_air, no_polisi=plat)
+                jasa_id, barang = r.batch.jasa_id, f"PK *{r.batch.kode_batch}*"
+                ekor = await _tumpuk_pk_manual(db, user, r.batch.kode_batch)
+            else:
+                from app.services.jenis_hasil_samping import daftar as master_samping
+                from app.services.penerimaan_produk import catat_manual
+                if kelompok == "samping" and jenis not in {
+                        "broken", *(j["kode"] for j in await master_samping(db))}:
+                    raise HTTPException(400, "Pilih jenis barang yang masih aktif.")
+                m, barang, log_id = await catat_manual(
+                    db, **umum, no_polisi=plat,
+                    jenis="beras" if kelompok == "beras" else jenis,
+                    spesifikasi=jenis if kelompok == "beras" else None)
+                jasa_id, ekor = m["jasa_id"], " Sudah masuk stok."
+        except HTTPException:
+            raise
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        except Exception as e:  # noqa: BLE001
+            raise _err(e, "Gagal mencatat titipan.") from e
+        kode, nama = (await db.execute(
+            select(Jasa.kode, Pelanggan.nama_pelanggan)
+            .join(Pelanggan, Pelanggan.id == Jasa.pelanggan_id).where(Jasa.id == jasa_id))).one()
+    # Kode pesanannya disebut: itu yang ditanyakan pelanggan, dan yang dipilih
+    # saat truk berikutnya datang.
+    hasil = {"ok": True, "pesan": f"✓ {barang} {_rp(float(req.berat_kg))} kg titipan {nama} "
+                                  f"masuk pesanan {kode}.{ekor}"}
+    return {**hasil, "log_id": log_id} if log_id else hasil
 
 
 class KadarAirReq(BaseModel):

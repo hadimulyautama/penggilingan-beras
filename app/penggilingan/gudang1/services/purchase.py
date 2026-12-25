@@ -263,12 +263,41 @@ async def pesanan_jasa_dari_tiket(
     return pesanan, True
 
 
+async def pesanan_jasa_manual(
+    db: AsyncSession, *, user: User, pelanggan_id: int | None = None, jasa_id: int | None = None,
+) -> tuple[Jasa, bool, str]:
+    """Pesanan jasa untuk titipan TANPA tiket: `(pesanan, baru, nama pelanggan)`.
+
+    Tepat satu yang diisi: `jasa_id` menambah pesanan berjalan, `pelanggan_id`
+    membuka pesanan baru. Aturannya tetap satu, di `pesanan_jasa_dari_tiket`.
+
+    Pesanannya dikunci sampai barangnya tersimpan. Tanpa itu pesanan bisa
+    ditutup atau dibatalkan di sela pemeriksaan dan pencatatan, dan barangnya
+    berdiri pada pesanan yang sudah tidak berjalan."""
+    from app.models import Pelanggan
+    from app.services.jasa import kunci_jasa
+
+    if jasa_id is not None:
+        await kunci_jasa(db, jasa_id)
+        pesanan = await db.get(Jasa, jasa_id, populate_existing=True)
+        if pesanan is None:
+            raise ValueError("Pesanan jasa tidak ditemukan. Pilih lagi dari daftar.")
+        pelanggan_id = pesanan.pelanggan_id
+    pelanggan = await db.scalar(select(Pelanggan).where(Pelanggan.id == pelanggan_id))
+    if pelanggan is None or (jasa_id is None and (
+            pelanggan.deleted_at is not None or pelanggan.status != "aktif")):
+        raise ValueError("Pelanggan tidak ditemukan atau tidak aktif. Pilih lagi dari daftar.")
+    pesanan, baru = await pesanan_jasa_dari_tiket(
+        db, user=user, tiket={"pelanggan_id": pelanggan.id, "jasa_id": jasa_id})
+    return pesanan, baru, pelanggan.nama_pelanggan
+
+
 async def create_purchase_batch(
     db: AsyncSession,
     *,
     user: User,
     warehouse_id: int | None = None,
-    nama_supplier: str,
+    nama_supplier: str | None,
     berat_kg: float,
     kondisi_gabah: str,
     no_polisi_truk: str | None,
@@ -276,8 +305,13 @@ async def create_purchase_batch(
     tanggal: date | None = None,
     jam: time | None = None,
     kunci_kiriman: str | None = None,
+    titipan: dict | None = None,
 ) -> CreatedBatch:
-    """Buat batch pembelian gabah TANPA tiket timbang + audit.
+    """Buat batch gabah TANPA tiket timbang + audit.
+
+    `titipan` (`pelanggan_id` atau `jasa_id`) menjadikannya barang jasa: milik
+    pelanggan, dan `nama_supplier` tidak dipakai. Pemasok TIDAK pernah dibuat
+    dari nama pelanggan, sebab itu akan terbaca sebagai pembelian.
 
     `kunci_kiriman` (dipakai layar) mencatatnya lewat peristiwa `gabah_masuk`
     yang sama dengan jalur tiket. Tanpa tiket tak ada indeks unik yang menolak
@@ -296,13 +330,21 @@ async def create_purchase_batch(
         await buku.antre_kiriman(db, kunci_kiriman)
         ada = await _batch_dari_kunci(db, kunci_kiriman)
         if ada is not None:
-            return CreatedBatch(batch=ada, supplier=await db.get(Supplier, ada.supplier_id),
-                                supplier_created=False)
+            return CreatedBatch(
+                batch=ada, supplier_created=False,
+                supplier=await db.get(Supplier, ada.supplier_id) if ada.supplier_id else None,
+                jasa=await db.get(Jasa, ada.jasa_id) if ada.jasa_id else None)
 
     now = input_time(tanggal, jam)  # BackdateError bila di masa depan
     armada = await armada_dari_nomor_polisi(db, no_polisi_truk)
 
-    supplier, created = await find_or_create_supplier(db, nama_supplier)
+    supplier, created, jasa_ini, jasa_baru, pelanggan = None, False, None, False, None
+    if titipan is None:
+        supplier, created = await find_or_create_supplier(db, nama_supplier)
+        sebut = supplier.nama_supplier
+    else:
+        jasa_ini, jasa_baru, pelanggan = await pesanan_jasa_manual(db, user=user, **titipan)
+        sebut = f"JASA {jasa_ini.kode} {pelanggan}"
 
     hari = tanggal_lokal(now)
     kode = await next_purchase_batch_code(db, hari)
@@ -312,8 +354,13 @@ async def create_purchase_batch(
         e = await buku.catat(
             db, jenis=GABAH_MASUK, pelaku_id=user.id, kunci_kiriman=kunci_kiriman, waktu=now,
             muatan={"warehouse_id": warehouse_id, "kode_batch": kode,
-                    "timbangan_transaksi_id": None, "supplier_id": supplier.id,
-                    "nama_supplier": supplier.nama_supplier, "jasa_id": None,
+                    "timbangan_transaksi_id": None,
+                    "supplier_id": supplier.id if supplier else None,
+                    "nama_supplier": supplier.nama_supplier if supplier else None,
+                    "jasa_id": jasa_ini.id if jasa_ini else None,
+                    "jasa_kode": jasa_ini.kode if jasa_ini else None,
+                    "pelanggan_id": jasa_ini.pelanggan_id if jasa_ini else None,
+                    "nama_pelanggan": pelanggan,
                     "berat_kg": berat_kg, "sumber_berat": "manual",
                     "kondisi": kondisi_gabah, "no_polisi": plat,
                     "kadar_air_awal_persen": kadar_air_awal_persen,
@@ -326,7 +373,9 @@ async def create_purchase_batch(
         peristiwa_id=e.id if e else None,
         warehouse_id=warehouse_id,
         kode_batch=kode,
-        supplier_id=supplier.id,
+        # TEPAT SATU dari keduanya: `ck_purchase_batches_beli_atau_jasa`.
+        supplier_id=supplier.id if supplier else None,
+        jasa_id=jasa_ini.id if jasa_ini else None,
         berat_total_kg=berat_kg,
         no_polisi_truk=plat,
         armada_id=armada.id if armada else None,
@@ -342,6 +391,8 @@ async def create_purchase_batch(
     await db.flush()
     if e is not None:
         e.proyeksi.purchase_batch_id = batch.id
+        if jasa_baru:
+            jasa_ini.peristiwa_id = e.id
 
     await log_activity(
         db,
@@ -349,7 +400,7 @@ async def create_purchase_batch(
         record_id=batch.id,
         action="INSERT",
         changed_by=user.id,
-        new_value=f"{kode} | {supplier.nama_supplier} | {berat_kg:.0f}kg | {kondisi_gabah}",
+        new_value=f"{kode} | {sebut} | {berat_kg:.0f}kg | {kondisi_gabah}",
     )
     # Kabar "menunggu verifikasi harga" DIBUANG 28 September 2026: harga keluar
     # dari Pos Produksi (keputusan pemilik), jadi tak ada lagi yang bisa
@@ -358,7 +409,8 @@ async def create_purchase_batch(
 
     await db.commit()
     await db.refresh(batch)
-    return CreatedBatch(batch=batch, supplier=supplier, supplier_created=created)
+    return CreatedBatch(batch=batch, supplier=supplier, supplier_created=created,
+                        jasa=jasa_ini, jasa_baru=jasa_baru)
 
 
 async def create_purchase_batch_dari_timbang(

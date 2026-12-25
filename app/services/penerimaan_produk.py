@@ -77,16 +77,20 @@ async def _id_jejak(db: AsyncSession, peristiwa_id: int) -> int:
 
 
 async def catat_manual(db: AsyncSession, *, user: User, warehouse_id: int, jenis: str,
-                       spesifikasi: str | None, berat_kg: float, nama_supplier: str,
-                       no_polisi: str | None, kunci_kiriman: str) -> tuple[dict, str, int]:
-    """Terima barang jadi TANPA tiket, milik pabrik. Commit di sini.
+                       spesifikasi: str | None, berat_kg: float, nama_supplier: str | None,
+                       no_polisi: str | None, kunci_kiriman: str,
+                       titipan: dict | None = None) -> tuple[dict, str, int]:
+    """Terima barang jadi TANPA tiket. Commit di sini.
+
+    Milik pabrik, kecuali `titipan` diisi (lihat `purchase.create_purchase_batch`).
 
     Tabel stoknya tak punya kolom pemasok maupun plat, jadi keduanya disimpan
     di peristiwa. Kunci yang sama mengembalikan catatan pertama.
 
     Mengembalikan (muatan peristiwa, nama barang, id jejak untuk Batalkan)."""
     from app.database import input_time
-    from app.penggilingan.gudang1.services.purchase import find_or_create_supplier
+    from app.penggilingan.gudang1.services.purchase import (
+        find_or_create_supplier, pesanan_jasa_manual)
     from app.services.armada import armada_dari_nomor_polisi
 
     await buku.antre_kiriman(db, kunci_kiriman)
@@ -100,10 +104,22 @@ async def catat_manual(db: AsyncSession, *, user: User, warehouse_id: int, jenis
 
     now = input_time(None)
     armada = await armada_dari_nomor_polisi(db, no_polisi)
-    supplier, _ = await find_or_create_supplier(db, nama_supplier)
+    supplier = jasa_ini = pelanggan = None
+    jasa_baru = False
+    if titipan is None:
+        supplier, _ = await find_or_create_supplier(db, nama_supplier)
+        sebut = supplier.nama_supplier
+    else:
+        jasa_ini, jasa_baru, pelanggan = await pesanan_jasa_manual(db, user=user, **titipan)
+        sebut = f"JASA {jasa_ini.kode} {pelanggan}"
     muatan = {"warehouse_id": warehouse_id, "jenis": jenis, "spesifikasi": spesifikasi,
-              "berat_kg": round(float(berat_kg), 2), "supplier_id": supplier.id,
-              "nama_supplier": supplier.nama_supplier,
+              "berat_kg": round(float(berat_kg), 2),
+              "supplier_id": supplier.id if supplier else None,
+              "nama_supplier": supplier.nama_supplier if supplier else None,
+              "jasa_id": jasa_ini.id if jasa_ini else None,
+              "jasa_kode": jasa_ini.kode if jasa_ini else None,
+              "pelanggan_id": jasa_ini.pelanggan_id if jasa_ini else None,
+              "nama_pelanggan": pelanggan,
               "no_polisi": armada.nomor_polisi if armada else no_polisi, "waktu": now}
     # Nama saat dicatat ikut disimpan: master bisa berganti nama kemudian.
     muatan["nama_barang"] = await _nama_barang(db, jenis, spesifikasi)
@@ -111,15 +127,34 @@ async def catat_manual(db: AsyncSession, *, user: User, warehouse_id: int, jenis
                          kunci_kiriman=kunci_kiriman, muatan=muatan)
     baris, nama = await tambah_stok(
         db, user=user, warehouse_id=warehouse_id, jenis=jenis, spesifikasi=spesifikasi,
-        berat_kg=muatan["berat_kg"], waktu=now, source_type="manual", source_id=e.id)
+        berat_kg=muatan["berat_kg"], waktu=now, source_type="manual", source_id=e.id,
+        jasa_id=jasa_ini.id if jasa_ini else None)
+    if jasa_baru:
+        jasa_ini.peristiwa_id = e.id
     await log_activity(
         db, table_name=baris.__tablename__, record_id=baris.id, action="INSERT",
         changed_by=user.id, aksi=AKSI_MANUAL, field_name="peristiwa_id", old_value=str(e.id),
-        new_value=f"{supplier.nama_supplier} · {muatan['berat_kg']:.2f} kg · {nama}")
+        new_value=f"{sebut} · {muatan['berat_kg']:.2f} kg · {nama}")
     await db.flush()
     log_id = await _id_jejak(db, e.id)
     await db.commit()
     return e.muatan, muatan["nama_barang"], log_id
+
+
+def syarat_titipan(jasa_ids):
+    """Syarat SQL: penerimaan manual barang jadi yang masih berlaku milik
+    pesanan `jasa_ids` (daftar atau subkueri)."""
+    from sqlalchemy.orm import aliased
+
+    lawan = aliased(Peristiwa)
+    return (Peristiwa.jenis == PRODUK_MANUAL,
+            Peristiwa.muatan["jasa_id"].as_integer().in_(jasa_ids),
+            ~select(lawan.id).where(lawan.membatalkan_id == Peristiwa.id).exists())
+
+
+async def peristiwa_titipan(db: AsyncSession, jasa_ids) -> list[Peristiwa]:
+    return list((await db.scalars(select(Peristiwa).where(
+        *syarat_titipan(jasa_ids)).order_by(Peristiwa.id))).all())
 
 
 async def batalkan_manual(db: AsyncSession, *, tabel: str, baris_id: int,
@@ -129,8 +164,9 @@ async def batalkan_manual(db: AsyncSession, *, tabel: str, baris_id: int,
     Beratnya diketik tangan, jadi salah ketik harus punya jalan kembali. Yang
     ditolak: stok yang sudah tersentuh, dipesan, atau berpindah. Menghapusnya
     akan membuat saldo barang lain ikut kurang."""
-    from app.models import PermintaanTransferBarang
+    from app.models import Jasa, PermintaanTransferBarang
     from app.services.barang_keluar import _kunci_saldo_keluar
+    from app.services.jasa import batalkan_bila_kosong
     from app.services.transfer_barang_sumber import D, bebas
 
     await _kunci_saldo_keluar(db)
@@ -145,7 +181,10 @@ async def batalkan_manual(db: AsyncSession, *, tabel: str, baris_id: int,
     pindah = await db.scalar(select(PermintaanTransferBarang.id).where(
         PermintaanTransferBarang.sumber_jenis == bentuk,
         PermintaanTransferBarang.sumber_id == str(baris.id)).limit(1))
-    if (baris.jasa_id is not None or pindah or berat != D(e.muatan["berat_kg"])
+    # Pemiliknya dibandingkan lewat PELANGGAN: pesanan sepelanggan bisa
+    # bergabung sendiri, dan itu bukan perpindahan barang.
+    pemilik = await db.get(Jasa, baris.jasa_id) if baris.jasa_id is not None else None
+    if ((pemilik.pelanggan_id if pemilik else None) != e.muatan.get("pelanggan_id") or pindah or berat != D(e.muatan["berat_kg"])
             or await bebas(db, baris, bentuk) < penuh):
         raise ValueError("Stok dari penerimaan ini sudah dipakai, dipesan, atau dipindahkan — "
                          "tidak bisa dibatalkan.")
@@ -158,5 +197,6 @@ async def batalkan_manual(db: AsyncSession, *, tabel: str, baris_id: int,
         # Masih dirujuk catatan lain (mis. kemas ulang yang sudah dikoreksi).
         raise ValueError("Stok dari penerimaan ini dirujuk catatan lain — "
                          "tidak bisa dibatalkan.") from None
+    ekor = await batalkan_bila_kosong(db, pemilik.id) if pemilik else ""
     return (f"✓ Dibatalkan: penerimaan manual {float(berat):g} kg "
-            f"dari {e.muatan['nama_supplier']}.")
+            f"dari {e.muatan.get('nama_supplier') or e.muatan.get('nama_pelanggan')}.{ekor}")

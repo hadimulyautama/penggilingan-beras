@@ -147,3 +147,111 @@ async def test_beras_dan_samping_jadi_stok_yang_bisa_keluar_dan_dibatalkan(pg, p
             await db.commit()
         tolak = await c.post("/api/actions/undo", json={"lingkup": f"saya:{log['bekatul']}"})
         assert tolak.status_code == 400 and "dipesan" in tolak.text, tolak.text
+
+
+JASA = "/api/actions/catat-penerimaan-manual-jasa"
+
+
+def _titip(huruf, pemilik, barang, **k):
+    return {"pemilik": pemilik, "barang": barang, "berat_kg": 5000, "no_polisi": "W 1234 AB",
+            "kunci_kiriman": "silo-web-" + huruf * 32, **k}
+
+
+async def _dua_pelanggan(pg):
+    from tests.pg.kontak import pelanggan_kledo
+    async with pg() as db:
+        orang = [pelanggan_kledo(nama_pelanggan=n, status="aktif") for n in ("Pak Budi", "Bu Sari")]
+        db.add_all(orang)
+        await db.commit()
+        return [p.id for p in orang]
+
+
+async def test_titipan_semua_jenis_masuk_satu_pesanan_tanpa_pemasok(pg, pabrik):
+    """Truk pertama membuka pesanan, berikutnya menambahnya; tak satu pun jadi
+    pembelian, dan stoknya terbaca milik pelanggan di rekap maupun halamannya."""
+    from app.models import ByproductStock, FinishedGoodsStock, Jasa, Supplier
+    from app.penggilingan.inventory.finished_goods import hitung_stok_byproduct_total
+    from app.services.jasa import batalkan_pesanan, boleh_ditutup, JasaError, rekap_barang_jasa
+
+    budi, _ = await _dua_pelanggan(pg)
+    async with pg() as db:
+        pemasok = await db.scalar(select(func.count(Supplier.id)))
+    async with await _admin(pg) as c:
+        menu = {a["id"]: a for a in (await c.get("/api/actions/menu")).json()}
+        barang = next(f for f in menu["catat_penerimaan_manual_jasa"]["fields"]
+                      if f["name"] == "barang")["options"]
+        beras = next(o[0] for o in barang if o[0].startswith("beras:"))
+        assert {"gabah:basah", "pk:ks", "samping:broken", "samping:bekatul"} <= {o[0] for o in barang}
+
+        baru = _titip("1", f"pelanggan:{budi}", beras, berat_kg=998)
+        kembar = await asyncio.gather(*(c.post(JASA, json=baru) for _ in range(3)))
+        assert [r.status_code for r in kembar] == [200] * 3, [r.text for r in kembar]
+        assert len({r.json()["pesan"] for r in kembar}) == 1
+        async with pg() as db:
+            j = (await db.scalars(select(Jasa))).one()
+            assert (j.pelanggan_id, j.status, j.peristiwa_id is not None) == (budi, "berjalan", True)
+            # Pesanan yang isinya cuma beras tetap pesanan yang berisi barang.
+            assert not (await boleh_ditutup(db, j.id))[0]
+            from app.models import User
+            admin = await db.scalar(select(User).where(User.role == "admin").limit(1))
+            with pytest.raises(JasaError, match="sudah pernah menerima"):
+                await batalkan_pesanan(db, user=admin, jasa_id=j.id, sebab="uji")
+        pilihan = (await c.get("/api/actions/titipan-jasa")).json()
+        assert pilihan[0] == {"value": f"jasa:{j.id}", "label": f"Pak Budi · lanjutkan {j.kode}"}
+
+        for huruf, isi in (("2", "gabah:kering"), ("3", "pk:ks"), ("4", "samping:broken")):
+            for _ in range(2):
+                r = await c.post(JASA, json=_titip(huruf, f"jasa:{j.id}", isi))
+                assert r.status_code == 200 and j.kode in r.json()["pesan"], r.text
+        halaman = await c.get(f"/jasa/pelanggan/{budi}?tab=penerimaan")
+        assert halaman.status_code == 200, halaman.text[:300]
+        assert halaman.text.count("Dicatat manual tanpa tiket") == 4
+        assert "Tautan tiket belum tersedia" not in halaman.text
+        assert (await c.get("/stok-produk")).status_code == 200
+
+    async with pg() as db:
+        assert await db.scalar(select(func.count(Jasa.id))) == 1
+        assert await db.scalar(select(func.count(Supplier.id))) == pemasok
+        for model in (PurchaseBatch, PkPurchaseBatch, PkGudang2Intake, FinishedGoodsStock,
+                      ByproductStock):
+            assert [b.jasa_id for b in (await db.scalars(select(model))).all()] == [j.id], model
+        assert await hitung_stok_byproduct_total(db, "broken") == 0, "milik pelanggan, bukan pabrik"
+        rekap = await rekap_barang_jasa(db, j.id)
+        assert rekap["masuk_kg"] == 15998
+
+
+async def test_titipan_salah_ditolak_dan_pembatalan_menutup_pesanan_kosong(pg, pabrik):
+    from app.models import Jasa
+
+    budi, sari = await _dua_pelanggan(pg)
+    async with await _klien(pg, role="operator", gudang_id=pabrik["g1"]) as c:
+        c.headers["X-CSRF-Token"] = cap_formulir(c)
+        assert (await c.post(JASA, json=_titip("1", f"pelanggan:{budi}", "pk:ks"))).status_code == 403
+        assert (await c.get("/api/actions/titipan-jasa")).status_code == 403
+    async with await _admin(pg) as c:
+        for salah in ({"pemilik": "pelanggan:999999"}, {"pemilik": "jasa:999999"}, {"pemilik": ""},
+                      {"barang": "gabah:lembap"}, {"barang": "pk:entah"}, {"barang": "samping:entah"},
+                      {"barang": "samping:broken", "kadar_air": 14}, {"no_polisi": " "}):
+            r = await c.post(JASA, json={**_titip("2", f"pelanggan:{budi}", "gabah:basah"), **salah})
+            assert r.status_code in (400, 422), (salah, r.text)
+        async with pg() as db:
+            assert await db.scalar(select(func.count(Jasa.id))) == 0
+            assert await db.scalar(select(func.count(Peristiwa.id))) == 0
+
+        # Dua barang dalam satu pesanan: yang satu dicabut, pesanannya tetap.
+        r = await c.post(JASA, json=_titip("3", f"pelanggan:{sari}", "gabah:basah"))
+        assert r.status_code == 200, r.text
+        async with pg() as db:
+            jid = await db.scalar(select(Jasa.id))
+        s = await c.post(JASA, json=_titip("4", f"jasa:{jid}", "samping:menir"))
+        assert s.status_code == 200, s.text
+        for jawab, kata, status in ((s, "TETAP berjalan", "berjalan"),
+                                    (r, "ikut dibatalkan", "dibatalkan")):
+            batal = await c.post("/api/actions/undo",
+                                 json={"lingkup": f"saya:{jawab.json()['log_id']}"})
+            assert batal.status_code == 200 and kata in batal.text, batal.text
+            async with pg() as db:
+                assert await db.scalar(select(Jasa.status)) == status
+        # Pesanan yang sudah tak berjalan tak menerima barang lagi.
+        tolak = await c.post(JASA, json=_titip("5", f"jasa:{jid}", "gabah:basah"))
+        assert tolak.status_code == 400 and "tak bisa" in tolak.text, tolak.text

@@ -2167,7 +2167,8 @@ async def barang_jadi_g2(db: AsyncSession, *, user=None) -> BarangJadiG2:
         elif fg.source_type == "manual":
             asal = manual_asal.get(fg.source_id) or {}
             k["asal"].append((
-                " · ".join(x for x in (asal.get("nama_supplier") or "Penerimaan manual",
+                " · ".join(x for x in (asal.get("nama_supplier") or asal.get("nama_pelanggan")
+                                       or "Penerimaan manual",
                                        asal.get("no_polisi")) if x),
                 f"{float(fg.berat_total_kg):,.0f} kg".replace(",", "."),
                 f"Dicatat manual tanpa tiket · {_tgl(fg.waktu)}"))
