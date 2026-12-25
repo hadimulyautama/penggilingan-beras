@@ -93,6 +93,19 @@ async def catat(db: AsyncSession, *, jenis: str, pelaku_id: int | None, kunci_ki
     return e
 
 
+async def antre_kiriman(db: AsyncSession, kunci_kiriman: str) -> None:
+    """Kiriman berkunci sama berjalan bergantian sampai transaksinya selesai.
+
+    Untuk pencatatan TANPA tiket: di jalur bertiket, kunci baris tiketlah yang
+    mengantrekan. Tanpanya, kembaran yang datang bersamaan bertabrakan lebih
+    dulu di plat atau pemasok baru, sebelum sempat dikenali sebagai ulangan.
+    """
+    from sqlalchemy import text
+
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 6170138))"),
+                     {"k": kunci_kiriman})
+
+
 async def jumlah_jenis(db: AsyncSession, jenis: str, kunci_muatan: str, nilai) -> int:
     """Berapa peristiwa `jenis` yang muatannya `kunci_muatan` == nilai.
     Dipakai menurunkan kunci kiriman berurutan (pencatatan ke-n satu tiket)."""

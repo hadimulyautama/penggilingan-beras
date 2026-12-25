@@ -1647,3 +1647,16 @@ belum dibaca. Pembaca/badge/internal/portal memakai `retensi_kabar.masih_berlaku
 status baca secara permanen, bertahap tiap menit. Tidak menghapus catatan asal,
 transaksi atau audit dan tidak mengarsipkan ulang pesan kedaluwarsa. Tidak
 mengubah created_at ketika dibaca. Lihat `docs/review/kabar-retensi-20261205.md`.
+
+## Penerimaan manual tanpa tiket (25 Desember 2026)
+
+Admin ke atas (keputusan pemilik; setelan peran per fitur menyusul) dapat
+mencatat gabah dan PK luar tanpa tiket TeraFlow lewat Pekerjaan lain, juga
+saat integrasi aktif. Keduanya memakai peristiwa `gabah_masuk`/`pk_luar_masuk`
+yang sama dengan jalur tiket, `timbangan_transaksi_id` NULL dan `sumber_berat`
+`manual`. `kunci_kiriman` wajib: tanpa tiket unik, hanya itu yang menahan
+simpan ulang menggandakan stok. Kunci tidak mengenali truk yang dicatat manual
+LALU diterima lagi dari tiketnya. Gabah menunggu di Tempatkan gabah; PK
+langsung ditumpuk. Belum tampil di daftar Diterima, sebab daftar itu berbasis
+`timbangan_transaksi`; pemilik menetapkan tampilannya pekerjaan terpisah.
+Uji: `tests/pg/test_penerimaan_manual.py`.

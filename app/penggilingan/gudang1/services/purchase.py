@@ -275,8 +275,14 @@ async def create_purchase_batch(
     kadar_air_awal_persen: float | None,
     tanggal: date | None = None,
     jam: time | None = None,
+    kunci_kiriman: str | None = None,
 ) -> CreatedBatch:
-    """Buat batch pembelian gabah + audit + notifikasi verifikasi harga.
+    """Buat batch pembelian gabah TANPA tiket timbang + audit.
+
+    `kunci_kiriman` (dipakai layar) mencatatnya lewat peristiwa `gabah_masuk`
+    yang sama dengan jalur tiket. Tanpa tiket tak ada indeks unik yang menolak
+    truk yang sama dicatat dua kali karena simpan ditekan ulang saat jaringan
+    putus; kunci inilah satu-satunya penggantinya.
 
     `tanggal`/`jam` opsional untuk backdate (isi mundur); default sekarang.
 
@@ -286,6 +292,13 @@ async def create_purchase_batch(
     batasnya menolak dengan melemparkan ANGKA-nya saja, jadi operator truk
     keempat berhenti bekerja di depan lembar galat bertuliskan "3".
     """
+    if kunci_kiriman:
+        await buku.antre_kiriman(db, kunci_kiriman)
+        ada = await _batch_dari_kunci(db, kunci_kiriman)
+        if ada is not None:
+            return CreatedBatch(batch=ada, supplier=await db.get(Supplier, ada.supplier_id),
+                                supplier_created=False)
+
     now = input_time(tanggal, jam)  # BackdateError bila di masa depan
     armada = await armada_dari_nomor_polisi(db, no_polisi_truk)
 
@@ -293,12 +306,29 @@ async def create_purchase_batch(
 
     hari = tanggal_lokal(now)
     kode = await next_purchase_batch_code(db, hari)
+    plat = armada.nomor_polisi if armada else no_polisi_truk
+    e = None
+    if kunci_kiriman:
+        e = await buku.catat(
+            db, jenis=GABAH_MASUK, pelaku_id=user.id, kunci_kiriman=kunci_kiriman, waktu=now,
+            muatan={"warehouse_id": warehouse_id, "kode_batch": kode,
+                    "timbangan_transaksi_id": None, "supplier_id": supplier.id,
+                    "nama_supplier": supplier.nama_supplier, "jasa_id": None,
+                    "berat_kg": berat_kg, "sumber_berat": "manual",
+                    "kondisi": kondisi_gabah, "no_polisi": plat,
+                    "kadar_air_awal_persen": kadar_air_awal_persen,
+                    "tanggal": hari, "waktu": now})
+        if not e.baru:
+            # Batch hidupnya sudah dicari di atas, jadi yang tersisa: dibatalkan.
+            raise ValueError("Penerimaan ini sudah pernah dicatat lalu dibatalkan. "
+                             "Buka formulir baru untuk mencatat lagi.")
     batch = PurchaseBatch(
+        peristiwa_id=e.id if e else None,
         warehouse_id=warehouse_id,
         kode_batch=kode,
         supplier_id=supplier.id,
         berat_total_kg=berat_kg,
-        no_polisi_truk=armada.nomor_polisi if armada else no_polisi_truk,
+        no_polisi_truk=plat,
         armada_id=armada.id if armada else None,
         kondisi_gabah=kondisi_gabah,
         kadar_air_awal_persen=kadar_air_awal_persen,
@@ -310,6 +340,8 @@ async def create_purchase_batch(
     )
     db.add(batch)
     await db.flush()
+    if e is not None:
+        e.proyeksi.purchase_batch_id = batch.id
 
     await log_activity(
         db,
