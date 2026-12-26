@@ -106,31 +106,34 @@ def _buka(lokasi: str) -> sqlite3.Connection:
     return db
 
 
-def _jalankan(kerja):
-    """Kerjakan di berkas bersama; bila berkasnya terganggu, di memori proses.
+def _di_semua(kerja) -> list:
+    """Kerjakan di berkas bersama dan di memori proses; hasil yang berhasil saja.
 
-    Gangguan berkas tak boleh menutup pintu masuk seluruh pabrik, dan tak
-    boleh pula melepas pembatasnya sama sekali.
+    Memori hanya berisi kegagalan yang tak bisa ditulis ke berkas. Keduanya
+    selalu dibaca dan dihapus bersama: berkas yang terkunci tulis masih bisa
+    dibaca, dan membaca berkas saja berarti kegagalan itu tak pernah dihitung.
+    Gangguan berkas tak boleh menutup pintu masuk seluruh pabrik.
     """
-    lokasi = os.environ.get("HMU_GERBANG_MASUK")
-    if lokasi:
-        try:
-            return kerja(_buka(lokasi))
-        except sqlite3.Error:
-            log.exception("Hitungan masuk bersama terganggu; memakai memori proses")
-    return kerja(_buka(":memory:"))
+    hasil = []
+    for lokasi in (os.environ.get("HMU_GERBANG_MASUK"), ":memory:"):
+        if lokasi:
+            try:
+                hasil.append(kerja(_buka(lokasi)))
+            except sqlite3.Error:
+                log.exception("Hitungan masuk bersama terganggu")
+    return hasil
 
 
 def boleh_coba(username: str, ip: str) -> float | None:
     """None bila boleh mencoba; selain itu sisa detik penahanan."""
     # Jam monotonik berlaku untuk seluruh mesin, jadi sama di semua proses.
     kini = time.monotonic()
-    jumlah, terakhir = _jalankan(lambda db: db.execute(
+    baris = _di_semua(lambda db: db.execute(
         "SELECT COUNT(*), MAX(waktu) FROM gagal WHERE nama=? AND ip=? AND waktu>?",
         (*_kunci(username, ip), kini - UMUR_DETIK)).fetchone())
-    if jumlah < BATAS_GAGAL:
+    if sum(jumlah for jumlah, _ in baris) < BATAS_GAGAL:
         return None
-    sisa = JEDA_DETIK - (kini - terakhir)
+    sisa = JEDA_DETIK - (kini - max(waktu for _, waktu in baris if waktu is not None))
     return sisa if sisa > 0 else None
 
 
@@ -140,11 +143,18 @@ def catat_gagal(username: str, ip: str) -> None:
     def kerja(db):
         db.execute("DELETE FROM gagal WHERE waktu<=?", (kini - UMUR_DETIK,))
         db.execute("INSERT INTO gagal VALUES (?,?,?)", (*_kunci(username, ip), kini))
-    _jalankan(kerja)
+
+    lokasi = os.environ.get("HMU_GERBANG_MASUK")
+    if lokasi:
+        try:
+            return kerja(_buka(lokasi))
+        except sqlite3.Error:
+            log.exception("Hitungan masuk bersama terganggu; dicatat di memori proses")
+    kerja(_buka(":memory:"))
 
 
 def _lupakan(username: str, ip: str) -> None:
-    _jalankan(lambda db: db.execute(
+    _di_semua(lambda db: db.execute(
         "DELETE FROM gagal WHERE nama=? AND ip=?", _kunci(username, ip)))
 
 
@@ -176,7 +186,7 @@ def catat_sandi_benar(username: str, ip: str) -> None:
 
 def bersihkan() -> None:
     """Kosongkan seluruh hitungan. Dipakai uji; tak dipanggil aplikasi."""
-    _jalankan(lambda db: db.executescript("DELETE FROM gagal; DELETE FROM generasi;"))
+    _di_semua(lambda db: db.executescript("DELETE FROM gagal; DELETE FROM generasi;"))
 
 
 def pakai_generasi(username: str, versi: int) -> None:
@@ -187,10 +197,23 @@ def pakai_generasi(username: str, versi: int) -> None:
     """
     nama = _nama(username)
 
-    def kerja(db):
+    def sama(db) -> bool:
         baris = db.execute("SELECT versi FROM generasi WHERE nama=?", (nama,)).fetchone()
-        if (baris[0] if baris else 0) == versi:
-            return
-        db.execute("DELETE FROM gagal WHERE nama=?", (nama,))
-        db.execute("INSERT OR REPLACE INTO generasi VALUES (?,?)", (nama, versi))
-    _jalankan(kerja)
+        return (baris[0] if baris else 0) == versi
+
+    def kerja(db):
+        if sama(db):
+            return  # Jalan biasa: tanpa kunci tulis.
+        # Diperiksa ulang di dalam kunci: proses lain mungkin baru menerapkannya,
+        # dan hitungan yang tercatat sesudah itu tak boleh ikut terhapus.
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            if not sama(db):
+                db.execute("DELETE FROM gagal WHERE nama=?", (nama,))
+                db.execute("INSERT OR REPLACE INTO generasi VALUES (?,?)", (nama, versi))
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+    _di_semua(kerja)

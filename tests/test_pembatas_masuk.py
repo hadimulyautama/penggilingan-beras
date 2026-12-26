@@ -182,6 +182,47 @@ def test_berkas_terganggu_tetap_membatasi_dan_tidak_menutup_pintu(tmp_path, monk
     assert gm.boleh_coba("budi", "ip") is not None
 
 
+def test_kegagalan_saat_berkas_terkunci_tulis_tetap_dihitung(bersama, tmp_path):
+    """Berkas masih terbaca, jadi hitungan di memori harus ikut diperiksa."""
+    gm.catat_gagal("budi", "ip")
+    with sqlite3.connect(tmp_path / "gerbang.db", isolation_level=None) as kunci:
+        kunci.execute("BEGIN IMMEDIATE")
+        for _ in range(gm.BATAS_GAGAL - 1):
+            assert gm.boleh_coba("budi", "ip") is None
+            gm.catat_gagal("budi", "ip")
+        assert gm.boleh_coba("budi", "ip") is not None
+        kunci.execute("ROLLBACK")
+    assert gm.boleh_coba("budi", "ip") is not None
+    gm.pakai_generasi("budi", 1)
+    assert gm.boleh_coba("budi", "ip") is None
+
+
+def test_pembukaan_bersamaan_tidak_menghapus_hitungan_baru(bersama, monkeypatch):
+    """Proses lain menyelesaikan pembukaan yang sama sesudah generasi lama dibaca."""
+    asli = gm._buka
+    disela = []
+
+    class Sela:
+        def __init__(self, db):
+            self.db = db
+
+        def __getattr__(self, nama):
+            return getattr(self.db, nama)
+
+        def execute(self, sql, *nilai):
+            hasil = self.db.execute(sql, *nilai)
+            if "SELECT versi" not in sql or disela:
+                return hasil
+            baris = hasil.fetchone()
+            disela.append(1)
+            di_proses_lain("g.pakai_generasi('budi',1)\nfor _ in range(5): g.catat_gagal('budi','ip')")
+            return SimpleNamespace(fetchone=lambda: baris)
+
+    monkeypatch.setattr(gm, "_buka", lambda lokasi: asli(lokasi) if lokasi == ":memory:" else Sela(asli(lokasi)))
+    gm.pakai_generasi("budi", 1)
+    assert disela and gm.boleh_coba("budi", "ip") is not None
+
+
 def test_hitungan_lama_dibuang(monkeypatch):
     kini = [1000.0]
     monkeypatch.setattr(gm, "time", SimpleNamespace(monotonic=lambda: kini[0]))
