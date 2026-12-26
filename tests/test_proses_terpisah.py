@@ -96,6 +96,8 @@ async def test_supervisor_menghentikan_pasangan_bila_satu_proses_gagal(monkeypat
     assert [env['PERAN_PROSES'] for env in envs]==['pekerja','web']
     assert envs[0]['HMU_PEKERJA_TOKEN']==envs[1]['HMU_PEKERJA_TOKEN']
     assert not os.path.exists(os.path.dirname(envs[0]['HMU_CACHE_EPOCH']))
+    # Hitungan percobaan masuk bersama hanya nyala bila supervisor memberi tempatnya.
+    assert os.path.dirname(envs[1]['HMU_GERBANG_MASUK'])==os.path.dirname(envs[1]['HMU_CACHE_EPOCH'])
 
 
 async def test_template_portal_dipakai_ulang_tanpa_membagi_data_atau_csrf():

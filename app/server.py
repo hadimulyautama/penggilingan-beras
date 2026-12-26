@@ -1,7 +1,8 @@
 """Satu kontainer: satu pekerja latar, beberapa proses web, berhenti bersama.
 
 Tidak menambah replika Railway. Status Kledo dimiliki pekerja loopback;
-penanda cache memakai direktori temporer bersama di kontainer yang sama.
+penanda cache dan hitungan percobaan masuk memakai direktori temporer bersama
+di kontainer yang sama.
 """
 import os
 import secrets
@@ -26,7 +27,8 @@ def jalankan():
     for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,hentikan)
     with tempfile.TemporaryDirectory(prefix='hmu-cache-') as directory:
         shared={**os.environ,'HMU_PEKERJA_PORT':str(port),'HMU_PEKERJA_TOKEN':secrets.token_urlsafe(32),
-            'HMU_CACHE_EPOCH':os.path.join(directory,'epoch')}
+            'HMU_CACHE_EPOCH':os.path.join(directory,'epoch'),
+            'HMU_GERBANG_MASUK':os.path.join(directory,'gerbang-masuk.db')}
         try:
             worker=subprocess.Popen([sys.executable,'-m','uvicorn','app.pekerja:app','--host','127.0.0.1',
                 '--port',str(port),'--log-level','warning'],env={**shared,'PERAN_PROSES':'pekerja','DB_POOL_SIZE':'2','DB_MAX_OVERFLOW':'3'})
