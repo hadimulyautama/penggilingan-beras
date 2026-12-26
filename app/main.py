@@ -377,9 +377,12 @@ async def periksa_sesi_console(request: Request, call_next):
         return await call_next(request)
     if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
         balasan = RedirectResponse("/masuk?pesan=console-berakhir", status_code=303)
+        balasan.delete_cookie(NAMA_COOKIE, path="/")
     else:
+        # Kuki DITAHAN: permintaan latar sering tiba lebih dulu, dan bila ia
+        # menghapusnya, halaman berikutnya tak tahu lagi kenapa sesinya
+        # berakhir. Kukinya sendiri tak membuka apa pun; tiap permintaan ditolak.
         balasan = JSONResponse({"detail": "Akses Console Anda berakhir. Masuk kembali."}, status_code=401)
-    balasan.delete_cookie(NAMA_COOKIE, path="/")
     balasan.headers["Cache-Control"] = "no-store"
     return balasan
 

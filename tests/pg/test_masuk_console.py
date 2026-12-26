@@ -229,3 +229,18 @@ async def test_kuki_sementara_tidak_bisa_dipakai_sebagai_sesi(pg, console):
     c.cookies.clear()
     c.cookies.set(NAMA_COOKIE, sementara)
     assert (await c.get("/api/keadaan")).status_code == 401
+
+
+async def test_permintaan_latar_tidak_menghilangkan_alasan_berakhir(pg, console):
+    """Halaman yang masih terbuka bertanya lebih dulu daripada ketukan orangnya."""
+    async with await _klien(pg, peran=P.ADMIN) as c:
+        await siap(c, pg, console)
+        await masuk(c, console)
+        console.keadaan = "tolak"
+        mc._ingatan.clear()
+        assert (await c.get("/api/keadaan")).status_code == 401
+        r = await c.get("/stok", headers=HTML)
+        assert r.headers["location"] == "/masuk?pesan=console-berakhir"
+        # Tetap terkunci walau alamat masuk dibuka langsung, dan tidak berputar.
+        assert (await c.get("/api/keadaan")).status_code == 401
+        assert (await c.get("/masuk")).status_code == 200
