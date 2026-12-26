@@ -284,6 +284,11 @@ async def pulihkan_sandi(db,*,cap,sandi,ulangi):
     if sandi!=ulangi:raise BantuanError('Pengulangan kata sandi tidak sama.')
     # Cap diperiksa sebelum scrypt; token acak tidak boleh menghabiskan CPU.
     row,a=await periksa_pemulihan(db,cap)
+    if a['jenis']=='staf':
+        from app.services.masuk_akun import pastikan_boleh_disetel
+        from hmu_identitas.masuk import Tolak
+        try:await pastikan_boleh_disetel(db,a['id'])
+        except Tolak as e:raise BantuanError(e.pesan) from None
     import asyncio
     try:hashed=await asyncio.to_thread(hash_sandi,sandi)
     except ValueError as exc:raise BantuanError(str(exc)) from None

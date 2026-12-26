@@ -18,6 +18,8 @@ from fastapi import APIRouter, Depends, Form, Request
 from app.database import SessionLocal
 from app.models import ProduksiAkun
 from app.models.akun import mode_bawaan
+from app.services.masuk_akun import pastikan_boleh_disetel
+from hmu_identitas.masuk import Tolak
 from app.web.security import butuh_super, hash_sandi, sandi_acak
 from app.web.tampilan import redirect, render
 from hmu_core import User
@@ -196,6 +198,10 @@ async def reset_sandi(request: Request, akun_id: int = Form(...),
             return render(request, "pengguna_kelola.html", **await _muat(
                 pesan_err=("Akun itu berperan lebih tinggi daripada Anda — "
                            "sandinya tak bisa Anda setel ulang.")))
+        try:
+            await pastikan_boleh_disetel(db, akun.id)
+        except Tolak as e:
+            return render(request, "pengguna_kelola.html", **await _muat(pesan_err=e.pesan))
         akun.password_hash = hash_sandi(sandi)
         akun.harus_ganti_sandi = True
         # Sandi yang disetel ulang memutus sesi lama di semua perangkat.

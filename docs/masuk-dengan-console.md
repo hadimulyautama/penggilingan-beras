@@ -28,9 +28,14 @@ Super Admin tidak didaftarkan; penggantinya yang didaftarkan.
 Ini mencakup setel ulang oleh Super Admin, ganti sandi dari TeraFlow, dan tautan
 pemulihan, tanpa masing-masing harus memberi tahu Console.
 
-Pemilik Console selalu memakai sandi Console miliknya. PadiFlow tidak bisa
-menyetel ulang sandi itu; menggantinya dari halaman Ganti sandi memerlukan sandi
-lamanya.
+Sidik hanya ditulis sesudah Console menerima sandinya. Penyamaan yang gagal
+tidak mengubah apa pun.
+
+Pemilik Console selalu memakai sandi Console miliknya (sidiknya berawalan
+`console:`). PadiFlow menolak menyetel ulang sandi itu, lewat Pengguna maupun
+tautan pemulihan; menggantinya dari halaman Ganti sandi memerlukan sandi lamanya.
+Saat Console mati, sandi lokalnya hanya berlaku selama belum diubah. Untuk akun
+yang belum bersidik, setel ulang dan login dengan sandi awal menunggu Console pulih.
 
 ## Aturan sesi
 

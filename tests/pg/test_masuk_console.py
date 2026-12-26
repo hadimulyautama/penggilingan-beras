@@ -35,7 +35,7 @@ class Console:
     def __init__(self):
         self.akun_id, self.versi, self.sandi = 0, 3, None
         self.akses, self.terhubung, self.pernah, self.pemilik = True, True, True, False
-        self.mati = self.menahan = False
+        self.mati = self.menahan = self.gagal_simpan = False
         self.tanya = []
 
     def _tidak(self, sebab):
@@ -69,6 +69,8 @@ class Console:
                 return self._tidak("password")
             return self._ya() if self.akses else self._tidak("access")
         assert jalur == "password"
+        if self.gagal_simpan:
+            return httpx.Response(503, json={"code": "not_ready"})
         if not self.akses:
             return self._tidak("closed")
         lama = isi.get("current_password")
@@ -402,3 +404,112 @@ async def test_daftar_akun_hanya_untuk_server_console(pg, console):
         assert (await c.get("/internal/console/v2/akun?ukuran=7", headers=SERVER)).status_code == 422
         assert (await c.get(f"/internal/console/v2/akun/{a.id}", headers=SERVER)).json()["akun"]["akun_id"] == a.id
         assert (await c.get("/internal/console/v2/akun/999999", headers=SERVER)).status_code == 404
+
+
+async def sidik(pg):
+    async with pg() as db:
+        return await db.scalar(select(SetelanPabrik.nilai).where(SetelanPabrik.kunci == f"sandi_console:{(await akun(pg)).id}"))
+
+
+PEMILIK = "sandi-pemilik-di-console"
+
+
+async def _pemilik(c, pg, console, *, pernah_masuk):
+    await siap(c, pg, console)
+    console.sandi, console.pemilik = PEMILIK, True
+    if pernah_masuk:
+        berhasil(await masuk(c, pg, PEMILIK))
+        assert (await sidik(pg)).startswith("console:")
+
+
+@pytest.mark.parametrize("pernah_masuk", [True, False])
+async def test_reset_pemilik_tidak_berlaku_saat_console_mati_maupun_pulih(pg, console, pernah_masuk):
+    async with await _klien(pg, peran=P.SUPERADMIN) as c:
+        await _pemilik(c, pg, console, pernah_masuk=pernah_masuk)
+        await ubah(pg, password_hash=S.hash_sandi("sandi-awal-1"), harus_ganti_sandi=True)
+        semula = await sidik(pg)
+        console.mati = True
+        ditolak(await masuk(c, pg, "sandi-awal-1"), "tidak terjangkau")
+        ditolak(await masuk(c, pg, "salah-sekali"), SALAH)
+        console.mati = False
+        ditolak(await masuk(c, pg, "sandi-awal-1"), SALAH)
+        assert await sidik(pg) == semula and console.sandi == PEMILIK
+        berhasil(await masuk(c, pg, PEMILIK))
+
+
+async def test_formulir_wajib_ganti_tidak_mengambil_alih_pemilik(pg, console):
+    """Temuan P1 di #222: sesi sudah terbuka, Console pulih sebelum formulirnya dikirim."""
+    async with await _klien(pg, peran=P.SUPERADMIN) as c:
+        await siap(c, pg, console, harus_ganti_sandi=True)
+        console.pernah = False
+        berhasil(await masuk(c, pg, LAMA), "/ganti-sandi")
+        console.pernah, console.sandi, console.pemilik = True, PEMILIK, True
+        hash_lama = (await akun(pg)).password_hash
+        console.mati = True
+        assert "belum bisa diganti" in (await ganti(c, "", BARU)).text
+        console.mati = False
+        assert "diatur di Console" in (await ganti(c, "", BARU)).text
+        assert (await akun(pg)).password_hash == hash_lama and await sidik(pg) is None
+        ditolak(await masuk(c, pg, BARU), SALAH)
+        ditolak(await masuk(c, pg, LAMA), SALAH)
+        berhasil(await masuk(c, pg, PEMILIK))
+
+
+async def test_sandi_pemilik_yang_sama_tetap_dikenali_milik_console(pg, console):
+    async with await _klien(pg, peran=P.SUPERADMIN) as c:
+        await siap(c, pg, console)
+        console.sandi, console.pemilik = LAMA, True
+        berhasil(await masuk(c, pg, LAMA))
+        assert (await sidik(pg)).startswith("console:")
+        console.mati = True
+        berhasil(await masuk(c, pg, LAMA))  # sandi lokal yang tak berubah tetap jalan darurat
+
+
+async def test_penjaga_setel_ulang(pg, console):
+    from app.services.masuk_akun import pastikan_boleh_disetel
+    from hmu_identitas.masuk import Tolak
+
+    async def boleh():
+        async with pg() as db:
+            try:
+                await pastikan_boleh_disetel(db, console.akun_id)
+            except Tolak as e:
+                return e.kode
+        return 200
+    async with await _klien(pg, peran=P.SUPERADMIN) as c:
+        await siap(c, pg, console)
+        assert await boleh() == 200  # akun biasa yang belum terdaftar
+        console.mati = True
+        assert await boleh() == 503
+        console.mati, console.sandi, console.pemilik = False, PEMILIK, True
+        assert await boleh() == 403
+        console.sandi, console.pemilik = None, False
+        berhasil(await masuk(c, pg, LAMA))
+        console.mati = True
+        assert await boleh() == 200  # akun biasa terdaftar tetap bisa dipulihkan
+
+
+async def test_reset_lewat_layar_pengguna_menolak_akun_milik_console(pg, console):
+    async with await _klien(pg, peran=P.SUPERADMIN) as c:
+        await _pemilik(c, pg, console, pernah_masuk=True)
+        a = await akun(pg)
+        cap = csrf.untuk_sesi(c.cookies[csrf.NAMA_COOKIE], baca_token(c.cookies[NAMA_COOKIE]), "")
+        r = await c.post("/pengguna/reset", data={"_csrf": cap, "akun_id": a.id})
+        assert "diatur di Console" in r.text and (await akun(pg)).password_hash == a.password_hash
+
+
+async def test_pendaftaran_yang_terputus_selesai_pada_login_berikutnya(pg, console):
+    """Console sudah menyimpan sandinya, jawabannya tak pernah tiba."""
+    async with await _klien(pg, peran=P.OPERATOR) as c:
+        await siap(c, pg, console)
+        console.sandi, console.gagal_simpan = LAMA, True
+        berhasil(await masuk(c, pg, LAMA))
+        assert await sidik(pg) is None
+        console.gagal_simpan = False
+        berhasil(await masuk(c, pg, LAMA))
+        nilai = await sidik(pg)
+        assert len(nilai) == 64
+        console.menahan = True  # gagal menyamakan tidak menyentuh sidik
+        await ubah(pg, password_hash=S.hash_sandi(BARU))
+        berhasil(await masuk(c, pg, BARU))
+        assert await sidik(pg) == nilai and console.sandi == LAMA
