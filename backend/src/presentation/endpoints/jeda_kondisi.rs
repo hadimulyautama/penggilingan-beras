@@ -2,7 +2,7 @@ use laravel::{prelude::*,db};
 use base64::{Engine,engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use sha2::{Digest,Sha256};
-use crate::business::{Input,StatusInput,Error,Kind};
+use crate::business::services::jeda_kondisi::{Input,StatusInput,Error,Kind};
 #[derive(Deserialize,laravel::validation::Validate)]
 #[serde(deny_unknown_fields)]
 struct Envelope{payload:String}
@@ -17,7 +17,7 @@ fn failed(error:Error)->Response{match error{
 fn payload(request:&Request,purpose:&str,kind:Kind)->Option<Vec<u8>>{
  let body=request.json::<Envelope>().ok()?;
  let path=format!("/jeda-kondisi/{}#{purpose}:{:x}",kind.wire(),Sha256::digest(body.payload.as_bytes()));
- if !crate::pelanggan::izinkan(request,&path,if purpose=="status-v1"{"jeda-kondisi:status"}else{"jeda-kondisi:simpan"}){return None}
+ if !crate::presentation::middleware::bukti::izinkan(request,&path,if purpose=="status-v1"{"jeda-kondisi:status"}else{"jeda-kondisi:simpan"}){return None}
  URL_SAFE_NO_PAD.decode(body.payload).ok()
 }
 fn actor(request:&Request)->Option<i64>{
@@ -30,7 +30,7 @@ async fn write(request:Request,kind:Kind)->Response{
  let Some(raw)=payload(&request,"simpan-v1",kind)else{return failed(Error::Forbidden)};
  let Ok(input)=serde_json::from_slice::<Input>(&raw)else{return failed(Error::Forbidden)};
  if actor(&request)!=Some(input.auth.actor){return failed(Error::Forbidden)}
- match crate::persistence::simpan(kind,&input).await{
+ match crate::persistence::dao::jeda_kondisi::simpan(kind,&input).await{
   Ok(hasil)=>answer(StatusCode::OK,serde_json::json!({"ok":true,"pesan":"Kondisi jeda diperbarui. Mesin tetap dijeda; riwayat penyebab sebelumnya tersimpan.","hasil":hasil})),
   Err(e)=>failed(e),
  }
@@ -42,12 +42,12 @@ async fn read_status(request:Request,kind:Kind)->Response{
  let Some(raw)=payload(&request,"status-v1",kind)else{return failed(Error::Forbidden)};
  let Ok(input)=serde_json::from_slice::<StatusInput>(&raw)else{return failed(Error::Forbidden)};
  if actor(&request)!=Some(input.auth.actor){return failed(Error::Forbidden)}
- match crate::persistence::status(kind,&input).await{Ok(v)=>answer(StatusCode::OK,v),Err(e)=>failed(e)}
+ match crate::persistence::dao::jeda_kondisi::status(kind,&input).await{Ok(v)=>answer(StatusCode::OK,v),Err(e)=>failed(e)}
 }
 pub async fn readiness(request:Request)->Response{
- if !crate::pelanggan::instansi(&request){return failed(Error::Forbidden)}
+ if !crate::presentation::middleware::bukti::instansi(&request){return failed(Error::Forbidden)}
  let result:laravel::Result<(bool,bool)>=db::transaction(async |_|{
-  crate::pelanggan::pastikan_ruang().await?;
+  crate::persistence::dao::ruang::pastikan_ruang().await?;
   let row=db::query!("SELECT current_setting('transaction_read_only')").scalar::<String>().await?;
   if row.as_deref()!=Some("off"){return Err(laravel::Error::msg("Writer pool is not writable"))}
   let row=db::query!("SELECT to_regclass('public.qc_gabah_kiriman') IS NOT NULL AS ready").scalar::<bool>().await?;

@@ -65,7 +65,7 @@ async def main():
  g2=C.httpx.AsyncClient(transport=C.httpx.ASGITransport(app=C.app),base_url='http://uji',cookies={C.security.NAMA_COOKIE:C.security.buat_token(pairs[1][0]),'produksi_lihat':'operator:g2'})
  u=urlsplit(C.cfg['url']);assert u.hostname=='127.0.0.1' and u.path=='/uji_rust_pf_a'
  conn=await asyncpg.connect(C.cfg['url'].replace('postgresql+asyncpg','postgresql'),server_settings={'timezone':'UTC','application_name':'qc-archive-profile-fixture'})
- defs=json.loads((C.SOURCE/'rust-reader/src/qc_sql.json').read_text())['kinds'];report=[]
+ defs=json.loads((C.SOURCE/'backend/src/persistence/pembaca/qc_sql.json').read_text())['kinds'];report=[]
  try:
   marker=json.loads(await conn.fetchval("SELECT nilai FROM setelan_pabrik WHERE kunci='ruang_data_perusahaan'"));assert marker['company_id']==C.cfg['company'] and marker['ruang_id']==C.cfg['room']
   io=await conn.fetchval('SHOW track_io_timing')

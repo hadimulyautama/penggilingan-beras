@@ -6,7 +6,7 @@
     "app/services/jenis_hasil_samping.py": "507663254a9857ffbf1049783d71f5b317fc78f43b010258398e1030f248ecbd",
     "app/services/cakupan_fasilitas.py": "4d86bc8575f4fd49253de824dc3a17dda9ae5505cbfbeb05ecd0660ec50d9271",
     "app/models/cermin.py": "e5d2bad371986c80304a639e6fd288fdd3632cff8fa09e8b697df113dda3f2a9",
-    "rust-reader/src/qc_sql.json": "e0e52ebb24d9d73769788061cd612e00896a2aaf197f1118e4e562814353b3a7"
+    "backend/src/persistence/pembaca/qc_sql.json": "e0e52ebb24d9d73769788061cd612e00896a2aaf197f1118e4e562814353b3a7"
   },
   "queries": {
     "process": "SELECT to_jsonb(polishing_process) AS data FROM polishing_process WHERE ($1::boolean OR (coalesce((SELECT lini_produksi_1.warehouse_id \nFROM lini_produksi AS lini_produksi_1 \nWHERE lini_produksi_1.id = polishing_process.lini_produksi_id), (SELECT min(silos_1.warehouse_id) AS min_1 \nFROM silos AS silos_1 JOIN polishing_silo_usage AS polishing_silo_usage_1 ON polishing_silo_usage_1.silo_id = silos_1.id \nWHERE polishing_silo_usage_1.polishing_process_id = polishing_process.id \nHAVING count(distinct(silos_1.warehouse_id)) = 1), (SELECT warehouses.id \nFROM warehouses \nWHERE warehouses.kode_fungsi = 'g2')))=ANY($2::integer[])) AND polishing_process.id=$3 AND polishing_process.kode_proses=$4",

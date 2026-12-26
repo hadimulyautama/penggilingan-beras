@@ -1,8 +1,9 @@
-use padiflow_riwayat_navigasi::{
-    business::{services::{self, Kapabilitas, Keputusan}, use_cases::RepositoryIzin},
-    persistence::{dao::SumberIzinTerpercaya, repositories::IzinRiwayat},
-    presentation::controllers,
+use app::business::services::riwayat_navigasi::{self as services, Kapabilitas, Keputusan};
+use app::business::use_cases::riwayat_navigasi::RepositoryIzin;
+use app::persistence::{
+    dao::riwayat_navigasi::SumberIzinTerpercaya, repositories::riwayat_navigasi::IzinRiwayat,
 };
+use app::presentation::controllers::riwayat_navigasi as controllers;
 use std::cell::Cell;
 
 #[test]

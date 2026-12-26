@@ -1,5 +1,5 @@
 //! Close only the current Pengeringan pause; immutable earlier intervals and no stock/result writes.
-use crate::business::{self,Input,Error};
+use crate::business::services::jeda_kondisi::{self as business,Input,Error};
 use serde_json::json;
 pub fn basic(i:&Input)->Result<(),Error>{
  business::basic(i)?;

@@ -2,7 +2,8 @@
 use laravel::prelude::*;
 use base64::{Engine,engine::general_purpose::URL_SAFE_NO_PAD};
 use sha2::{Digest,Sha256};
-use crate::{qc_detail_business::{Parameter,valid},qc_detail_dao};
+use crate::business::services::qc_sosoh_detail::{Parameter,valid};
+use crate::persistence::dao::qc_sosoh_detail as qc_detail_dao;
 fn failed(status:StatusCode)->Response{(status,[("cache-control","private, no-store")],Json(serde_json::json!({"detail":"Detail QC memakai pembaca kanonis."}))).into_response()}
 pub async fn index(request:Request)->Response{
  let raw=request.header("x-reader-params").unwrap_or("");
@@ -10,7 +11,7 @@ pub async fn index(request:Request)->Response{
  let p:Parameter=match URL_SAFE_NO_PAD.decode(raw).ok().and_then(|v|serde_json::from_slice(&v).ok()){Some(p)=>p,None=>return failed(StatusCode::FORBIDDEN)};
  if !valid(&p,&qc_detail_dao::source()){return failed(StatusCode::FORBIDDEN);}
  let path=format!("/qc-sosoh/detail?baca={:x}",Sha256::digest(raw.as_bytes()));
- if !crate::pelanggan::izinkan(&request,&path,"qc-sosoh-detail:baca"){return failed(StatusCode::FORBIDDEN);}
+ if !crate::presentation::middleware::bukti::izinkan(&request,&path,"qc-sosoh-detail:baca"){return failed(StatusCode::FORBIDDEN);}
  match tokio::time::timeout(std::time::Duration::from_secs(3),qc_detail_dao::read(p)).await{
   Ok(Ok(Some(d)))=>(StatusCode::OK,[("cache-control","private, no-store"),("x-padiflow-qc-detail-reader","laravel-rust/0.2.0;qc-sosoh-detail-v1")],Json(d)).into_response(),
   Ok(Ok(None))=>failed(StatusCode::NOT_FOUND),

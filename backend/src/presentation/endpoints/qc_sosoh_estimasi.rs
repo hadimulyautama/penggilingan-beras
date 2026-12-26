@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use base64::{Engine,engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use sha2::{Digest,Sha256};
-use crate::qc_estimate_business::{self,Input};
+use crate::business::services::qc_sosoh_estimasi::{self as qc_estimate_business,Input};
 static SLOT:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(1);
 #[derive(Deserialize,laravel::validation::Validate)]
 #[serde(deny_unknown_fields)]
@@ -18,7 +18,7 @@ pub async fn index(request:Request)->Response{
  if body.payload.len()>1_400_000{return failed(StatusCode::PAYLOAD_TOO_LARGE)}
  let fingerprint=format!("{:x}",Sha256::digest(body.payload.as_bytes()));
  let path=format!("/qc-sosoh/estimasi#baca-v1:{fingerprint}");
- if !crate::pelanggan::izinkan(&request,&path,"qc-sosoh-estimasi:baca"){return failed(StatusCode::FORBIDDEN)}
+ if !crate::presentation::middleware::bukti::izinkan(&request,&path,"qc-sosoh-estimasi:baca"){return failed(StatusCode::FORBIDDEN)}
  let Some(input)=URL_SAFE_NO_PAD.decode(body.payload).ok().filter(|r|r.len()<=1_048_576).and_then(|r|serde_json::from_slice::<Input>(&r).ok())else{return failed(StatusCode::BAD_REQUEST)};
  let Ok(permit)=SLOT.try_acquire()else{return failed(StatusCode::SERVICE_UNAVAILABLE)};
  let (id,kode,cutoff)=(input.process_id,input.kode.clone(),input.sampai.clone());

@@ -1,7 +1,7 @@
 //! Authorized complete process history and origins in one read-only snapshot.
 use laravel::db::{self,sqlx::{self,Postgres,Row}};
 use serde_json::Value;
-use crate::qc_giling_business::{Data,Parameter,valid,summarize,score};
+use crate::business::services::qc_giling_detail::{Data,Parameter,valid,summarize,score};
 fn fail()->laravel::Error{laravel::Error::msg("QC milling snapshot")}
 fn definitions()->Value{serde_json::from_str(include_str!("qc_giling_detail_sql.json")).expect("QC milling source")}
 pub fn source()->String{definitions()["source"].as_str().expect("QC milling source").into()}
@@ -10,7 +10,7 @@ pub async fn read(p:Parameter)->laravel::Result<Option<Data>>{
  db::transaction(async |_|{
   let c=db::default_connection_for::<Postgres>()?;
   c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").statement().await?;
-  c.query("SET LOCAL TIME ZONE 'UTC'").statement().await?;crate::pelanggan::pastikan_ruang().await?;
+  c.query("SET LOCAL TIME ZONE 'UTC'").statement().await?;crate::persistence::dao::ruang::pastikan_ruang().await?;
   let ro=c.query("SHOW transaction_read_only").scalar::<String>().await?;let iso=c.query("SHOW transaction_isolation").scalar::<String>().await?;
   if ro.as_deref()!=Some("on")||iso.as_deref()!=Some("repeatable read"){return Err(fail())}
   let q=&defs["queries"];

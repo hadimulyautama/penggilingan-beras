@@ -1,6 +1,6 @@
 //! One request identity, one QC operation; no stock or drying completion.
 use serde::Deserialize;
-use crate::business::Actor;
+use crate::business::services::jeda_kondisi::Actor;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input { pub auth:Actor, pub kunci:String, pub permintaan:String }

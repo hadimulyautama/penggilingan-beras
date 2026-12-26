@@ -4,7 +4,7 @@ import sys,json
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from app.web.qc_rust import MODELS
 from sqlalchemy import Numeric,Integer,Boolean,DateTime,Date,Uuid
-root=Path(__file__).resolve().parents[2];path=root/'rust-reader/openapi.json';doc=json.loads(path.read_text());schemas=doc['components'].setdefault('schemas',{})
+root=Path(__file__).resolve().parents[2];path=root/'contracts/openapi/pembaca-v1.json';doc=json.loads(path.read_text());schemas=doc['components'].setdefault('schemas',{})
 def obj(props):return dict(type='object',additionalProperties=False,required=list(props),properties=props)
 def array(item):return dict(type='array',items=item)
 for models in MODELS.values():

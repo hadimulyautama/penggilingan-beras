@@ -152,7 +152,7 @@ def canonical(node):
 async def test_browser_existing_entrypoint_four_parts_dom_and_layout(pg,world,monkeypatch,tmp_path,width,role):
  from playwright.async_api import expect
  c=await _client(pg,role,'Gudang 2');before=await facts(pg);out=Path(os.environ.get('BUKTI_QC_REACT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
- bundle=Path(__file__).parents[2]/'frontend/riwayat-navigasi/dist/riwayat-nav.js';label='giling-'+('operator' if role==OPERATOR else 'admin')+'-'+str(width)
+ bundle=Path(__file__).parents[2]/'frontend/dist/riwayat-nav.js';label='giling-'+('operator' if role==OPERATOR else 'admin')+'-'+str(width)
  try:
   async with browser(c,width) as page:
    page.set_default_timeout(15000)
@@ -225,7 +225,7 @@ async def test_nested_contract_damage_uses_complete_native(pg,world,monkeypatch,
 
 async def test_late_module_focus_cached_back_and_offline_tabs(pg,world):
  from playwright.async_api import expect
- before=await facts(pg);bundle=Path(__file__).parents[2]/'frontend/riwayat-navigasi/dist/riwayat-nav.js'
+ before=await facts(pg);bundle=Path(__file__).parents[2]/'frontend/dist/riwayat-nav.js'
  async with browser(world['c'],390) as page:
   async def delayed(route):await route.fulfill(status=200,content_type='application/javascript',body='/* synthetic late module */')
   await page.route('**/riwayat-ui/**',delayed)

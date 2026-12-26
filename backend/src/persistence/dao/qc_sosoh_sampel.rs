@@ -1,13 +1,13 @@
 //! Existing process lock/unique key + sample + audit, shared with Native semantics.
 use laravel::db::{self,sqlx::Row};
 use serde_json::{Value,json};
-use crate::qc_sample_business::{self as rules,Input,Error};
+use crate::business::services::qc_sosoh_sampel::{self as rules,Input,Error};
 pub async fn execute(i:&Input,status_only:bool)->Result<Value,Error>{
  rules::basic(i)?;let changed=std::sync::atomic::AtomicBool::new(false);
  let result:laravel::Result<Result<Value,Error>>=db::transaction(async |_|{
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE").statement().await?;
-  if !crate::persistence::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
+  if !crate::persistence::dao::jeda_kondisi::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
   let flags=conn.query("SELECT nilai FROM setelan_pabrik WHERE kunci='fitur_mutu' FOR SHARE").select().await?;
   if flags.first().is_some_and(|r|r.try_get::<String,_>("nilai").ok().as_deref()==Some("0")){return Ok(Err(Error::Bad("Pencatatan mutu sedang dimatikan di Pengaturan.".into())))}
   conn.query("SELECT pg_advisory_xact_lock_shared(861274003)").select().await?;
@@ -39,6 +39,6 @@ pub async fn execute(i:&Input,status_only:bool)->Result<Value,Error>{
   conn.query("INSERT INTO activity_logs(table_name,record_id,action,changed_by,gudang,new_value) VALUES('sampel_qc_sosoh',$1,'INSERT',$2,'g2',$3)").bind(id).bind(i.auth.actor).bind(format!("Sampel #{} · {} · {} · {}",id,i.kode,label,i.waktu)).statement().await?;
   changed.store(true,std::sync::atomic::Ordering::Relaxed);Ok(Ok(json!({"sampel_id":id,"jenis":i.jenis,"waktu_sampel":i.waktu,"label":label,"baru":true})))
  }).await;
- if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::invalidate_committed_marker(crate::business::Kind::Penyosohan)}
+ if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::dao::jeda_kondisi::invalidate_committed_marker(crate::business::services::jeda_kondisi::Kind::Penyosohan)}
  result.unwrap_or(Err(Error::Unavailable))
 }

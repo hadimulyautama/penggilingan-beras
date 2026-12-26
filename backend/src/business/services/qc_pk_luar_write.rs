@@ -1,6 +1,6 @@
 //! QC-only operation; never modifies batch physical weight, intake or price.
 use serde::Deserialize;
-use crate::business::Actor;
+use crate::business::services::jeda_kondisi::Actor;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {pub auth:Actor,pub kunci:String,pub permintaan:String,pub source:String}
@@ -19,7 +19,7 @@ pub fn command(i:&Input)->Result<Command,Error>{
  for v in c.angka.iter().flatten(){let n=v.parse::<f64>().map_err(|_|Error::Bad("Persentase QC tidak valid.".into()))?;if !n.is_finite()||n<=0.0||n>100.0{return Err(Error::Bad("Persentase QC tidak valid.".into()))}}
  Ok(c)
 }
-pub fn decimal(v:&Option<String>)->Option<String>{v.as_ref().map(|s|crate::qc_gabah_write_business::native_decimal(s.parse::<f64>().expect("validated")))}
+pub fn decimal(v:&Option<String>)->Option<String>{v.as_ref().map(|s|crate::business::services::qc_gabah_kering_write::native_decimal(s.parse::<f64>().expect("validated")))}
 /// PostgreSQL numeric AVG is exact to its emitted scale; no float conversion at category ties.
 pub fn category(v:Option<String>)->Option<String>{
  let v=v?;let (whole,frac)=v.split_once('.').unwrap_or((&v,""));

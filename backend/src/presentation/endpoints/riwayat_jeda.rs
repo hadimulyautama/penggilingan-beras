@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use base64::{Engine,engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
 use sha2::{Digest,Sha256};
-use crate::business::{jeda_service::Input,jeda_use_case::Error};
+use crate::business::{services::riwayat_jeda::Input,use_cases::riwayat_jeda::Error};
 #[derive(Deserialize,laravel::validation::Validate)]
 #[serde(deny_unknown_fields)]
 struct Envelope {payload:String}
@@ -19,13 +19,13 @@ async fn baca_jenis(request:Request,sosoh:bool,rest:bool)->Response {
  let Some(input)=URL_SAFE_NO_PAD.decode(&body.payload).ok().and_then(|v|serde_json::from_slice::<Input>(&v).ok()) else{return gagal(StatusCode::FORBIDDEN)};
  let purpose=if rest {"jeda-rest-v1"} else {"jeda-v1"};
  let path=format!("{prefix}{}#{purpose}:{:x}",input.process_id,Sha256::digest(body.payload.as_bytes()));
- if !crate::pelanggan::izinkan(&request,&path,ability){return gagal(StatusCode::FORBIDDEN)}
+ if !crate::presentation::middleware::bukti::izinkan(&request,&path,ability){return gagal(StatusCode::FORBIDDEN)}
  let actor=URL_SAFE_NO_PAD.decode(proof).ok().and_then(|v|serde_json::from_slice::<serde_json::Value>(&v).ok()).and_then(|v|v["actor"].as_i64());
  if actor!=Some(input.actor){return gagal(StatusCode::FORBIDDEN)}
- let data=if rest&&sosoh {super::jeda_controller::baca(&crate::persistence::jeda_repository::PostgresRestSosoh,&input).await}
-          else if rest {super::jeda_controller::baca(&crate::persistence::jeda_repository::PostgresRestGiling,&input).await}
-          else if sosoh {super::jeda_controller::baca(&crate::persistence::jeda_repository::PostgresSosoh,&input).await}
-          else {super::jeda_controller::baca(&crate::persistence::jeda_repository::Postgres,&input).await};
+ let data=if rest&&sosoh {crate::presentation::controllers::riwayat_jeda::baca(&crate::persistence::repositories::riwayat_jeda::PostgresRestSosoh,&input).await}
+          else if rest {crate::presentation::controllers::riwayat_jeda::baca(&crate::persistence::repositories::riwayat_jeda::PostgresRestGiling,&input).await}
+          else if sosoh {crate::presentation::controllers::riwayat_jeda::baca(&crate::persistence::repositories::riwayat_jeda::PostgresSosoh,&input).await}
+          else {crate::presentation::controllers::riwayat_jeda::baca(&crate::persistence::repositories::riwayat_jeda::Postgres,&input).await};
  match data{
   Ok(data)=>(StatusCode::OK,[("cache-control","private, no-store")],Json(data)).into_response(),
   Err(Error::Forbidden)=>gagal(StatusCode::FORBIDDEN),Err(Error::Unavailable)=>gagal(StatusCode::SERVICE_UNAVAILABLE),

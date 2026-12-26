@@ -67,7 +67,7 @@ def build():
     return data
 
 if __name__=='__main__':
-    data=build();dest=ROOT/'rust-reader/src/qc_sql.json';native=ROOT/'app/web/qc_contract.py'
+    data=build();dest=ROOT/'backend/src/persistence/pembaca/qc_sql.json';native=ROOT/'app/web/qc_contract.py'
     raw=json.dumps(data,indent=2,ensure_ascii=False)+'\n'
     py='"""Kontrak sumber lokasi/cermin reader QC; dihasilkan generate_contract.py."""\n'+'\n'.join(name+'='+repr(data[key]) for name,key in [('LOCATION_SHA256','location_source_sha256'),('MIRROR_SHA256','mirror_source_sha256'),('SOURCE_SHA256','source_sha256')])+'\n'
     if '--check' in sys.argv:assert dest.read_text()==raw and native.read_text()==py,'Regenerate/review canonical QC contract'

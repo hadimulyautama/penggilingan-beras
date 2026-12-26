@@ -1,6 +1,6 @@
 //! Complete one immutable sample's result, never its identity or material balance.
 use serde::Deserialize;
-use crate::business::Actor;
+use crate::business::services::jeda_kondisi::Actor;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input{pub auth:Actor,pub sampel_id:i64,pub angka:[Option<String>;5],pub catatan:Option<String>}
@@ -9,7 +9,7 @@ pub enum Error{Forbidden,Bad(String),Conflict(String),Unavailable}
 pub const FIELDS:[&str;5]=["kadar_air","broken_persen","md","transparant","whiteness"];
 pub const LABELS:[&str;5]=["Kadar air","Broken","MD","Transparant","Whiteness"];
 pub fn note(i:&Input)->Result<Option<String>,Error>{
- let s=crate::business::trim(i.catatan.as_deref().unwrap_or(""));
+ let s=crate::business::services::jeda_kondisi::trim(i.catatan.as_deref().unwrap_or(""));
  if s.chars().count()>500{return Err(Error::Bad("Catatan lab maksimal 500 karakter.".into()))}
  Ok(if s.is_empty(){None}else{Some(s.into())})
 }

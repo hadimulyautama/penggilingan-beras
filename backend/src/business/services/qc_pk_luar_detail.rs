@@ -1,5 +1,5 @@
 //! Reuse the unchanged PK score rules; validate and order one authorised external PK batch.
-pub use crate::qc_giling_business::{Data,Parameter,valid,score};
+pub use crate::business::services::qc_giling_detail::{Data,Parameter,valid,score};
 use std::collections::HashSet;
 fn fail()->laravel::Error{laravel::Error::msg("QC PK luar detail contract")}
 pub fn summarize(d:&mut Data,kode:&str)->laravel::Result<()>{

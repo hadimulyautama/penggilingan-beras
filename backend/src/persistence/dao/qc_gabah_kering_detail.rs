@@ -1,7 +1,7 @@
 //! Same location predicate and full sample history, one authorized read-only snapshot.
-use laravel::{db::{self,sqlx::{self,Postgres,Row}},prelude::*};
+use laravel::{db::{self,sqlx::{self,Postgres,Row}}};
 use serde_json::Value;
-use crate::qc_dry_business::{Data,Parameter,valid,summarize};
+use crate::business::services::qc_gabah_kering_detail::{Data,Parameter,valid,summarize};
 fn fail()->laravel::Error{laravel::Error::msg("QC dry paddy snapshot")}
 fn definitions()->Value{serde_json::from_str(include_str!("qc_gabah_kering_detail_sql.json")).expect("QC dry source")}
 pub fn source()->String{definitions()["source"].as_str().expect("QC dry source").into()}
@@ -10,7 +10,7 @@ pub async fn read(p:Parameter)->laravel::Result<Option<Data>>{
  db::transaction(async |_|{
   let c=db::default_connection_for::<Postgres>()?;
   c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").statement().await?;
-  c.query("SET LOCAL TIME ZONE 'UTC'").statement().await?;crate::pelanggan::pastikan_ruang().await?;
+  c.query("SET LOCAL TIME ZONE 'UTC'").statement().await?;crate::persistence::dao::ruang::pastikan_ruang().await?;
   let ro=c.query("SHOW transaction_read_only").scalar::<String>().await?;let iso=c.query("SHOW transaction_isolation").scalar::<String>().await?;
   if ro.as_deref()!=Some("on")||iso.as_deref()!=Some("repeatable read"){return Err(fail())}
   let q=&defs["queries"];
