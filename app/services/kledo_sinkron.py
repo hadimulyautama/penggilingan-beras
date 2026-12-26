@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.database import SessionLocal, now_local
+from app.services.kontak_pemilik import KontakTertunda, diminta_pindah, milik_console
 from hmu_core import kledo_kontak
 
 log = logging.getLogger("kledo_sinkron")
@@ -37,7 +38,7 @@ class StatusSinkron:
 def status() -> StatusSinkron:
     """Potret keadaan sekarang — dibaca layar Pengaturan tiap kali dimuat."""
     return StatusSinkron(
-        terkonfigurasi=kledo_kontak.terkonfigurasi(),
+        terkonfigurasi=kledo_kontak.terkonfigurasi() or diminta_pindah(),
         sedang_berjalan=_sedang_berjalan,
         hasil_terakhir=_hasil_terakhir,
         gagal_terakhir=_gagal_terakhir,
@@ -96,15 +97,28 @@ async def _jalankan() -> None:
     global _sedang_berjalan, _hasil_terakhir, _gagal_terakhir, _selesai_pada
     try:
         async with SessionLocal() as db:
-            hasil = await kledo_kontak.sinkron_semua(db)
-        _hasil_terakhir = _ringkas_gabungan(hasil)
+            lewat_console = await milik_console(db)
+            hasil = None if lewat_console else await kledo_kontak.sinkron_semua(db)
+        _hasil_terakhir = await _lewat_console() if lewat_console else _ringkas_gabungan(hasil)
         _gagal_terakhir = None
+    except KontakTertunda as e:
+        log.warning("Sinkron kontak lewat Console tertunda: %s", e)
+        _gagal_terakhir = f"{e}. Coba lagi."
     except Exception as e:  # noqa: BLE001 — satu malam gagal tak boleh mematikan pemicunya
         log.exception("Sinkron kontak Kledo gagal")
         _gagal_terakhir = f"{type(e).__name__}: {e}"
     finally:
         _selesai_pada = now_local()
         _sedang_berjalan = False
+
+
+async def _lewat_console() -> str:
+    """Kontak sudah dimiliki Console, jadi Console yang membaca Kledo."""
+    from app.services.kontak_console import penyalin
+    p = penyalin()
+    if p is None:
+        raise KontakTertunda("sambungan ke Console belum diisi")
+    return await p.sinkron_kledo()
 
 
 def _ringkas_gabungan(hasil: dict[str, kledo_kontak.HasilSinkron]) -> str:

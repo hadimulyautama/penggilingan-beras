@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # (minimal 32 karakter). Salah satu kosong = tombolnya tidak ada.
     console_masuk_url: str = ""
     console_masuk_secret: SecretStr = SecretStr("")
+    # "console" meminta kontak dipindah ke modul Kontak di Console. Pindahnya
+    # sekali jalan; mencabut variabel ini tidak mengembalikannya.
+    kontak_pemilik: str = "padiflow"
 
     # Pool per proses: empat web maksimal 28 koneksi, pekerja maksimal 5.
     db_pool_size: int = Field(default=3,ge=1,le=20)

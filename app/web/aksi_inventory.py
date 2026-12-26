@@ -1166,6 +1166,24 @@ async def pelanggan_kledo(user: User = Depends(pengguna_aksi), response: Respons
     return [{"value": str(i), "label": n} for i, n in baris]
 
 
+@router.get("/actions/supplier-kledo")
+async def supplier_kledo(user: User = Depends(pengguna_aksi)) -> list[dict]:
+    """Pemasok untuk penerimaan tanpa tiket, dengan syarat yang sama dengan pelanggan.
+
+    Nilainya NAMA, bukan nomor: penerimaannya memang menerima nama, dan nama
+    supplier yang hidup unik."""
+    wajib(can_see_financials(user))
+    from app.models import Supplier
+
+    async with SessionLocal() as db:
+        nama = (await db.scalars(
+            select(Supplier.nama_supplier)
+            .where(Supplier.deleted_at.is_(None), Supplier.status == "aktif",
+                   Supplier.kledo_contact_id.is_not(None))
+            .order_by(Supplier.nama_supplier))).all()
+    return [{"value": n, "label": n} for n in nama]
+
+
 # ────────────────── Rantai barang keluar: rute & daftarnya ──────────────────
 #
 # Gerbangnya di RUTE, bukan cuma pada tombolnya: menyembunyikan pintu bukan

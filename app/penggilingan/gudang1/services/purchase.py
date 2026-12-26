@@ -24,6 +24,7 @@ from app.services import peristiwa as buku
 from app.services.activity_log import log_activity
 from app.services.codegen import next_jasa_code, next_purchase_batch_code
 from app.services.armada import armada_dari_nomor_polisi
+from app.services.kontak_pemilik import pastikan_boleh_membuat
 
 
 
@@ -66,6 +67,7 @@ async def find_or_create_supplier(db: AsyncSession, nama: str) -> tuple[Supplier
     supplier = (await db.execute(stmt)).scalars().first()
     if supplier:
         return supplier, False
+    await pastikan_boleh_membuat(db, nama, "Supplier")
     supplier = Supplier(nama_supplier=nama, status="aktif")
     try:
         # SAVEPOINT: tabrakan di sini tak boleh menggugurkan transaksi
@@ -168,6 +170,7 @@ async def find_or_create_pelanggan(db: AsyncSession, nama: str) -> tuple:
     ada = await cari_pelanggan_by_nama(db, nama)
     if ada is not None:
         return ada, False
+    await pastikan_boleh_membuat(db, nama, "Pelanggan")
     baru = Pelanggan(nama_pelanggan=nama, status="aktif")
     try:
         # SAVEPOINT — tabrakan di sini tak boleh menggugurkan transaksi

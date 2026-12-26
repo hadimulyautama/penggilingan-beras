@@ -1,9 +1,10 @@
-"""Mengisi modul Kontak di Console dari `suppliers` dan `pelanggan`.
+"""Menyamakan `suppliers` dan `pelanggan` dengan modul Kontak di Console.
 
-PadiFlow masih pemilik kontak. Tiap menit daftarnya dibandingkan dengan isi
-Console, lalu yang berbeda saja yang dikirim. Pembanding yang sama menjadi
-bukti bahwa keduanya sudah cocok sebelum kepemilikannya pindah: `selisih=0`
-pada tajuk `X-PadiFlow-Kontak` di `/health`.
+Selama PadiFlow pemiliknya, tiap menit yang berbeda dikirim ke Console. Bila
+`KONTAK_PEMILIK=console` dan tak ada lagi yang berbeda, kepemilikannya
+diserahkan. Sejak itu arahnya berbalik: perubahan di Console ditulis ke sini
+dengan nomor yang sama, dan pemicu salinan meneruskannya ke TeraFlow.
+Hasil pembandingnya tampil pada tajuk `X-PadiFlow-Kontak` di `/health`.
 
 Kontak Kledo yang menjadi supplier sekaligus pelanggan adalah satu orang
 dengan dua peran. Baris yang hanya sama namanya tidak digabung, karena bisa
@@ -21,11 +22,13 @@ from dataclasses import dataclass
 
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import insert, select, text, update
+from sqlalchemy.exc import IntegrityError
 
 from app import database
 from app.config import settings
 from app.services import masuk_console as console
+from app.services.kontak_pemilik import KUNCI, KontakTertunda, diminta_pindah, milik_console
 from hmu_core import kledo_kontak
 from hmu_core.models import Pelanggan, Supplier
 from hmu_identitas.ruang_data import RuangData
@@ -40,8 +43,8 @@ SKEMA = "hmu.console.contacts.v1"
 JALUR = "/api/console/v2/apps/padiflow/contacts"
 
 
-class KontakTertunda(Exception):
-    """Console tidak menjawab, atau menjawab sesuatu yang tidak bisa dipakai."""
+#: Tabel tiap peran, beserta kolom namanya.
+TABEL = {"supplier": (Supplier, "nama_supplier"), "pelanggan": (Pelanggan, "nama_pelanggan")}
 
 
 @dataclass(frozen=True)
@@ -96,22 +99,36 @@ def susun(baris: list[Baris]) -> tuple[list[Kontak], dict[str, int]]:
 
 def dari_console(d: dict) -> Kontak:
     return Kontak(
-        peran=frozenset((r["role"], int(r["number"]), bool(r["active"])) for r in d["roles"]), nama=d["name"],
+        peran=frozenset((r["role"], int(r["number"]), bool(r["active"] and d["active"])) for r in d["roles"]), nama=d["name"],
         telepon=d["phone"], alamat=d["address"],
         kledo=next((int(t["number"]) for t in d["links"] if t["system"] == "kledo"), None))
 
 
-async def _baca_lokal() -> list[Baris]:
+async def _baca_lokal(db) -> list[Baris]:
     def rapi(v):
         return (v or "").strip() or None
 
-    async with database.SessionLocal() as db:
-        return [Baris(peran, r.id, r.nama.strip(), rapi(r.no_telfon), rapi(r.alamat),
-                      r.status == "aktif" and r.deleted_at is None, r.kledo_contact_id)
-                for peran, m, nama in (("supplier", Supplier, Supplier.nama_supplier),
-                                       ("pelanggan", Pelanggan, Pelanggan.nama_pelanggan))
-                for r in await db.execute(select(m.id, nama.label("nama"), m.no_telfon, m.alamat, m.status,
-                                                 m.deleted_at, m.kledo_contact_id))]
+    return [Baris(peran, r.id, r.nama.strip(), rapi(r.no_telfon), rapi(r.alamat),
+                  r.status == "aktif" and r.deleted_at is None, r.kledo_contact_id)
+            for peran, (m, nama) in TABEL.items()
+            for r in await db.execute(select(m.id, getattr(m, nama).label("nama"), m.no_telfon, m.alamat, m.status,
+                                             m.deleted_at, m.kledo_contact_id))]
+
+
+async def _tulis(db, b: Baris, ada: bool) -> bool:
+    """Satu baris dari Console. `False` bila ditolak basis data; yang lain tetap jalan."""
+    m, nama = TABEL[b.peran]
+    isi = {nama: b.nama, "no_telfon": b.telepon, "alamat": b.alamat, "kledo_contact_id": b.kledo,
+           "status": "aktif" if b.aktif else "nonaktif"}
+    if b.aktif:
+        isi["deleted_at"] = None
+    try:
+        async with db.begin_nested():
+            await db.execute(update(m).where(m.id == b.nomor).values(isi) if ada
+                             else insert(m).values(id=b.nomor, **isi))
+        return True
+    except IntegrityError:
+        return False
 
 
 class Penyalin:
@@ -126,7 +143,7 @@ class Penyalin:
                 "Authorization": "Bearer " + settings.console_masuk_secret.get_secret_value()}, **isi)
         except httpx.HTTPError as e:
             raise KontakTertunda(type(e).__name__) from None
-        if r.status_code not in (200, 400):
+        if r.status_code not in (200, 202, 400):
             try:
                 sebab = str(r.json()["code"])[:40]
             except (ValueError, KeyError, TypeError):
@@ -170,8 +187,60 @@ class Penyalin:
         lebih = sum((p, n) not in nomor for k in di_sana for p, n, _ in k.peran)
         return [k for k in lokal if not di_sana[k]], lebih
 
+    async def serahkan(self, c: httpx.AsyncClient) -> bool:
+        """Kepemilikan pindah, hanya bila keduanya sama selagi tabelnya terkunci."""
+        async with database.SessionLocal() as db:
+            await db.execute(text("SET LOCAL lock_timeout = '5s'"))
+            await db.execute(text("LOCK TABLE suppliers, pelanggan IN SHARE ROW EXCLUSIVE MODE"))
+            beda, lebih = self.bandingkan(susun(await _baca_lokal(db))[0])
+            if beda or lebih:
+                return False
+            # Nomor yang pernah terbit, termasuk yang barisnya sudah tak ada.
+            akhir = {p: await db.scalar(text(
+                f"SELECT greatest(coalesce(max(id), 0), coalesce(pg_sequence_last_value("
+                f"pg_get_serial_sequence('{m.__tablename__}', 'id')::regclass), 0)) FROM {m.__tablename__}"))
+                for p, (m, _) in TABEL.items()}
+            r = await self._minta(c, "POST", JALUR + "/handover", json={
+                "external_company_id": self.perusahaan, "last_sequence": self.sampai,
+                "last_supplier": akhir["supplier"], "last_pelanggan": akhir["pelanggan"]})
+            if r.status_code != 200:
+                raise KontakTertunda("serah terima ditolak")
+            await self._tandai(db)
+            await db.commit()
+        log.warning("Kontak diserahkan ke Console pada urutan %s.", self.sampai)
+        return True
+
+    @staticmethod
+    async def _tandai(db) -> None:
+        await db.execute(text("INSERT INTO setelan_pabrik(kunci, nilai) VALUES (:k, 'console') "
+                              "ON CONFLICT (kunci) DO UPDATE SET nilai = excluded.nilai, updated_at = now()"), {"k": KUNCI})
+
+    async def terima(self) -> dict:
+        """Menulis isi Console ke sini. Baris yang tak dikenal Console dihitung, tidak dihapus."""
+        mau = {(p, n): Baris(p, n, k.nama, k.telepon, k.alamat, a, k.kledo)
+               for k in self.di_console.values() for p, n, a in k.peran}
+        async with database.SessionLocal() as db:
+            # Jawaban serah terima bisa hilang di jalan. Yang berlaku kata Console.
+            if not await milik_console(db):
+                await self._tandai(db)
+            await db.execute(text("SELECT set_config('padiflow.penerima_kontak', 'ya', true)"))
+            lokal = {(b.peran, b.nomor): b for b in await _baca_lokal(db)}
+            # Yang sudah ada didahulukan: namanya bisa baru saja dilepas untuk baris baru.
+            beda = sorted((b for k, b in mau.items() if lokal.get(k) != b),
+                          key=lambda b: ((b.peran, b.nomor) not in lokal, b.peran, b.nomor))
+            ditolak = sum([not await _tulis(db, b, (b.peran, b.nomor) in lokal) for b in beda])
+            for m, _ in TABEL.values():
+                await db.execute(text(f"SELECT setval(pg_get_serial_sequence('{m.__tablename__}', 'id'), max(id)) "
+                                      f"FROM {m.__tablename__} HAVING max(id) > coalesce(pg_sequence_last_value("
+                                      f"pg_get_serial_sequence('{m.__tablename__}', 'id')::regclass), 0)"))
+            await db.commit()
+            hasil, catatan = susun(await _baca_lokal(db))
+        return {"pemilik": "console", "kontak": len(hasil), "selisih": ditolak + len(lokal.keys() - mau.keys()),
+                "ditolak": ditolak, **catatan}
+
     async def putaran(self) -> dict:
-        lokal, catatan = susun(await _baca_lokal())
+        async with database.SessionLocal() as db:
+            lokal, catatan = susun(await _baca_lokal(db))
         async with console.klien() as c:
             pemilik = await self.tarik(c)
             beda, lebih = self.bandingkan(lokal)
@@ -181,8 +250,31 @@ class Penyalin:
                     ditolak += await self.kirim(c, beda[i:i + SEKALI_KIRIM])
                 pemilik = await self.tarik(c)
                 beda, lebih = self.bandingkan(lokal)
-        return {"pemilik": "padiflow" if pemilik == "application" else "console", "kontak": len(lokal),
-                "selisih": len(beda) + lebih, "ditolak": ditolak, **catatan}
+            if pemilik == "application" and diminta_pindah() and not beda and not lebih and await self.serahkan(c):
+                pemilik = await self.tarik(c)
+        if pemilik == "console":
+            return await self.terima()
+        return {"pemilik": "padiflow", "kontak": len(lokal), "selisih": len(beda) + lebih, "ditolak": ditolak, **catatan}
+
+    async def sinkron_kledo(self) -> str:
+        """Menyuruh Console membaca Kledo, menunggu selesai, lalu menyebut hasilnya."""
+        async with console.klien() as c:
+            await self._minta(c, "POST", JALUR + "/kledo/sync", json={"external_company_id": self.perusahaan})
+            for _ in range(300):
+                d = (await self._minta(c, "GET", JALUR + "/kledo/status",
+                                       params={"external_company_id": self.perusahaan})).json()
+                if not d["running"]:
+                    break
+                await asyncio.sleep(2)
+        if d["running"] or d["failed"] or not d["report"]:
+            raise KontakTertunda("Kledo belum bisa dibaca Console")
+        await self.putaran()
+        h = d["report"]
+        bagian = [f"{h[k]} {sebutan}" for k, sebutan in (
+            ("added", "baru"), ("linked", "tertaut"), ("updated", "diperbarui"), ("unchanged", "tak berubah")) if h[k]]
+        if h["duplicates"]:
+            bagian.append(f"{len(h['duplicates'])} nama kembar dilewati ({', '.join(h['duplicates'][:5])})")
+        return "Kontak diperbarui — " + (", ".join(bagian) or "tidak ada data") + "."
 
 
 _hasil: dict = {}
@@ -211,16 +303,20 @@ async def ringkasan() -> str:
         return "tak-terbaca"
 
 
+def penyalin() -> Penyalin | None:
+    ruang = RuangData.lingkungan()
+    return Penyalin(ruang.company_id) if console.aktif() and ruang is not None and ruang.company_id else None
+
+
 async def jalankan() -> None:
     global _hasil, _galat, _selesai
-    ruang = RuangData.lingkungan()
-    if not console.aktif() or ruang is None or not ruang.company_id:
+    p = penyalin()
+    if p is None:
         log.info("Salinan kontak ke Console tidak aktif.")
         return
-    penyalin = Penyalin(ruang.company_id)
     while True:
         try:
-            _hasil, _selesai = await penyalin.putaran(), time.monotonic()
+            _hasil, _selesai = await p.putaran(), time.monotonic()
             _galat = None
         except asyncio.CancelledError:
             raise

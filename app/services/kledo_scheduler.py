@@ -27,8 +27,9 @@ import asyncio
 import logging
 from datetime import timedelta
 
-from app.database import now_local
+from app.database import SessionLocal, now_local
 from app.services import kledo_sinkron
+from app.services.kontak_pemilik import milik_console
 from hmu_core import kledo_kontak
 
 log = logging.getLogger("kledo_scheduler")
@@ -53,6 +54,10 @@ async def run_kledo_scheduler() -> None:
         tunggu = _detik_sampai_tengah_malam()
         await asyncio.sleep(tunggu)
         try:
+            async with SessionLocal() as db:
+                if await milik_console(db):
+                    log.info("Kontak dimiliki Console, yang membaca Kledo sendiri tiap tengah malam.")
+                    return
             # `mulai()` sendiri yang memeriksa-lalu-menyetel kunci —
             # seharusnya selalu `True` di sini (tak ada orang menekan tombol
             # tengah malam), tapi diperiksa juga: satu malam gagal diam-diam

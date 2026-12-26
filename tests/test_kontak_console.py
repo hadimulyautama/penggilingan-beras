@@ -8,7 +8,7 @@ def b(peran, nomor, nama, kledo=None, aktif=True, telepon=None):
 
 def jawaban(k, id_=1):
     """Kontak seperti yang dijawab Console."""
-    return {"id": id_, "name": k.nama, "phone": k.telepon, "address": k.alamat, "roles": k.kiriman()["roles"],
+    return {"id": id_, "active": any(a for _, _, a in k.peran), "name": k.nama, "phone": k.telepon, "address": k.alamat, "roles": k.kiriman()["roles"],
             "links": [{"system": "kledo", "number": k.kledo}] if k.kledo else []}
 
 
