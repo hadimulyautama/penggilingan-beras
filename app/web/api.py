@@ -34,6 +34,7 @@ from app.penggilingan.gudang1.services.drying import MODE_DRYER
 from app.penggilingan.gudang1.services.jeda import SEBAB_LAIN as SEBAB_LAIN_JEDA
 from app.database import SessionLocal
 from app.models import User
+from app.services import kontak_pemilik
 from app.web.aksi_umum import galat as _err
 
 log = logging.getLogger("web.api")
@@ -499,6 +500,15 @@ ISIAN_TOLAK_PK_MANUAL = (
 )
 
 
+def _medan_supplier() -> dict:
+    """Dipilih dari daftar, supaya salah ketik tidak melahirkan supplier kedua."""
+    if not kontak_pemilik.pilih_dari_daftar():
+        return {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True}
+    return {"name": "nama_supplier", "label": "Nama pemasok (baru? tambahkan di Kledo)", "type": "kombo", "wajib": True,
+            "source": "/api/actions/supplier-kledo", "placeholder": "Ketik untuk mencari pemasok…",
+            "kosong": "Belum ada pemasok. Tambahkan di Kledo, lalu Sinkronkan di Pengaturan."}
+
+
 @router.get("/actions/menu")
 async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Katalog induk yang sama; tiap aksi membawa izin peran efektif."""
@@ -583,7 +593,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                      "tercatat dua kali. Sesudah disimpan, lanjutkan dengan "
                      "Tempatkan gabah.",
              "fields": [
-                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 _medan_supplier(),
                  {"name": "kondisi_gabah", "label": "Kondisi gabah (wajib pilih)", "type": "select",
                   "options": [["", "— pilih kondisi —"], ["basah", "Basah"], ["kering", "Kering"]],
                   "wajib": True},
@@ -1371,7 +1381,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                      "tercatat dua kali. PK langsung masuk tumpukan; mutunya "
                      "dicatat terpisah di Mutu & QC.",
              "fields": [
-                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 _medan_supplier(),
                  {"name": "jenis_pk", "label": "Jenis PK (wajib pilih)", "type": "select",
                   "options": JENIS_PK, "wajib": True},
                  {"name": "berat_kg", "label": "Berat (kg)", "type": "number", "wajib": True},
@@ -1387,7 +1397,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
              "kiriman_silo_idempoten": True,
              "hint": HINT_TOLAK_PK_MANUAL,
              "fields": [
-                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 _medan_supplier(),
                  *(dict(f) for f in ISIAN_TOLAK_PK_MANUAL),
              ]},
             {"akses": "admin", "id": "tolak_pk_manual_jasa", "label": "⛔ Tolak PK titipan (tanpa tiket)",
@@ -1408,7 +1418,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                      "tiketnya ada, terima lewat Barang Masuk supaya stok tidak "
                      "tercatat dua kali. Langsung jadi stok, dihitung sebagai karung polos 50 kg.",
              "fields": [
-                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 _medan_supplier(),
                  {"name": "spesifikasi_beras", "label": "Spesifikasi beras", "type": "select",
                   "options": [["", "— pilih spesifikasi —"], *[[r['kode'],r['nama']] for r in SPEK_BERAS]],
                   "bawaan": BAWAAN_BERAS.kode if BAWAAN_BERAS else "", "wajib": True},
@@ -1424,7 +1434,7 @@ async def actions_menu(user: User = Depends(pengguna_aksi)) -> list[dict]:
                      "tiketnya ada, terima lewat Barang Masuk supaya stok tidak "
                      "tercatat dua kali. Langsung jadi stok curah (kg).",
              "fields": [
-                 {"name": "nama_supplier", "label": "Nama pemasok", "type": "text", "wajib": True},
+                 _medan_supplier(),
                  # Diisi dari master hasil samping di bawah, bukan daftar tetap.
                  {"name": "jenis", "label": "Jenis barang", "type": "select",
                   "options": [["", "— pilih jenis —"], ["broken", "Broken"]], "wajib": True},

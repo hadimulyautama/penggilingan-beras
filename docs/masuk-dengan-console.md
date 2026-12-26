@@ -59,6 +59,9 @@ masih bisa dipakai masuk sampai Console pulih.
 ## Konfigurasi
 
 - `CONSOLE_MASUK_URL`: asal Console, tanpa path.
+- `KONTAK_PEMILIK`: isi `console` untuk memindahkan kepemilikan supplier dan pelanggan ke
+  modul Kontak di Console. Pindahnya sekali jalan; syarat dan cara kembalinya ada di
+  `docs/memasang-kontak.md` pada repo website. Kosong berarti PadiFlow tetap pemiliknya.
 - `CONSOLE_MASUK_SECRET`: minimal 32 karakter, sama dengan
   `CONSOLE_PADIFLOW_CLIENT_SECRET` di Console. Isi lewat stdin, jangan dicetak.
 
