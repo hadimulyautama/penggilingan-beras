@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from app.main import app
-from app.web import auth, csrf, masuk_console
+from app.web import auth, csrf
 from app.web.security import NAMA_COOKIE
 
 PROXY = "100.64.0.7"
@@ -95,14 +95,6 @@ async def test_kuki_csrf_halaman_masuk_secure_di_railway(railway):
     async with klien(**HTTPS) as c:
         r = await c.get("/masuk")
     assert kuki(r) == {csrf.NAMA_COOKIE: True}
-
-
-async def test_kuki_masuk_console_secure_di_railway(railway, monkeypatch):
-    monkeypatch.setattr(masuk_console.mc, "aktif", lambda: True)
-    monkeypatch.setattr(masuk_console.mc, "mulai", lambda: ("https://console.uji/", "s", "v"))
-    async with klien(**HTTPS) as c:
-        r = await c.get("/masuk/console")
-    assert kuki(r)[masuk_console.KUKI] is True
 
 
 async def test_pengalihan_garis_miring_tetap_https(railway):

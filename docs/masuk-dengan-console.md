@@ -1,40 +1,51 @@
-# Masuk dengan Console
+# Masuk ke PadiFlow diperiksa Console
 
-PadiFlow menerima akun Console HMU sebagai jalan masuk kedua. Login lama tetap
-ada. Console menjawab siapa orangnya dan apakah aksesnya berlaku; akun, peran,
-gudang, dan izin pekerjaan tetap milik PadiFlow, dan catatan tetap tersimpan
-atas akun PadiFlow yang sama.
-
-## Alur
-
-1. `/masuk/console` membuat `state` dan verifier PKCE (kuki HttpOnly bertanda
-   tangan, 10 menit), lalu mengantar ke Console.
-2. Console memeriksa kata sandi dan pemetaan, lalu kembali ke
-   `/masuk/console/kembali` dengan kode sekali pakai berumur 60 detik.
-3. Server PadiFlow menukar kode itu dengan kunci antar-server. Jawabannya
-   memuat nomor akun PadiFlow (`external_subject`) dan perusahaannya.
-4. Akun lokal, orangnya, produk, dan pintu diperiksa seperti login biasa, baru
-   sesi PadiFlow diterbitkan.
+Orang masuk di halaman PadiFlow seperti biasa. Server PadiFlow bertanya ke
+Console: kata sandinya benar? orang ini masih boleh masuk? Akun, peran, gudang,
+dan izin pekerjaan tetap milik PadiFlow, dan catatan tetap tersimpan atas akun
+PadiFlow yang sama. Tidak ada tombol atau halaman Console bagi karyawan.
 
 Akun dihubungkan pemilik di Console → Akun aplikasi. Nama, username, dan email
-tidak pernah dicocokkan otomatis, dan kata sandi PadiFlow tidak pernah dikirim.
+tidak pernah dicocokkan otomatis.
+
+## Siapa yang memeriksa kata sandi
+
+| Keadaan akun | Yang berlaku |
+| --- | --- |
+| Terhubung, sandinya sudah di Console | Console |
+| Terhubung, Console belum punya sandinya | Hash PadiFlow; kalau benar, langsung didaftarkan |
+| Belum pernah dihubungkan | Hash PadiFlow |
+| Aksesnya dicabut, atau dilepas dari Console | Ditolak |
+| Sandinya baru berubah di PadiFlow | Hash PadiFlow; Console menyusul saat login itu |
+| Console tidak terjangkau | Hash PadiFlow, sampai Console pulih |
+
+"Didaftarkan" berarti Console membuat hash-nya sendiri dari sandi yang baru
+diketik dan terbukti benar. Hash PadiFlow tidak pernah dikirim. Sandi awal dari
+Super Admin tidak didaftarkan; penggantinya yang didaftarkan.
+
+"Baru berubah di PadiFlow" dikenali dari sidik di `setelan_pabrik`
+(`sandi_console:<nomor akun>`), yaitu sidik hash lokal yang terakhir disamakan.
+Ini mencakup setel ulang oleh Super Admin, ganti sandi dari TeraFlow, dan tautan
+pemulihan, tanpa masing-masing harus memberi tahu Console.
+
+Pemilik Console selalu memakai sandi Console miliknya. PadiFlow tidak bisa
+menyetel ulang sandi itu; menggantinya dari halaman Ganti sandi memerlukan sandi
+lamanya.
 
 ## Aturan sesi
 
-| Kejadian | Akibat pada sesi yang lahir dari Console |
+| Kejadian | Akibat |
 | --- | --- |
-| Pemetaan dilepas, izin/keanggotaan dicabut, akun atau perusahaan dinonaktifkan | Berhenti paling lama 5 menit kemudian |
-| Kata sandi Console diganti lewat tautan aktivasi | Berhenti paling lama 5 menit kemudian |
+| Dilepas, izin/keanggotaan dicabut, akun atau perusahaan Console nonaktif | Sesi berhenti paling lama 5 menit kemudian |
+| Kata sandi diganti | Sesi lain berhenti saat itu di PadiFlow |
 | Akun PadiFlow dinonaktifkan, keluar dari semua perangkat | Berhenti saat itu juga |
-| Console tidak terjangkau | Sesi berjalan terus; masuk baru lewat Console tertahan |
-| Umur sesi habis | Sama dengan login biasa menurut jenis perangkat |
+| Console tidak terjangkau | Sesi berjalan terus, diperiksa lagi saat Console pulih |
 
-Pemeriksaannya di middleware `periksa_sesi_console`. Login lama tidak pernah
-bertanya ke Console. Setiap yang memperbarui token sesi harus meneruskan
-`klaim_console(request)`; tanpa itu sesinya lepas dari pencabutan.
+Pemeriksaannya di middleware `periksa_sesi_console`, untuk semua sesi. Yang
+memperbarui token sesi harus meneruskan `klaim_console(request)`.
 
-Mencabut akses Console tidak menonaktifkan login PadiFlow. Untuk orang yang
-keluar dari perusahaan, akun PadiFlow-nya tetap harus dinonaktifkan.
+Batas yang diterima selama peralihan: akses yang dicabut persis saat Console mati
+masih bisa dipakai masuk sampai Console pulih.
 
 ## Konfigurasi
 
@@ -42,11 +53,13 @@ keluar dari perusahaan, akun PadiFlow-nya tetap harus dinonaktifkan.
 - `CONSOLE_MASUK_SECRET`: minimal 32 karakter, sama dengan
   `CONSOLE_PADIFLOW_CLIENT_SECRET` di Console. Isi lewat stdin, jangan dicetak.
 
-Salah satu kosong berarti tombolnya hilang dan API pemetaan menjawab 503. Ini
-juga cara mundur tercepat: kosongkan `CONSOLE_MASUK_URL`. Sesi yang sudah ada
-tidak terputus; bila aksesnya harus ikut berhenti, naikkan versi token akunnya.
+Mengosongkan salah satunya mengembalikan login ke hash PadiFlow saja, dan API
+pemetaan menjawab 503. Pencabutan di Console lalu TIDAK berlaku: sebelum
+mengosongkan atau mundur ke versi lama, nonaktifkan dulu di PadiFlow akun yang
+aksesnya sudah dicabut di Console.
 
-Kontrak: `contracts/openapi/console-akun-v2.json` (dilayani PadiFlow) dan
-`console-identity-v2.json` di repo website (dilayani Console). Tidak ada
-migrasi. Uji: `tests/pg/test_masuk_console.py`; ujung ke ujung di repo website,
-`tests/qa_console_app_login.py`.
+Kode: `app/services/masuk_akun.py` (aturan) dan `masuk_console.py` (hubungan
+antar-server). Kontrak: `contracts/openapi/console-akun-v2.json` (dilayani
+PadiFlow) dan `console-identity-v2.json` di repo website (dilayani Console).
+Tidak ada migrasi. Uji: `tests/pg/test_masuk_console.py`; ujung ke ujung di repo
+website, `tests/qa_console_app_login.py`.

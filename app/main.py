@@ -358,21 +358,19 @@ async def penjaga_csrf(request: Request, call_next):
 
 @app.middleware("http")
 async def periksa_sesi_console(request: Request, call_next):
-    """Sesi dari "Masuk dengan Console" berhenti saat Console mencabut aksesnya.
+    """Sesi berhenti saat Console mencabut aksesnya, paling lama 5 menit kemudian.
 
     Di SINI, bukan di `akun_opsional`: sebagian kerangka halaman membaca token
     langsung, dan pencabutan yang hanya berlaku di sebagian layar bukan
-    pencabutan. Sesi biasa tidak pernah bertanya ke Console.
+    pencabutan. Akun yang belum dihubungkan ke Console tidak terpengaruh.
     """
     jalur = request.url.path
     if jalur.startswith(("/health", "/internal/", "/static/", "/pelanggan", "/masuk")) or jalur in ("/sw.js", "/keluar"):
         return await call_next(request)
-    klaim = klaim_console(request)
-    if klaim is None:
-        return await call_next(request)
     from app.services import masuk_console as mc
     from app.web.security import baca_token
-    if await mc.masih_berlaku(klaim, baca_token(request.cookies.get(NAMA_COOKIE))[0]):
+    sesi = baca_token(request.cookies.get(NAMA_COOKIE)) if mc.aktif() else None
+    if sesi is None or await mc.masih_berlaku(klaim_console(request), sesi[0]):
         return await call_next(request)
     if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
         balasan = RedirectResponse("/masuk?pesan=console-berakhir", status_code=303)
@@ -381,7 +379,7 @@ async def periksa_sesi_console(request: Request, call_next):
         # Kuki DITAHAN: permintaan latar sering tiba lebih dulu, dan bila ia
         # menghapusnya, halaman berikutnya tak tahu lagi kenapa sesinya
         # berakhir. Kukinya sendiri tak membuka apa pun; tiap permintaan ditolak.
-        balasan = JSONResponse({"detail": "Akses Console Anda berakhir. Masuk kembali."}, status_code=401)
+        balasan = JSONResponse({"detail": "Akses Anda berakhir. Masuk kembali."}, status_code=401)
     balasan.headers["Cache-Control"] = "no-store"
     return balasan
 
