@@ -51,6 +51,7 @@ class ConsoleMenolak(Exception):
     closed      aksesnya dicabut atau dilepas; kata sandi belum terbukti
     enroll      boleh masuk, Console belum menyimpan kata sandinya
     not_linked  belum pernah dihubungkan ke Console
+    owner       sandi pemilik Console tak bisa disetel dari PadiFlow
     """
 
     def __init__(self, sebab: str):
@@ -146,6 +147,8 @@ async def simpan_sandi(akun_id: int, sandi: str, *, lama: str | None = None, gan
     r = await _minta("password", {"external_subject": str(akun_id), **isi})
     if r.status_code == 400:
         raise SandiTakDiterima
+    if r.status_code == 403:
+        raise ConsoleMenolak("owner")
     if r.status_code == 429:
         raise ConsoleMenahan
     if r.status_code != 200:
