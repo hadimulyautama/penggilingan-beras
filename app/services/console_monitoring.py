@@ -7,7 +7,7 @@ from hmu_identitas import peran as P
 from hmu_identitas.model import Akun
 from hmu_identitas.monitoring import KejadianPemakaian as E,SumberMonitoring,PembukaanMasuk,PemulihanAkun
 from hmu_identitas.ruang_data import RuangData
-from hmu_core import User,Perusahaan,KeanggotaanPerusahaan,LokasiPabrik,Warehouse,PenempatanGudang,AksesLokasiAnggota,AksesGudangAnggota,Pelanggan
+from hmu_core import User, Perusahaan, KeanggotaanPerusahaan, Pelanggan
 from app.models import ActivityLog
 from app.models.portal import PortalAccount
 from app.config import settings

@@ -1,7 +1,6 @@
 """Presentasi laporan periode; kueri, angka, gerbang dan PDF tetap native."""
 from functools import lru_cache
 from pathlib import Path
-import re
 from datetime import date
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError

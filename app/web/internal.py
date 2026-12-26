@@ -1,7 +1,7 @@
 """API internal PRODUKSI — satu-satunya pintu baca data pabrik untuk Kantor AI.
 
 Alasan ada: Kantor AI berpisah repo & service. Ia TIDAK boleh mengimpor kode
-produksi lagi (`app.ai.agent`, `app.services.analytics`, `app.services.dashboard`),
+produksi lagi (`app.ai.agent`, `app.services.dashboard`),
 tapi tetap perlu tiga hal itu. Jadi produksi menyediakannya sebagai JSON kecil
 ber-token, Kantor memanggilnya lewat `klien_produksi`.
 

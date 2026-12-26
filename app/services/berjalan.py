@@ -33,15 +33,8 @@ from app.penggilingan.gudang1.services.bobot import (
     Bobot, dari_batch, dari_batches, dari_nilai)
 from app.services.jasa import nama_pemilik, nama_pemilik_banyak
 from app.models import (
-    DryingLot,
-    MillingProcess,
-    MillingProcessVerification,
-    MillingQcLog,
-    PermintaanPk,
-    PurchaseBatch,
-    SiloStorage,
-    Supplier,
-    User,
+    DryingLot, MillingProcess, MillingQcLog, PermintaanPk, PurchaseBatch, SiloStorage,
+    Supplier, User,
 )
 
 
@@ -2501,11 +2494,7 @@ async def untuk_gudang2(db: AsyncSession, *, read_scope=None, user=None, tampila
     masuk `menunggu`, yang mesinnya menyala `berjalan`, yang sudah bertempat
     tetapi diam `transit`, dan yang menunggu keputusan `meja`.
     """
-    from app.penggilingan.gudang2.models import (
-        PkPurchaseBatch, PkPurchaseVerification, PolishingProcess)
-    from app.models import Silo
-    from app.penggilingan.gudang2.service import (
-        _g2_warehouse_id, hitung_stok_silo)
+    from app.penggilingan.gudang2.models import PkPurchaseBatch, PkPurchaseVerification
     from app.services.setelan import fitur_mutu
 
     b = Berjalan()
@@ -2805,7 +2794,7 @@ async def _kartu_penyosohan_g2(db: AsyncSession, asal_silo, *,
         # mesin", bukan kehilangan sungguhan — macro-nya (`_benda.html`)
         # WAJIB menyebut "sementara", sama seperti `beras_curah()` menyebut
         # "belum final" untuk alasan yang sama.
-        from app.penggilingan.gudang2.polishing import GRADES, neraca_sosoh
+        from app.penggilingan.gudang2.polishing import neraca_sosoh
         from app.services.stok import adalah_beras
         neraca = neraca_sosoh(bahan_kg, per_jenis) if bahan_kg > 0.5 else None
         # Satu baris kumulatif per jenis pada kartu; log tiap prosesan tetap
@@ -3924,9 +3913,3 @@ async def untuk_pelanggan(db, pelanggan_id, *, scope=None):
             safe.append(row)
         setattr(b, name, safe)
     return b
-
-async def silos_bahan_gabah(db,user=None):
-    from app.models import Silo,Warehouse
-    from app.services.cakupan_fasilitas import batas
-    return list((await db.execute(select(Silo).join(Warehouse).where(Silo.aktif.is_(True),Warehouse.aktif.is_(True),
-        (Silo.jenis_isi=='gabah') | (Warehouse.kode_fungsi=='g1'),batas(user,Silo)).order_by(Silo.id))).scalars())

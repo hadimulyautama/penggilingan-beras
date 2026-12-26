@@ -1,6 +1,6 @@
 """Pratinjau dryer → silo. Pembaca saja; penggabungan milik masuk_silo."""
 from sqlalchemy import select
-from app.models import DryingLot, Dryer, Jasa, SiloStorage
+from app.models import Dryer, Jasa, SiloStorage
 from app.penggilingan.gudang1.services import drying, silo as si
 from app.penggilingan.gudang1.services.bobot import jumlah
 from app.penggilingan.silo_policy import boleh_masuk

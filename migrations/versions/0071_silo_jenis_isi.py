@@ -9,7 +9,7 @@ per-pemakaian. Lihat docstring `hmu_core.models.Silo`.
 ("tahap kecil sendiri", `core/CLAUDE.md`), dan tabelnya sendiri lahir dari
 chain migrasi LAMA repo ini (`0001_phase1_gudang1`). Kolom baru ini karena
 itu ditambahkan DI SINI — chain yang benar-benar dijalankan `alembic upgrade
-head` saat deploy (`docker/entrypoint.sh`) dan saat uji Postgres dibangun
+head` saat deploy (`deploy/entrypoint.sh`) dan saat uji Postgres dibangun
 (`tests/pg/conftest.py`) — bukan di chain core, yang isinya dokumenter untuk
 kasus ini (lihat `core/migrations/versions/0003_silo_jenis_isi.py`, yang
 justru memperingatkan JANGAN di-upgrade atas DB yang sudah dimigrasikan dari

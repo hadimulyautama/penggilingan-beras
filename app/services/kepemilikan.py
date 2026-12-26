@@ -6,15 +6,17 @@ pemanggil. Histori sebelum rincian ini tersedia sengaja tidak direkonstruksi.
 """
 from __future__ import annotations
 import copy,hashlib,hmac,json,math,uuid
-from decimal import Decimal,ROUND_HALF_UP
+from decimal import Decimal
 from datetime import datetime,timezone
 from sqlalchemy import Numeric
 from sqlalchemy import select,func,or_
 from app.database import now_local
 from app.config import settings
-from app.models import (Peristiwa,ActivityLog,User,Jasa,Pelanggan,Warehouse,
-    FinishedGoodsStock,ByproductStock,PackagingPurchase,PackagingLoss,ProductSku,
-    OutgoingItem,OutgoingRecord,BrokenKeSilo,PolishingProcess)
+from app.models import (
+    Peristiwa, ActivityLog, User, Jasa, Pelanggan, Warehouse, FinishedGoodsStock,
+    ByproductStock, PackagingPurchase, ProductSku, OutgoingItem, OutgoingRecord, BrokenKeSilo,
+    PolishingProcess,
+)
 from app.peran import can_see_financials,user_wh_scope
 from app.penggilingan.inventory.finished_goods import InventoryError
 from app.services.activity_log import log_activity

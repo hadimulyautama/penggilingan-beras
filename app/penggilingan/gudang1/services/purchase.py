@@ -2,13 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, time, timedelta
+from datetime import date, time
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.database import input_time, now_local, tanggal_lokal
 from app.models import Jasa, PurchaseBatch, Supplier, User
 from app.models.jasa import BERJALAN, HASIL_DITAHAN_BAWAAN
@@ -24,7 +23,6 @@ from app.models.peristiwa import GABAH_MASUK
 from app.services import peristiwa as buku
 from app.services.activity_log import log_activity
 from app.services.codegen import next_jasa_code, next_purchase_batch_code
-from app.services.notification import create_notification
 from app.services.armada import armada_dari_nomor_polisi
 
 
@@ -179,7 +177,8 @@ async def find_or_create_pelanggan(db: AsyncSession, nama: str) -> tuple:
             db.add(baru)
             await db.flush()
     except IntegrityError:
-        ada = (await db.execute(stmt)).scalars().first()
+        # Petugas lain mencatat nama yang sama lebih dulu.
+        ada = await cari_pelanggan_by_nama(db, nama)
         if ada is None:
             raise
         return ada, False
@@ -639,36 +638,3 @@ async def _batch_dari_kunci(db: AsyncSession, kunci_kiriman: str) -> PurchaseBat
         .where(Peristiwa.kunci_kiriman == kunci_kiriman)
     )).scalars().first()
 
-
-async def undo_purchase_batch(db: AsyncSession, *, batch_id: int, user: User) -> bool:
-    """Batalkan batch dalam jendela waktu (default 15 menit) bila belum diproses.
-
-    Kembalikan True jika berhasil dibatalkan.
-    """
-    from app.services.barang_keluar import _kunci_saldo_keluar
-    from app.models.retur_supplier import ReturSupplierItem
-    await _kunci_saldo_keluar(db)
-    if await db.scalar(select(ReturSupplierItem.id).where(ReturSupplierItem.purchase_batch_id==batch_id).limit(1)):
-        return False  # FK dan riwayat sumber dipertahankan, termasuk pengajuan batal.
-    batch = await db.get(PurchaseBatch, batch_id)
-    if batch is None:
-        return False
-
-    window = timedelta(minutes=settings.undo_window_minutes)
-    if now_local() - batch.waktu_pembelian > window:
-        return False
-    if batch.status_batch != "baru":
-        return False  # sudah ada transaksi lanjutan (mis. masuk lot/silo)
-
-    await log_activity(
-        db,
-        table_name="purchase_batches",
-        record_id=batch.id,
-        action="DELETE",
-        changed_by=user.id,
-        old_value=batch.kode_batch,
-        alasan="Dibatalkan operator dalam jendela undo",
-    )
-    await db.delete(batch)
-    await db.commit()
-    return True

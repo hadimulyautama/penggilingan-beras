@@ -379,12 +379,3 @@ def tulis_nama_perangkat(nilai: str | None, username: str) -> str:
     daftar = [username] + [n for n in baca_nama_perangkat(nilai) if n != username]
     return ",".join(daftar[:MAKS_NAMA_PERANGKAT])
 
-
-async def ada_akun() -> bool:
-    """True bila sudah ada akun webapp — dipakai untuk pengaturan awal."""
-    from sqlalchemy import func, select
-
-    async with SessionLocal() as db:
-        return bool((await db.execute(
-            select(func.count(ProduksiAkun.id))
-        )).scalar_one())

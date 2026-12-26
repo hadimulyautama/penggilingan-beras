@@ -29,7 +29,7 @@ from app.services.mutu_pk import LABEL_KUALITATIF, NILAI_KUALITATIF, ATURAN_RATA
 from app.services.angka import (Persen, PersenOpsional, Positif,
                                 PositifOpsional)
 
-from app.peran import PERAN_ADMIN_KEATAS, can_see_financials, can_transfer_pk
+from app.peran import can_see_financials, can_transfer_pk
 from app.penggilingan.gudang1.services.drying import MODE_DRYER
 from app.penggilingan.gudang1.services.jeda import SEBAB_LAIN as SEBAB_LAIN_JEDA
 from app.database import SessionLocal
@@ -1946,25 +1946,6 @@ _ACTION_WH = {
 
 # ─────────────────────── Aksi cepat: daftar pilihan (remote) ───────────────────────
 
-async def _pemilik_isi_silo(db, silo_id: int) -> str | None:
-    """Sebutan pemilik isi satu silo Gudang 1 — None bila kosong/milik pabrik.
-
-    Satu silo tak pernah berisi dua pemilik (dijaga `silo.masuk_silo`), jadi
-    jawabannya tunggal bila ada.
-    """
-    from sqlalchemy import select
-
-    from app.models import SiloStorage
-    from app.services.jasa import nama_pemilik
-
-    jid = (await db.execute(
-        select(SiloStorage.jasa_id).where(
-            SiloStorage.silo_id == silo_id, SiloStorage.status == "terisi",
-            SiloStorage.jasa_id.is_not(None)).limit(1)
-    )).scalars().first()
-    return await nama_pemilik(db, jid) if jid is not None else None
-
-
 @router.get("/actions/silo-g1")
 async def silo_g1(induk: str = "", user: User = Depends(pengguna_aksi)) -> list[dict]:
     """Silo gabah kering Gudang 1, beserta isinya sekarang.
@@ -2807,7 +2788,7 @@ async def pk_transfer_list(user: User = Depends(pengguna_aksi)) -> list[dict]:
 async def polishing_active(user: User = Depends(pengguna_aksi)) -> list[dict]:
     _require(await _is_jenis_operator(user,'penyosohan'))
     from sqlalchemy import select
-    from app.models import FinishedGoodsStock, PolishingProcess, ProductSku
+    from app.models import PolishingProcess
     async with SessionLocal() as db:
         procs = (
             await db.execute(
@@ -3057,11 +3038,11 @@ async def act_gabah_masuk(req: GabahMasukReq, user: User = Depends(pengguna_aksi
     from app.penggilingan.gudang1.services.purchase import create_purchase_batch_dari_timbang
     from app.penggilingan.gudang1.services.timbang_link import ambil_tiket
     from app.penggilingan.gudang1.services.drying import masuk_dryer, DryingError
-    from app.penggilingan.gudang1.services.silo import masuk_silo, SiloError, silo_g1_by_id
+    from app.penggilingan.gudang1.services.silo import masuk_silo, SiloError
     async with SessionLocal() as db:
         u = user
         from app.services.cakupan_fasilitas import pilih_gudang_penerima
-        from app.services.fasilitas import FasilitasError,izin_gudang
+        from app.services.fasilitas import FasilitasError
         try:wid=await pilih_gudang_penerima(db,user,req.warehouse_id,legacy='g1')
         except FasilitasError as exc:raise HTTPException(403,str(exc))
         tiket = await ambil_tiket(db, req.timbangan_transaksi_id)
@@ -4695,7 +4676,6 @@ async def pratinjau_unit_transfer_pk(tahap: str, kode_proses: str = '',
     from app.models.permintaan import DISETUJUI
     from app.services.pk_50 import bobot_isian, teks, angka
     from app.services.jasa import nama_pemilik
-    from app.penggilingan.gudang1.services.milling import _pk_breakdown
 
     nonaktif = ['berat'] if cara == 'karung' else ['jumlah_karung', 'berat_curah_kg']
     if not (kode_proses.strip() if tahap == 'minta' else permintaan.strip()):

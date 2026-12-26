@@ -5,8 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hmu_core import (ArusProses, JenisPemilik, JenisProses, PemilikProses,
-                      Produk, ProsesOperasional, StatusProses)
+from hmu_core import (
+    ArusProses, JenisPemilik, JenisProses, PemilikProses, ProsesOperasional, StatusProses,
+)
 from hmu_core.proses_db import ArusProsesTerpadu, ProsesTerpadu
 
 

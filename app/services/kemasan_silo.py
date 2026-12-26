@@ -193,7 +193,6 @@ async def rincian(db, jenis, source, jumlah=None, silo=''):
 
 async def pindahkan(db, *, user, jenis, source, jumlah, silo):
     from app.penggilingan.gudang2 import service as g2
-    from app.services.cakupan_fasilitas import lokasi
     from app.services.activity_log import log_activity
     from app.database import now_local
     kind, sku_id, owner = urai(jenis, source)

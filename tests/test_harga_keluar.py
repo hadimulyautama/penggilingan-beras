@@ -137,14 +137,13 @@ def test_kedua_hpp_tak_ada_lagi():
     akan menjawab "menunggu data lengkap" selamanya, dan blok yang selalu
     kosong mengajari orang berhenti membaca dasbornya."""
     assert not (AKAR / "app/services/costing.py").exists(), "costing.py kembali"
+    assert not (AKAR / "app/services/analytics.py").exists(), "analytics.py kembali"
     from app.penggilingan.inventory import finished_goods as bj
-    from app.services import analytics, transfer
+    from app.services import transfer
 
     for modul, nama in ((transfer, "hpp_per_kg_pk"), (bj, "hitung_hpp_beras"),
                         (bj, "laporan_hpp_beras"), (bj, "biaya_penyosohan_proses"),
-                        (bj, "set_harga_byproduct"), (bj, "harga_byproduct"),
-                        (analytics, "hpp_trend"), (analytics, "biaya_produksi_detail"),
-                        (analytics, "simulasi_hpp"), (analytics, "biaya_proses_ringkas")):
+                        (bj, "set_harga_byproduct"), (bj, "harga_byproduct")):
         assert not hasattr(modul, nama), f"{nama} kembali hidup"
 
 

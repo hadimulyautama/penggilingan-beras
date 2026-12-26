@@ -1,5 +1,5 @@
 """Transport-only adapter for migrated canonical pause-history readers."""
-import os,json,base64,hashlib,hmac,time
+import os, json, hashlib, hmac, time
 from fastapi import HTTPException
 from app.web import riwayat_navigasi_bridge as nav
 def aktif(jenis="giling"):

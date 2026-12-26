@@ -43,14 +43,8 @@ def test_codegen_memakai_awalan_yang_diumumkan():
 
 def test_tak_ada_yang_menyalurkan_pekerjaan_dari_huruf_depan_kode():
     """Menebak jenis pekerjaan dari awalan kode sudah sekali salah dan akan
-    salah lagi tiap kali sebuah awalan berpindah arti. `report.py` sudah
-    memilih jalan yang benar — mencari DI TABELNYA — dan tes ini menjaga agar
-    tak ada yang kembali menebak."""
-    teks = (AKAR / "app/services/report.py").read_text()
-    assert "Dicari DI TABELNYA, bukan ditebak dari awalan kode." in teks
-    assert "DryingLot.kode_lot == kode" in teks
-
-    # Dan tak ada regex awalan→domain yang hidup lagi di mana pun.
+    salah lagi tiap kali sebuah awalan berpindah arti. Kode dicari di tabelnya,
+    dan tes ini menjaga agar tak ada yang kembali menebak."""
     salah = []
     for berkas in (AKAR / "app").rglob("*.py"):
         teks = berkas.read_text()

@@ -1,16 +1,14 @@
 """Async SQLAlchemy engine, session factory, dan declarative Base."""
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import DateTime, func
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase, mapped_column, Mapped
 
 from app.config import settings
 from hmu_core import Base, TimestampMixin  # noqa: F401 — Base & skema master bersama (paket core)
@@ -114,8 +112,3 @@ def input_time(tanggal: date | None, jam: time | None = None) -> datetime:
 # Semua sistem memakai SATU Base yang sama → relasi lintas-modul tetap resolve,
 # dan tabel master dikelola oleh chain migrasi core (alembic_version_core).
 
-
-async def get_session() -> AsyncSession:
-    """Dependency FastAPI: satu session per request."""
-    async with SessionLocal() as session:
-        yield session

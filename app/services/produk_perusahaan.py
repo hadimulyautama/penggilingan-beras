@@ -1,6 +1,6 @@
 """Writer metadata produk; transaksi bisnis/kredensial tidak disentuh."""
 import json
-from sqlalchemy import select,delete
+from sqlalchemy import select
 from hmu_core import Perusahaan,User,KeanggotaanPerusahaan,ProdukAplikasiPerusahaan,AksesProdukAnggota,IntegrasiProdukPerusahaan
 from hmu_identitas import peran as P
 from hmu_identitas.produk import KATALOG,KODE,INTEGRASI,PERAN

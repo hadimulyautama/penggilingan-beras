@@ -913,10 +913,10 @@ async def sisa_jasa(db: AsyncSession, jasa_id: int) -> SisaJasa:
     Menyusun aturan sendiri di sini berarti sisa di kartu jasa berbeda dari sisa
     di layar stok, dan yang membacanya tak punya cara tahu mana yang benar.
     """
-    from app.models import (ByproductStock, FinishedGoodsStock, MillingProcess,
-                            OutgoingItem, OutgoingRecord, PkGudang2Intake,
-                            PolishingProcess, PolishingSiloUsage, PurchaseBatch,
-                            Silo, SiloStorage)
+    from app.models import (
+        ByproductStock, FinishedGoodsStock, MillingProcess, OutgoingItem, OutgoingRecord,
+        PolishingProcess, PolishingSiloUsage, PurchaseBatch, SiloStorage,
+    )
     from app.penggilingan.gudang1.services.bobot import dari_batch
     from app.penggilingan.gudang1.services.milling import pk_breakdown_banyak
 
@@ -1262,7 +1262,6 @@ async def tutup_pesanan(db: AsyncSession, *, user, jasa_id: int) -> str:
     muncul saat boleh, tetapi tombol yang disembunyikan bukan tombol yang
     dijaga — dan halaman di ponsel berumur panjang.
     """
-    from app.database import now_local
     from app.models import Jasa
     from app.services.activity_log import log_activity
 

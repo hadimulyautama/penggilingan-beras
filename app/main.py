@@ -4,7 +4,6 @@ Kantor AI berada di layanan sendiri; API internal produksi tetap tersedia.
 """
 from __future__ import annotations
 
-import asyncio
 import hmac
 import logging
 from contextlib import asynccontextmanager
@@ -673,7 +672,6 @@ async def halaman_aksi_lain(request: Request):
     untuk pekerjaan yang sudah punya pintu, dan membuat antrean berhenti
     berarti apa yang ia namai.
     """
-    from app.web.layar import POLESAN, SELEPAN
 
     akun = await akun_opsional(request)
     if akun is None:

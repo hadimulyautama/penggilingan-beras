@@ -1,3 +1,5 @@
+// JANGAN di-apply: nama layanan, basis data TeraFlow, dan daftar variabelnya
+// sudah tertinggal (26 Desember 2026). Lihat README.md di folder ini.
 import { defineRailway, github, postgres, preserve, project, service, volume } from "railway/iac";
 
 export default defineRailway(() => {
@@ -25,7 +27,7 @@ export default defineRailway(() => {
     // yang tersimpan. Ditulis di sini supaya railway.json bisa dibuang tanpa
     // diam-diam kehilangan pemeriksaan kesehatan, kebijakan restart, dan —
     // yang paling berbahaya — builder-nya: tanpa DOCKERFILE, build berpindah
-    // ke Railpack, dan Railpack tak tahu apa-apa tentang docker/entrypoint.sh
+    // ke Railpack, dan Railpack tak tahu apa-apa tentang deploy/entrypoint.sh
     // tempat `alembic upgrade head` dijalankan.
     healthcheck: "/health",
     deploy: {

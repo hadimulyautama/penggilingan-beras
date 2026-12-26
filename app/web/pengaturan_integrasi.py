@@ -3,7 +3,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from app.web.security import butuh_admin
-from app.web.tampilan import render_laci, redirect
+from app.web.tampilan import render_laci
 from app.services import ticket_threshold_settings_host as host
 
 router = APIRouter()

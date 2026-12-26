@@ -26,7 +26,6 @@ from __future__ import annotations
 from app.web.pdf_dokumen import buat_pdf_terkini
 from app.web.portal.scope import is_customer_read
 
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -123,9 +122,7 @@ async def detail_riwayat_sosoh(process_id: int, request: Request,
     if not is_customer_read(request):
         await _pastikan_akses_sosoh(akun.user)
     from app.penggilingan.gudang2.models import PolishingOutputLog
-    from app.penggilingan.gudang2.polishing import (
-        jenis_hasil, alasan_koreksi_hasil, riwayat_sosoh,
-    )
+    from app.penggilingan.gudang2.polishing import jenis_hasil, riwayat_sosoh
     from app.services.stok import nama_produk
     async with SessionLocal() as db:
         kartu, _ = await riwayat_sosoh(db, batas=1, process_id=process_id, user=None if is_customer_read(request) else akun.user)
@@ -183,9 +180,7 @@ async def koreksi_riwayat_sosoh(process_id: int, request: Request,
     """Koreksi hasil sosoh selesai dengan audit, tanpa tahap verifikasi."""
     if not akun.is_admin:
         raise HTTPException(403, "Koreksi hasil sosoh hanya untuk Admin ke atas.")
-    from app.penggilingan.gudang2.polishing import (
-        Gudang2Error, jenis_hasil, koreksi_hasil_sosoh,
-    )
+    from app.penggilingan.gudang2.polishing import Gudang2Error, koreksi_hasil_sosoh
     form = await request.form()
     from app.web.layar_riwayat import _gagal_koreksi
     if form.get("wajib_periksa") and form.get("periksa_ulang") != "ya":

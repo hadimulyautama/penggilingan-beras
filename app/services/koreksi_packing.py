@@ -10,7 +10,7 @@ from app.models import (FinishedGoodsStock as FG, ProductSku, PackageSize,
     PolishingProcess, Peristiwa, ActivityLog, Jasa, KemasUlang, OutgoingItem,
     OutgoingRecord, BerasKeSilo, PermintaanTransferBarang)
 from app.services import peristiwa as buku
-from app.services.kepemilikan import raw, fingerprint
+from app.services.kepemilikan import raw
 from app.services.koreksi_pengiriman import cap
 from app.services.koreksi_bahan_berjalan import angka
 from app.services.activity_log import log_activity

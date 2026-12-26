@@ -456,7 +456,7 @@ menghitung barang pelanggan sebagai persediaan pabrik, lalu pabrik menjualnya �
 dan itu tak melempar satu pun galat. Yang sudah disaring: `stok_pk_g1`,
 `dashboard._stok_pk`, `tumpukan.jumlah_kg`, `beranda.angka_gudang`,
 `gudang2.hitung_stok_silo`/`hitung_stok_tumpukan`, seluruh laporan pembelian
-(`report.py`, `analytics.py`), dan daftar barang yang bisa keluar
+(`report.py`), dan daftar barang yang bisa keluar
 (`aksi_inventory`) berikut penjaganya di `barang_keluar.tersedia`.
 
 ⚠⚠ **TETAPI MENYARING BUKAN MENYEMBUNYIKAN — ATURANNYA PUNYA DUA SISI.**
@@ -1307,10 +1307,10 @@ sintaks, lalu buktikan penjaganya benar-benar gagal pada kasus lama.
 
 | Layanan | Cara |
 |---|---|
-| `penggilingan-beras` (produksi) | `git push origin main` — terbit sendiri |
-| ~~`pos-produksi-uji` (staging)~~ | **SUDAH TIDAK ADA** (24 Sep 2026). Cabang `origin/uji` masih ada, tetapi tak ada layanan yang menontonnya — `push main:uji` tidak menerbitkan apa pun. Proyek `penggilingan-beras` kini berisi: `penggilingan-beras`, `timbangan`, `kantor`, dan dua Postgres. |
+| `padiflow` (repo ini, dulu `penggilingan-beras`) | `git push origin main` — terbit sendiri |
+| ~~`pos-produksi-uji` (staging)~~ | **SUDAH TIDAK ADA** (24 Sep 2026). Cabang `origin/uji` masih ada, tetapi tak ada layanan yang menontonnya — `push main:uji` tidak menerbitkan apa pun. Layanannya sejak 26 Desember 2026: `padiflow`, `teraflow`, `kantor`, dan Postgres masing-masing. |
 | `kantor` | **`railway up --service kantor`** dari repo `kantor/` — TIDAK tertaut GitHub |
-| `timbangan` | repo `timbangan/` |
+| `teraflow` (dulu `timbangan`) | repo `timbangan/` |
 
 **App Gudang 2 dan app Meja DIHAPUS 24 September 2026** (keputusan pemilik:
 tidak dipakai lagi — operator Gudang 2 maupun staf administrasi memakai Pos

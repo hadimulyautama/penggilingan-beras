@@ -32,24 +32,9 @@ from app.peran import PERAN_ADMIN_KEATAS
 from app.config import settings
 from app.database import input_time
 from app.models import (
-    Jasa,
-    BerasKeSilo,
-    BrokenKeSilo,
-    HasilSampingKeSilo,
-    InternalTransfer,
-    OutgoingItem,
-    OutgoingRecord,
-    PkGudang2Intake,
-    PkPurchaseBatch,
-    PkPurchaseVerification,
-    PkRejection,
-    PkTumpukanToSilo,
-    PolishingProcess,
-    PolishingSiloUsage,
-    Silo,
-    Supplier,
-    User,
-    Warehouse,
+    Jasa, BerasKeSilo, BrokenKeSilo, HasilSampingKeSilo, OutgoingItem, OutgoingRecord,
+    PkGudang2Intake, PkPurchaseBatch, PkPurchaseVerification, PkRejection, PkTumpukanToSilo,
+    PolishingProcess, PolishingSiloUsage, Silo, Supplier, User, Warehouse,
 )
 from app.models.peristiwa import (
     PK_LUAR_DITOLAK, PK_LUAR_MASUK, PK_MASUK_G2, PK_MASUK_G2_KOREKSI_BOBOT,
@@ -434,7 +419,7 @@ async def komposisi_bahan_silo(
     dulu masuk. Selisih dari berat snapshot yang tidak punya jejak jenis
     disimpan sebagai `belum_dikenal`, bukan ditebak sebagai PK.
     """
-    from datetime import datetime, timezone
+    from datetime import timezone
 
     from app.models import (BerasKeSilo, BrokenKeSilo, HasilSampingKeSilo,
                             PolishingProcess, PolishingSiloUsage,
@@ -717,7 +702,6 @@ async def _sisa_tumpukan_intake(db: AsyncSession, intake_id: int, *, pemilik_id=
 
 
 async def ringkasan_karung(db, intake, sisa_kg=None):
-    from app.penggilingan.gudang2.karung import teks_kg
     batch = await db.get(PkPurchaseBatch, intake.pk_purchase_batch_id) if intake.pk_purchase_batch_id else None
     if intake.internal_transfer_id and batch is None:
         from app.services.pk_50 import teks
@@ -1320,13 +1304,6 @@ class PkQcResult:
     qc_count: int = 0
 
 
-class PkPriceResult:
-    batch: PkPurchaseBatch
-    berat_bersih_kg: float
-    total_biaya: float | None
-    hpp_per_kg: float | None
-
-
 async def _get_or_make_pk_verif(db: AsyncSession, batch_id: int) -> PkPurchaseVerification:
     verif = (
         await db.execute(
@@ -1631,44 +1608,6 @@ async def _add_intake(
         await db.refresh(intake)
     label = await label_tujuan(db, tujuan_norm, silo_id)
     return IntakeResult(intake=intake, lokasi_label=label, hpp_per_kg=hpp_per_kg)
-
-
-async def terima_transfer_g1(
-    db: AsyncSession, *, user: User, kode_transfer: str | None, tujuan: str | None = None,
-    tanggal=None, jam=None,
-) -> IntakeResult:
-    """Terima PK kiriman Gudang 1 (InternalTransfer) → intake stok Gudang 2."""
-    if not kode_transfer:
-        raise Gudang2Error("Sebutkan kode transfernya, contoh: `terima TRF-20260704-01 ke silo A`")
-    trf = (
-        await db.execute(
-            select(InternalTransfer).where(InternalTransfer.kode_transfer == kode_transfer)
-        )
-    ).scalars().first()
-    if trf is None:
-        raise Gudang2Error(f"Transfer {kode_transfer} tidak ditemukan.")
-    dup = (
-        await db.execute(
-            select(PkGudang2Intake.id).where(
-                PkGudang2Intake.internal_transfer_id == trf.id
-            )
-        )
-    ).first()
-    if dup:
-        # PK kiriman G1 kini LANGSUNG masuk stok saat dikirim (staff/admin sudah
-        # pilih tujuan) — langkah 'terima' manual tak diperlukan lagi.
-        raise Gudang2Error(
-            f"Transfer {kode_transfer} sudah otomatis masuk stok Gudang 2 saat "
-            "dikirim — tak perlu diterima manual."
-        )
-    # Transfer lama (sebelum auto-intake): terima manual. Tujuan default ikut
-    # lokasi_tujuan transfer bila operator tak menyebut.
-    return await _add_intake(
-        db, user=user, sumber_tipe="transfer_internal",
-        tujuan=tujuan or trf.lokasi_tujuan, berat_kg=float(trf.berat_kg),
-        hpp_per_kg=float(trf.hpp_per_kg) if trf.hpp_per_kg is not None else None,
-        tanggal=tanggal, jam=jam, internal_transfer_id=trf.id,
-    )
 
 
 async def masukkan_pk_luar(
@@ -2701,7 +2640,6 @@ async def _masukkan_broken_ke_silo(
     # sebagai stok. Karung kosongnya sendiri TIDAK dikembalikan ke Stok
     # Karung — keputusan pemilik 7 Oktober 2026: "tidak dilacak balik".
     if total_curah + 0.5 < berat_kg:
-        from math import ceil
 
         kekurangan = berat_kg - total_curah
         karung_rows = (await db.execute(
@@ -3052,7 +2990,6 @@ async def masukkan_beras_ke_silo(
     ukuran, dan pemilik yang dipilih. Curah maupun kemasan dapat dipilih.
     Setiap sumber dicatat terpisah di buku pemindahan.
     """
-    from app.services.stok import BERAS_JENIS
 
     g2_wid = await _g2_warehouse_id(db)
     if not is_operator_gudang2(user, g2_wid):

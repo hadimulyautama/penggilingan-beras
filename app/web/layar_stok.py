@@ -81,7 +81,7 @@ async def halaman_stok(request: Request, akun=Depends(butuh_akun)):
         return await halaman_stok_pk_jasa(request, akun=akun)
     from app.services.setelan import fitur_mutu
 
-    from app.web.layar import GUDANG, MEJA, NAMA_GUDANG, POLESAN, SUPER, gudang1, gudang2
+    from app.web.layar import GUDANG, POLESAN, SUPER, gudang1
 
     view = getattr(request.state, "view", "tamu")
     # Susunan filter sama untuk semua pengguna. Tiap pembaca di bawah
@@ -235,7 +235,7 @@ async def halaman_stok_pk_jasa(request: Request, akun=Depends(butuh_akun)):
     dibatasi ke PK jasa agar tidak muncul ganda di dua halaman.
     """
     from app.services.setelan import fitur_mutu
-    from app.web.layar import GUDANG, MEJA, POLESAN, SUPER, gudang1, gudang2
+    from app.web.layar import GUDANG, POLESAN, SUPER, gudang1
 
     view = getattr(request.state, "view", "tamu")
     saring = GUDANG

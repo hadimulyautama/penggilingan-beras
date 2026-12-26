@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import json
 from pydantic import BaseModel, ConfigDict, FiniteFloat
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, or_
 from app.database import SessionLocal, now_local
@@ -18,7 +18,6 @@ from app.web import form_tambah_silo_sosoh as mix
 from app.web.security import _kunci
 from app.web.deps import pengguna_aksi
 from app.web.tampilan import render_laci
-from app.web.api import _is_g2_operator
 from app.services.stok import nama_produk
 
 router=APIRouter()

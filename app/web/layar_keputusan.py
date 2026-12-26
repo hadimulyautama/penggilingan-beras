@@ -25,11 +25,8 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from app.database import SessionLocal
-from app.services import berjalan as svc
 from app.services import keputusan as K
 from app.web.security import butuh_admin
-from app.web.tampilan import render
 
 router = APIRouter(tags=["webapp"])
 

@@ -474,6 +474,30 @@ async def test_operator_koreksi_hasil_sosoh_saat_jeda(pg,running):
         pr=await db.scalar(select(PolishingProcess).where(PolishingProcess.kode_proses==kode))
         assert pr.status=='proses' and await jeda.jeda_terbuka(db,'penyosohan',pr.id)
 
+async def test_koreksi_berjalan_menambah_jenis_hasil_yang_belum_tercatat(pg,running):
+    """Dulu gagal: waktu catatan barunya memakai nama yang tidak pernah diimpor."""
+    uid,kode,mid,it=running
+    r,_=await save(pg,uid,kode,hasil={'broken':50})
+    assert r['hasil']['sesudah']['outputs']['broken']==50
+
+async def test_dua_petugas_membuat_pelanggan_yang_sama(pg,monkeypatch):
+    """Yang kalah cepat memakai baris pemenangnya, bukan galat."""
+    from sqlalchemy.exc import IntegrityError
+    from app.models import Pelanggan
+    from app.penggilingan.gudang1.services import purchase
+    async with pg() as db:
+        db.add(Pelanggan(nama_pelanggan='Pelanggan Uji Kembar',status='aktif'));await db.commit()
+    asli=purchase.cari_pelanggan_by_nama;kali=[]
+    async def terlambat(db,nama):
+        kali.append(nama)
+        return None if len(kali)==1 else await asli(db,nama)
+    monkeypatch.setattr(purchase,'cari_pelanggan_by_nama',terlambat)
+    async with pg() as db:
+        async def bentrok(*a,**k):raise IntegrityError('uji',{},Exception('kembar'))
+        monkeypatch.setattr(db,'flush',bentrok)
+        baris,baru=await purchase.find_or_create_pelanggan(db,'pelanggan uji kembar')
+        assert not baru and baris.nama_pelanggan=='Pelanggan Uji Kembar' and len(kali)==2
+
 async def test_operator_koreksi_giling_bahan_hasil(pg,hasil):
     u,pr,_=hasil
     async with pg() as db:

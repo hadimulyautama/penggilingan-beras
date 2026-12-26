@@ -11,7 +11,7 @@ Dua arah:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from hmu_core.komoditas import kode_komoditas_lama
 
 # Tujuan penempatan gabah (harus cocok dengan mini-app & service).

@@ -8,9 +8,11 @@ from datetime import datetime
 from decimal import Decimal as D
 from sqlalchemy import select,text
 from app.database import now_local
-from app.models import ProductSku,KemasanTara,PackageSize,User
-from app.models.retur_supplier import (ReturSupplierItem as Item,ReturSupplierAktual as Aktual,
-    ReturSupplierPemeriksaan as Pemeriksaan,ReturSupplierKeluar as Keluar)
+from app.models import ProductSku, KemasanTara, PackageSize
+from app.models.retur_supplier import (
+    ReturSupplierAktual as Aktual, ReturSupplierPemeriksaan as Pemeriksaan,
+    ReturSupplierKeluar as Keluar,
+)
 from app.services import retur_supplier as s,peristiwa as buku
 from app.services import retur_supplier_basis_lokal as lokal
 from app.services.activity_log import log_activity
@@ -91,22 +93,6 @@ async def _rincian(db,rec,items,aktual,t,opsi,jumlah,user):
     if final<=0:raise ValueError('Hasil akhir tiket belum sah.')
     diperiksa,nilai,tara = await _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user)
     return diperiksa,nilai,tara,final
-
-
-async def hitung_bobot_rincian(db,identitas,user,jumlah):
-    """Pembaca internal: bobot dari jumlah aktual tercatat, tanpa tiket retur.
-
-    Memakai izin/kunci/sumber kanonis. Transaksi dimiliki pemanggil; hasil ini
-    bukan preview verifikasi, receipt final, atau izin mencatat stok keluar.
-    Sumber penerimaan lama tetap bertiket; ini belum pembaca asal Mandiri.
-    """
-    await s.pelaku(db,user,tulis='muat')
-    await s.keluar._kunci_saldo_keluar(db)
-    rec,items,aktual,t,opsi,hasil,_=await data(db,identitas,user,kunci=True)
-    if hasil or rec.status!='diajukan':raise ValueError('Pengajuan tidak lagi dapat diperiksa atau dicatat keluar.')
-    calc,nilai,tara = await _rincian_lokal(db,rec,items,aktual,opsi,jumlah,user)
-    return dict(berat_rincian_kg=calc['total_kg'],dasar_sumber=calc['dasar'],
-        versi_aktual=rec.versi_aktual,nilai=nilai,tara=tara)
 
 
 async def _audit(db,rec,user,aksi,old=None,new=None,alasan=None):

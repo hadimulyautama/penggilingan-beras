@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 
-from app.models import User
 
 
 def wajib(cond: bool, msg: str = "Aksi ini tidak tersedia untuk peran Anda.") -> None:

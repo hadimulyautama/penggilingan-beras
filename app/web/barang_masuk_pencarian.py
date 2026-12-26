@@ -12,9 +12,8 @@ log = logging.getLogger(__name__)
 
 
 async def halaman(request, akun):
-    from app.web.layar_pekerjaan import tautan
     from app.services.kelompok_kerja import JENIS_BARANG
-    from app.web.api import _is_g1_operator, _is_g2_operator, _is_gabah_operator
+    from app.web.api import _is_g2_operator, _is_gabah_operator
     from app.peran import can_see_financials
     from app.models import Pelanggan
     from app.web.barang_masuk_bertahap import parameter, metadata, selesai

@@ -28,13 +28,13 @@ from dataclasses import replace
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.peran import can_see_financials
 from app.database import SessionLocal
 from app.models import OutgoingItem, User
 from app.penggilingan.inventory import finished_goods as bj
-from app.penggilingan.inventory import outgoing as keluar
 from app.penggilingan.inventory import packaging as kms
 from app.services import barang_keluar as bk
 from app.web.aksi_umum import galat, kg, rp, wajib
@@ -254,7 +254,6 @@ async def kemasan_untuk(induk: str = "",
     from app.services.stok import kategori_dan_mutu
 
     jenis = (induk or "").split("|")[-1].strip().lower()
-    from app.services.stok import BERAS_JENIS
 
     if not adalah_grade_beras(jenis):
         return []
@@ -540,32 +539,6 @@ async def act_catat_curah(req: CurahReq,
         "Tercatat di Stok Produk dan tidak lagi menunggu packing.")}
 
 
-class CurahReq(BaseModel):
-    sumber: str                       # "POL-…|jenis", seluruh sisa terkini
-
-
-@router.post("/actions/catat-curah")
-async def act_catat_curah(req: CurahReq,
-                          user: User = Depends(pengguna_aksi)) -> dict:
-    from app.web.api import _is_g2_operator
-    from app.services.stok import nama_produk
-
-    wajib(await _is_g2_operator(user) or can_see_financials(user))
-    bagian = req.sumber.split("|")
-    if len(bagian) != 2 or not bagian[0].strip():
-        raise HTTPException(400, "Pilih hasil sosoh yang dijadikan curah.")
-    kode, jenis = bagian[0].strip(), bagian[1].strip().lower()
-    async with SessionLocal() as db:
-        try:
-            berat = await bj.catat_curah(
-                db, user=user, kode_pol=kode, jenis=jenis)
-        except bj.InventoryError as e:
-            raise galat(e, "Gagal mencatat hasil curah.")
-    return {"ok": True, "pesan": (
-        f"✓ {nama_produk(jenis)} {kg(berat)} dari {kode} dijadikan curah. "
-        "Tercatat di Stok Produk dan tidak lagi menunggu packing.")}
-
-
 class BekatulReq(BaseModel):
     kode_pol: str
     berat_kg: float
@@ -783,41 +756,6 @@ async def pratinjau_kepemilikan(req: PratinjauKepemilikanReq,user: User=Depends(
 #
 # Mengirim satu barang saja tetap bisa: perintah dengan satu baris.
 # Layanannya di `app.services.barang_keluar`.
-
-async def _urai_stok_bj(nilai: str) -> tuple[str, str | None, str | None, str, int]:
-    """(kategori, mutu, merk, material, ukuran) dari satu pilihan `sku_id|std_id`.
-
-    Dibongkar kembali jadi lima bagian — bukan diteruskan sebagai id — supaya
-    `keluar.kirim_finished_goods` tetap satu pintu untuk kedua bentuk kiriman
-    dan tak perlu jalur kedua yang bisa berbeda perlakuan.
-    """
-    from app.penggilingan.inventory.models import (Brand, PackageSize,
-                                                   PackagingMaterial, ProductSku,
-                                                   RiceQualityStandard)
-
-    bagian = (nilai or "").split("|")
-    if not bagian[0].isdigit():
-        raise HTTPException(400, "Pilih dulu barang yang keluar.")
-    sku_id = int(bagian[0])
-    std_id = int(bagian[1]) if len(bagian) > 1 and bagian[1].isdigit() else None
-    async with SessionLocal() as db:
-        baris = (await db.execute(
-            select(ProductSku.kategori, PackagingMaterial.kode,
-                   PackageSize.ukuran_kg, Brand.nama)
-            .join(PackagingMaterial,
-                  PackagingMaterial.id == ProductSku.packaging_material_id)
-            .join(PackageSize, PackageSize.id == ProductSku.package_size_id)
-            .join(Brand, Brand.id == ProductSku.brand_id, isouter=True)
-            .where(ProductSku.id == sku_id))).first()
-        if baris is None:
-            raise HTTPException(400, "Barang itu tidak ada lagi di daftar.")
-        kategori, material, ukuran, merk = baris
-        mutu = None
-        if std_id is not None:
-            mutu = (await db.execute(select(RiceQualityStandard.kode).where(
-                RiceQualityStandard.id == std_id))).scalar_one_or_none()
-    return kategori, mutu, merk, material, int(ukuran)
-
 
 # ── Daftar untuk medan `remote` rantai barang keluar ──
 
@@ -1716,7 +1654,6 @@ async def act_muat_semua(req: MuatReq, user: User = Depends(pengguna_aksi)) -> d
     seorang operator pun bisa mengeluarkan barang atas kehendak sendiri, dan
     layanan yang dipanggil memeriksa keadaan perintahnya sambil menguncinya.
     """
-    from app.web.api import _is_g1_operator, _is_g2_operator
 
     # Gudang MANA pun yang memegang barangnya: barang jadi di Gudang 2, tetapi
     # perintah bisa memuat barang dari keduanya, dan operator memang saling
@@ -1756,7 +1693,6 @@ class MuatBarisReq(MuatReq):
 async def act_muat_barang(req: MuatBarisReq,
                           user: User = Depends(pengguna_aksi)) -> dict:
     """Satu barang yang dimuat KURANG dari perintahnya."""
-    from app.web.api import _is_g1_operator, _is_g2_operator
 
     # Gudang MANA pun yang memegang barangnya: barang jadi di Gudang 2, tetapi
     # perintah bisa memuat barang dari keduanya, dan operator memang saling
@@ -1811,7 +1747,6 @@ def _periksa_item_selesai(req, items):
 
 @router.post("/actions/selesai-muat")
 async def act_selesai_muat(req: SelesaiMuatReq, user: User = Depends(pengguna_aksi)) -> dict:
-    from app.web.api import _is_g1_operator, _is_g2_operator
 
     # Gudang MANA pun yang memegang barangnya: barang jadi di Gudang 2, tetapi
     # perintah bisa memuat barang dari keduanya, dan operator memang saling

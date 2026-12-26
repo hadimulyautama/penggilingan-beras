@@ -150,7 +150,7 @@ tersedia di portal.
    # Lokal pada lingkungan aplikasi yang benar
    .venv/bin/python -m scripts.portal_pelanggan buat nama-pengguna --pelanggan-id 123
    # Produksi (terminal interaktif, tidak menaruh sandi di argumen)
-   railway ssh --service penggilingan-beras -- python -m scripts.portal_pelanggan buat nama-pengguna --pelanggan-id 123
+   railway ssh --service padiflow -- python -m scripts.portal_pelanggan buat nama-pengguna --pelanggan-id 123
    ```
 
    Kata sandi diminta melalui terminal tanpa ditampilkan atau disimpan di

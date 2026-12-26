@@ -4,7 +4,6 @@ from fastapi import APIRouter,Request,Depends,HTTPException
 from pydantic import BaseModel,ConfigDict,StrictStr,StrictInt,StrictBool,Field
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
-from hmu_identitas import peran as ROLE
 from app.database import SessionLocal
 from app.config import settings
 from app.services import retur_supplier_koreksi as svc,retur_supplier as dasar

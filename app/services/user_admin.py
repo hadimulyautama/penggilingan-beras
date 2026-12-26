@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import User, Warehouse
@@ -133,69 +133,3 @@ async def register_user(
         "tombol *📱 Bagikan Nomor HP* — akun otomatis aktif."
     ).replace("{nama}", nama)
 
-
-async def list_users(db: AsyncSession) -> str:
-    users = (
-        await db.execute(select(User).order_by(User.role, User.nama))
-    ).scalars().all()
-    if not users:
-        return "Belum ada pengguna terdaftar."
-    lines = [f"👥 Pengguna terdaftar ({len(users)}):"]
-    for u in users:
-        ident = f"ID {u.telegram_user_id}" if u.telegram_user_id else (
-            f"HP {u.whatsapp_number}" if u.whatsapp_number else "—")
-        flag = "" if u.status == "aktif" else f" ⏳{u.status}"
-        lines.append(f"• {u.nama} — {_role_label(u.role)} ({ident}){flag}")
-    return "\n".join(lines)
-
-
-async def set_user_status(db: AsyncSession, *, actor, ref: str | None, aktif: bool) -> str:
-    if not actor or not admin_keatas(actor.role):
-        raise UserAdminError("⛔ Hanya Direksi ke atas yang bisa mengubah status pengguna.")
-    if not ref:
-        raise UserAdminError("Sebutkan nama atau ID pengguna.")
-    q = select(User)
-    if ref.isdigit():
-        q = q.where(User.telegram_user_id == int(ref))
-    else:
-        q = q.where(func.lower(User.nama).like(f"%{ref.lower()}%"))
-    found = (await db.execute(q)).scalars().all()
-    if not found:
-        raise UserAdminError(f"Pengguna '{ref}' tidak ditemukan.")
-    if len(found) > 1:
-        nama = ", ".join(u.nama for u in found[:10])
-        raise UserAdminError(f"Lebih dari satu cocok: {nama}. Sebutkan lebih spesifik / pakai ID.")
-    u = found[0]
-    if u.id == actor.id and not aktif:
-        raise UserAdminError("Tidak bisa menonaktifkan akun Anda sendiri.")
-    u.status = "aktif" if aktif else "nonaktif"
-    await db.commit()
-    return f"✓ {u.nama} kini *{u.status}*."
-
-
-async def link_by_contact(
-    db: AsyncSession, *, telegram_id: int, phone: str | None, nama: str | None
-) -> User | None:
-    """Aktifkan user pra-daftar via kontak: cocokkan nomor HP -> isi telegram_id."""
-    p = norm_phone(phone)
-    if not p:
-        return None
-    # Cocokkan pada 9 digit terakhir agar tahan beda prefix.
-    tail = p[-9:]
-    cand = (
-        await db.execute(
-            select(User).where(
-                User.telegram_user_id.is_(None),
-                User.whatsapp_number.isnot(None),
-            )
-        )
-    ).scalars().all()
-    match = next((u for u in cand if (u.whatsapp_number or "")[-9:] == tail), None)
-    if match is None:
-        return None
-    match.telegram_user_id = telegram_id
-    match.status = "aktif"
-    if nama and not match.nama:
-        match.nama = nama
-    await db.commit()
-    return match

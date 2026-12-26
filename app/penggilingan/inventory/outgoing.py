@@ -7,24 +7,12 @@ item_type: finished_goods (karung) / byproduct_curah (bekatul, kg) / pk_langsung
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import ceil
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from hmu_identitas.peran import G1
 
-from app.peran import PERAN_ADMIN_KEATAS
-from app.database import input_time
-from app.models import MillingProcess, OutgoingItem, OutgoingRecord
-from app.services.activity_log import log_activity
-from app.services.codegen import next_outgoing_code
-from app.services.transfer import pending_transfer_kg
-from app.penggilingan.inventory.packaging import InventoryError, find_or_create_sku, get_standard
-from app.penggilingan.inventory.finished_goods import (
-    hitung_stok_bekatul,
-    hitung_stok_finished_goods,
-)
+from app.models import OutgoingItem, OutgoingRecord
 
 
 @dataclass

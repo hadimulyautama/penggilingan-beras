@@ -34,7 +34,7 @@ import logging
 
 from app.database import SessionLocal
 from app.models import User
-from app.web.layar import ADMIN, MEJA, POLESAN, SELEPAN, SUPER
+from app.web.layar import ADMIN, MEJA, SELEPAN, SUPER
 
 log = logging.getLogger("web.nav")
 

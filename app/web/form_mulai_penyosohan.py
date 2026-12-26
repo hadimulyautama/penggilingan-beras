@@ -1,8 +1,9 @@
 """Pembaca Mulai penyosohan: saldo/komposisi lama, tanpa klaim atau penggabungan."""
 from sqlalchemy import select
-from app.models import (Jasa, Silo, PkGudang2Intake, PkTumpukanToSilo,
-    PkPurchaseBatch, InternalTransfer, BerasKeSilo, BrokenKeSilo,
-    HasilSampingKeSilo, PolishingProcess, PolishingSiloUsage)
+from app.models import (
+    Jasa, PkGudang2Intake, PkTumpukanToSilo, PkPurchaseBatch, InternalTransfer, BerasKeSilo,
+    BrokenKeSilo, HasilSampingKeSilo, PolishingProcess, PolishingSiloUsage,
+)
 from app.penggilingan.gudang2.service import get_g2_silo, hitung_stok_silo, komposisi_bahan_silo
 from app.penggilingan.gudang1.services.bobot import Bobot, PASTI, PERKIRAAN, TAK_DIKETAHUI, jumlah, dari_batch
 from app.services.jasa import pemilik_silo_g2, cocok_pemilik
