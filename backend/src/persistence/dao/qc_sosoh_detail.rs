@@ -1,7 +1,7 @@
 //! Same authorized process predicate as existing QC list, one read-only snapshot.
-use laravel::{db::{self,sqlx::{self,Postgres,Row}},prelude::*};
+use laravel::{db::{self,sqlx::{self,Postgres,Row}}};
 use serde_json::Value;
-use crate::qc_detail_business::{Data,Parameter,summarize,valid};
+use crate::business::services::qc_sosoh_detail::{Data,Parameter,summarize,valid};
 fn error()->laravel::Error{laravel::Error::msg("QC detail canonical reader")}
 fn definitions()->Value{serde_json::from_str(include_str!("qc_sosoh_detail_sql.json")).expect("QC read contract")}
 pub fn source()->String{definitions()["source"].as_str().expect("QC source").to_owned()}
@@ -11,7 +11,7 @@ pub async fn read(p:Parameter)->laravel::Result<Option<Data>> {
   let c=db::default_connection_for::<Postgres>()?;
   c.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").statement().await?;
   c.query("SET LOCAL TIME ZONE 'UTC'").statement().await?;
-  crate::pelanggan::pastikan_ruang().await?;
+  crate::persistence::dao::ruang::pastikan_ruang().await?;
   let ro=c.query("SHOW transaction_read_only").scalar::<String>().await?;
   let iso=c.query("SHOW transaction_isolation").scalar::<String>().await?;
   if ro.as_deref()!=Some("on") || iso.as_deref()!=Some("repeatable read"){return Err(error());}

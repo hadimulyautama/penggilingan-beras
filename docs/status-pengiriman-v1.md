@@ -14,14 +14,14 @@ izin dan migrasi tetap. Tidak ada harga/HPP/nama pelanggan pada respons ini.
   layanan/manusia yang masih Native, penerbit bukti internal berumur pendek,
   validasi respons, dan komposisi HTTP publik. Controller tidak memindahkan
   aturan ke frontend. Seluruh sesi auth ditutup sebelum RPC.
-- `backend/src/presentation/{endpoints,controllers}.rs`: endpoint/controller
+- `backend/src/presentation/{endpoints,controllers}/pengiriman_status.rs`: endpoint/controller
   Laravel Rust; controller memanggil use case dan memetakan respons HTTP.
-- `backend/src/business/{use_cases,services}.rs`: use case melalui kontrak
+- `backend/src/business/{use_cases,services}/pengiriman_status.rs`: use case melalui kontrak
   repository; pengelompokan status bebas HTTP/ORM/koneksi.
-- `backend/src/persistence/{repositories,dao}.rs`: query hanya pada tabel
+- `backend/src/persistence/{repositories,dao}/pengiriman_status.rs`: query hanya pada tabel
   PadiFlow `outgoing_records`, `kiriman_keluar` dan metadata ruang PadiFlow.
   Tidak membaca tabel tiket TeraFlow atau database lain.
-- Launcher/Cargo dan pool `rust-reader/` yang sudah ada dipakai kembali.
+- Launcher dan kolam koneksi pembaca (`backend/src/bootstrap/pembaca.rs`) dipakai kembali.
   Tidak menambah proses/layanan/pool atau memindahkan modul lama massal.
   Ini belum penyelesaian restrukturisasi seluruh backend lama.
 

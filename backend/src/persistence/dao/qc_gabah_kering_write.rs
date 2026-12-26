@@ -2,7 +2,7 @@
 use laravel::db::{self,sqlx::Row};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
-use crate::qc_gabah_write_business::{self as rules,Input,Error};
+use crate::business::services::qc_gabah_kering_write::{self as rules,Input,Error};
 pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
  let c=rules::command(i)?;let sidik=format!("{:x}",Sha256::digest(i.permintaan.as_bytes()));
  // Validation precedes writes; status must still be able to recover an exact old result.
@@ -11,7 +11,7 @@ pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
  let result:laravel::Result<Result<Value,Error>>=db::transaction(async |_|{
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE").statement().await?;
-  if !crate::persistence::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
+  if !crate::persistence::dao::jeda_kondisi::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
   if !i.auth.admin {
    let ws=conn.query("SELECT id FROM warehouses WHERE kode_fungsi='g1' AND aktif=true ORDER BY id LIMIT 1 FOR SHARE").select().await?;
    if i.auth.base_role!="operator"&&i.auth.base_role!="admin"&&i.auth.base_role!="superadmin" || !ws.first().is_some_and(|r|r.try_get::<i32,_>("id").ok().map(i64::from)==i.auth.warehouse){return Ok(Err(Error::Forbidden))}
@@ -65,6 +65,6 @@ pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
   conn.query("INSERT INTO qc_gabah_kiriman(kunci,purchase_batch_id,pelaku_id,aksi,sidik,hasil) VALUES($1,$2,$3,$4,$5,$6)").bind(i.kunci.clone()).bind(pid).bind(i.auth.actor).bind(c.aksi.clone()).bind(sidik.clone()).bind(out.clone()).statement().await?;
   changed.store(true,std::sync::atomic::Ordering::Relaxed);Ok(Ok(out))
  }).await;
- if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::invalidate_committed_marker(crate::business::Kind::Giling)}
+ if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::dao::jeda_kondisi::invalidate_committed_marker(crate::business::services::jeda_kondisi::Kind::Giling)}
  result.unwrap_or(Err(Error::Unavailable))
 }

@@ -10,7 +10,7 @@ def pasang(app):
     from app.web.qc_gabah_kering_react import aktif as dry_aktif
     if not navigation and not qc_aktif() and not dry_aktif():return
     from app.web.tampilan import templates
-    dist=Path(os.environ.get("PADIFLOW_RIWAYAT_REACT_DIST",str(Path(__file__).resolve().parents[2]/"frontend/riwayat-navigasi/dist")))
+    dist=Path(os.environ.get("PADIFLOW_RIWAYAT_REACT_DIST",str(Path(__file__).resolve().parents[2]/"frontend/dist")))
     asset=dist/"riwayat-nav.js"
     if not asset.is_file():raise RuntimeError("Build React Riwayat belum tersedia")
     version=hashlib.sha256(asset.read_bytes()).hexdigest()[:16]

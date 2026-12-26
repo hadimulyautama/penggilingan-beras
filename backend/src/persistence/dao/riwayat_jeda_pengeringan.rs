@@ -1,6 +1,6 @@
 //! Completed drying-history pauses only. Canonical location precedence and read-only snapshot.
 use laravel::db::{self,sqlx::Row};
-use crate::business::{jeda_service::{self,Input,Output,Pause,Event},jeda_use_case::Error};
+use crate::business::{services::riwayat_jeda::{self as jeda_service,Input,Output,Pause,Event},use_cases::riwayat_jeda::Error};
 pub async fn baca(input:&Input)->Result<Output,Error>{
  let facility="SELECT COALESCE(l.warehouse_id,d.warehouse_id,(SELECT id FROM warehouses WHERE kode_fungsi='g1')) AS warehouse,(p.waktu_selesai_pendinginan IS NOT NULL) AS completed FROM drying_lots p LEFT JOIN lini_produksi l ON l.id=p.lini_produksi_id LEFT JOIN dryers d ON d.id=p.dryer_id WHERE p.id=$1";
  let count_sql="SELECT count(*) AS n FROM jeda_proses WHERE drying_lot_id=$1";
@@ -8,7 +8,7 @@ pub async fn baca(input:&Input)->Result<Output,Error>{
  let result:laravel::Result<Option<Output>>=db::transaction(async |_| {
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").statement().await?;
-  if !super::http_dao::akun_sah_dalam_snapshot(input.account_id,input.actor,input.session_version).await? {return Ok(None)}
+  if !crate::persistence::dao::riwayat_navigasi_http::akun_sah_dalam_snapshot(input.account_id,input.actor,input.session_version).await? {return Ok(None)}
   let row=conn.query(facility).bind(input.process_id).select().await?;
   let Some(row)=row.first() else{return Ok(None)};
   let warehouse=row.try_get::<Option<i32>,_>("warehouse")?.map(i64::from);

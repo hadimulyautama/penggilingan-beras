@@ -1,4 +1,4 @@
-use super::jeda_service::{Input,Output};
+use crate::business::services::riwayat_jeda::{Input,Output};
 #[derive(Debug)]
 pub enum Error {Forbidden,Unavailable}
 pub trait Repository {

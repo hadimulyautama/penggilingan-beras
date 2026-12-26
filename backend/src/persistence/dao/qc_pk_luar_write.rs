@@ -2,14 +2,14 @@
 use laravel::db::{self,sqlx::Row};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
-use crate::qc_pk_luar_write_business::{self as rules,Input,Error};
+use crate::business::services::qc_pk_luar_write::{self as rules,Input,Error};
 pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
  let c=rules::command(i)?;let sidik=format!("{:x}",Sha256::digest(i.permintaan.as_bytes()));
  let changed=std::sync::atomic::AtomicBool::new(false);
  let result:laravel::Result<Result<Value,Error>>=db::transaction(async |_|{
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE").statement().await?;
-  if !crate::persistence::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
+  if !crate::persistence::dao::jeda_kondisi::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
   conn.query("SELECT pg_advisory_xact_lock(hashtextextended($1,6170138))").bind(i.kunci.clone()).select().await?;
   let receipts=conn.query("SELECT pelaku_id,sidik,hasil FROM qc_pk_luar_kiriman WHERE kunci=$1").bind(i.kunci.clone()).select().await?;
   if let Some(r)=receipts.first(){
@@ -26,7 +26,7 @@ pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
   let logs=conn.query("INSERT INTO pk_purchase_qc_logs(pk_purchase_batch_id,kadar_air,broken_persen,susut_persen,butir_kuning,gabah,merang,catatan_lab,waktu,input_by,asal_lama) VALUES($1,$2::text::numeric,$3::text::numeric,$4::text::numeric,$5,$6,$7,$8,clock_timestamp(),$9,false) RETURNING id").bind(pid).bind(a).bind(b).bind(s).bind(c.kualitatif[0].clone()).bind(c.kualitatif[1].clone()).bind(c.kualitatif[2].clone()).bind(c.catatan.clone()).bind(i.auth.actor).select().await?;
   let qid:i32=logs[0].try_get("id")?;
   let avg=conn.query("SELECT avg(kadar_air)::text AS a,avg(broken_persen)::text AS b,avg(susut_persen)::text AS s,count(*)::int AS n,avg(CASE butir_kuning WHEN 'bersih' THEN 0 WHEN 'sedikit' THEN 1 WHEN 'sedang' THEN 2 WHEN 'banyak' THEN 3 WHEN 'parah' THEN 4 END)::text AS q1,avg(CASE gabah WHEN 'bersih' THEN 0 WHEN 'sedikit' THEN 1 WHEN 'sedang' THEN 2 WHEN 'banyak' THEN 3 WHEN 'parah' THEN 4 END)::text AS q2,avg(CASE merang WHEN 'bersih' THEN 0 WHEN 'sedikit' THEN 1 WHEN 'sedang' THEN 2 WHEN 'banyak' THEN 3 WHEN 'parah' THEN 4 END)::text AS q3,(array_agg(catatan_lab ORDER BY waktu DESC,id DESC) FILTER(WHERE catatan_lab IS NOT NULL AND catatan_lab!=''))[1] AS note FROM pk_purchase_qc_logs WHERE pk_purchase_batch_id=$1").bind(pid).select().await?;
-  let r=&avg[0];let to_decimal=|key:&str|->laravel::Result<Option<String>>{let v:Option<String>=r.try_get(key)?;v.map(|s|s.parse::<f64>().map(crate::qc_gabah_write_business::native_decimal).map_err(|_|laravel::Error::msg("Invalid stored QC average"))).transpose()};
+  let r=&avg[0];let to_decimal=|key:&str|->laravel::Result<Option<String>>{let v:Option<String>=r.try_get(key)?;v.map(|s|s.parse::<f64>().map(crate::business::services::qc_gabah_kering_write::native_decimal).map_err(|_|laravel::Error::msg("Invalid stored QC average"))).transpose()};
   let a=to_decimal("a")?;let b=to_decimal("b")?;let s=to_decimal("s")?;
   let q1=rules::category(r.try_get("q1")?);let q2=rules::category(r.try_get("q2")?);let q3=rules::category(r.try_get("q3")?);let note:Option<String>=r.try_get("note")?;
   let existing=conn.query("SELECT id FROM pk_purchase_verifications WHERE pk_purchase_batch_id=$1 FOR UPDATE").bind(pid).select().await?;
@@ -43,6 +43,6 @@ pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
   conn.query("INSERT INTO qc_pk_luar_kiriman(kunci,pk_purchase_batch_id,pelaku_id,sidik,hasil) VALUES($1,$2,$3,$4,$5)").bind(i.kunci.clone()).bind(pid).bind(i.auth.actor).bind(sidik.clone()).bind(out.clone()).statement().await?;
   changed.store(true,std::sync::atomic::Ordering::Relaxed);Ok(Ok(out))
  }).await;
- if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::invalidate_committed_marker(crate::business::Kind::Penyosohan)}
+ if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::dao::jeda_kondisi::invalidate_committed_marker(crate::business::services::jeda_kondisi::Kind::Penyosohan)}
  result.unwrap_or(Err(Error::Unavailable))
 }

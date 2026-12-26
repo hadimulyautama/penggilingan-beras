@@ -44,7 +44,7 @@ async def test_seed_is_exact_native_html_without_business_queries_or_grants(pg,w
 async def test_actual_react_tables_equal_native_controls_and_pixels(pg,world,monkeypatch,tmp_path,width,role):
  from playwright.async_api import expect
  await seed(pg,world);before=await facts(pg);c=await _client(pg,role,'Gudang 2');out=Path(os.environ.get('BUKTI_QC_REACT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
- bundle=Path(__file__).parents[2]/'frontend/riwayat-navigasi/dist/riwayat-nav.js'
+ bundle=Path(__file__).parents[2]/'frontend/dist/riwayat-nav.js'
  try:
   async with browser(c,width) as page:
    page.set_default_timeout(10000);root=page.locator('main[data-rqd-beras]')
@@ -168,7 +168,7 @@ async def test_detached_read_dom_and_open_editor_survive_same_request_cache(navi
  """Networkless WebKit: real built module, synthetic DOM, no app/DB writes."""
  from playwright.async_api import async_playwright,expect
  from tests.profil_browser import mesin
- bundle=Path(__file__).parents[2]/'frontend/riwayat-navigasi/dist/riwayat-nav.js'
+ bundle=Path(__file__).parents[2]/'frontend/dist/riwayat-nav.js'
  sample=dict(id=1,jenis='Medium',kode_jenis='medium',pengambil='Uji',waktu='19/12/2026 12:00',nilai='Belum diisi',batal=False,alasan=None,hasil=None,pemeriksa=None,lengkapi=True,boleh_batal=True,pemetaan='Sesi 1',pemetaan_waktu=None)
  seed=dict(contract=1,kind='sampel',kode='POL-UJI',context='synthetic-session',rows=[dict(sample,id=n) for n in range(1,602)])
  from html import escape

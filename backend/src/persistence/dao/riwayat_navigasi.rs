@@ -1,4 +1,4 @@
-use crate::business::services::Kapabilitas;
+use crate::business::services::riwayat_navigasi::Kapabilitas;
 
 /// Adapter kanonis membaca izin melalui sumber identitas existing.
 /// Resolver tidak menjalankan SQL/saldo/histori; lookup PostgreSQL izin belum

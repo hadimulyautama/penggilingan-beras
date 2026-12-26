@@ -1,6 +1,6 @@
 //! One existing process, one immutable sample identity; no result or stock write.
 use serde::Deserialize;
-use crate::business::Actor;
+use crate::business::services::jeda_kondisi::Actor;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input{pub auth:Actor,pub kode:String,pub jenis:String,pub waktu:String,pub kunci:String}

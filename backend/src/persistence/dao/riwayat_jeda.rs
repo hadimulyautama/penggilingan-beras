@@ -1,5 +1,5 @@
 use laravel::db::{self,sqlx::Row};
-use crate::business::{jeda_service::{self,Input,Output,Pause,Event},jeda_use_case::Error};
+use crate::business::{services::riwayat_jeda::{self as jeda_service,Input,Output,Pause,Event},use_cases::riwayat_jeda::Error};
 #[derive(Clone,Copy)]
 pub enum Jenis {Giling,Sosoh}
 pub async fn baca(input:&Input)->Result<Output,Error>{baca_jenis(input,Jenis::Giling).await}
@@ -16,7 +16,7 @@ async fn baca_scope(input:&Input,jenis:Jenis,completed_only:bool)->Result<Output
  let result:laravel::Result<Option<Output>>=db::transaction(async |_| {
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY").statement().await?;
-  if !super::http_dao::akun_sah_dalam_snapshot(input.account_id,input.actor,input.session_version).await? {return Ok(None)}
+  if !crate::persistence::dao::riwayat_navigasi_http::akun_sah_dalam_snapshot(input.account_id,input.actor,input.session_version).await? {return Ok(None)}
   let row=conn.query(facility).bind(input.process_id).select().await?;
   let Some(row)=row.first() else{return Ok(None)};
   let warehouse=row.try_get::<Option<i32>,_>("warehouse")?.map(i64::from);

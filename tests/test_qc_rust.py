@@ -35,7 +35,7 @@ def test_generated_contract_matches_unchanged_location_source():
  path=Path(__file__).resolve().parents[1]/'scripts/rust_qc/generate_contract.py'
  spec=importlib.util.spec_from_file_location('qc_generator',path);m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
  import json
- assert m.build()==json.loads((path.parents[2]/'rust-reader/src/qc_sql.json').read_text())
+ assert m.build()==json.loads((path.parents[2]/'backend/src/persistence/pembaca/qc_sql.json').read_text())
  for d in m.build()['kinds'].values():
   assert '$1::boolean' in d['count'] and '$2::integer[]' in d['count']
   assert 'LIMIT $4 OFFSET $5' in d['page']
@@ -82,7 +82,7 @@ def test_mirror_policy_hides_cancelled_pk_and_milling_origins():
  import json
  from pathlib import Path
  from app.web.qc_contract import SOURCE_SHA256,MIRROR_SHA256
- d=json.loads((Path(__file__).resolve().parents[1]/'rust-reader/src/qc_sql.json').read_text())
+ d=json.loads((Path(__file__).resolve().parents[1]/'backend/src/persistence/pembaca/qc_sql.json').read_text())
  assert d['source_sha256']==SOURCE_SHA256 and d['mirror_source_sha256']==MIRROR_SHA256
  for name in ('count','page','rows'):assert 'pk_purchase_batches.dibatalkan_pada IS NULL' in d['kinds']['pk-luar'][name]
  for name in ('direct','lots'):assert 'purchase_batches.dibatalkan_pada IS NULL' in d['kinds']['pk-hasil-giling'][name]

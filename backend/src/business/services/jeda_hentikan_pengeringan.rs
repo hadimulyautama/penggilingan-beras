@@ -1,5 +1,5 @@
 //! Hentikan sementara Pengeringan only; no resume, result, stock or history rewrite.
-use crate::business::{self,Input,Error,Kind};
+use crate::business::services::jeda_kondisi::{self as business,Input,Error,Kind};
 use serde_json::json;
 pub fn fingerprint(i:&Input)->String{business::hash(&json!(["pengeringan",i.kode,"hentikan",i.sebab,i.sebab_lain,i.waktu,i.alasan,i.catatan]))}
 pub struct Facts{pub basis:String,pub future:bool,pub before_start:bool,pub after_finish:bool,pub active:bool,pub overlap:bool}

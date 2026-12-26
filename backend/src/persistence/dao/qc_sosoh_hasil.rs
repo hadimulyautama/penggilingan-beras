@@ -1,13 +1,13 @@
 //! One row lock + result + audit. Sample identity, process, outputs and stocks stay intact.
 use laravel::db::{self,sqlx::Row};
 use serde_json::{Value,json};
-use crate::qc_result_business::{self as rules,Input,Error};
+use crate::business::services::qc_sosoh_hasil::{self as rules,Input,Error};
 pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
  rules::basic(i)?;let note=rules::note(i)?;let changed=std::sync::atomic::AtomicBool::new(false);
  let result:laravel::Result<Result<Value,Error>>=db::transaction(async |_|{
   let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
   conn.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED, READ WRITE").statement().await?;
-  if !crate::persistence::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
+  if !crate::persistence::dao::jeda_kondisi::auth(&i.auth).await?{return Ok(Err(Error::Forbidden))}
   let flags=conn.query("SELECT nilai FROM setelan_pabrik WHERE kunci='fitur_mutu' FOR SHARE").select().await?;
   if flags.first().is_some_and(|r|r.try_get::<String,_>("nilai").ok().as_deref()==Some("0")){return Ok(Err(Error::Bad("Pencatatan mutu sedang dimatikan di Pengaturan.".into())))}
   let sql=if status{"SELECT id,jenis,pemeriksa_id,hasil_pada IS NOT NULL AS filled,dibatalkan_pada IS NOT NULL AS cancelled,kadar_air::text,broken_persen::text,md::text,transparant::text,whiteness::text,catatan_lab FROM sampel_qc_sosoh WHERE id=$1 FOR SHARE"}else{"SELECT id,jenis,pemeriksa_id,hasil_pada IS NOT NULL AS filled,dibatalkan_pada IS NOT NULL AS cancelled,kadar_air::text,broken_persen::text,md::text,transparant::text,whiteness::text,catatan_lab FROM sampel_qc_sosoh WHERE id=$1 FOR UPDATE"};
@@ -37,6 +37,6 @@ pub async fn execute(i:&Input,status:bool)->Result<Value,Error>{
   conn.query("INSERT INTO activity_logs(table_name,record_id,action,changed_by,field_name,new_value,gudang) VALUES('sampel_qc_sosoh',$1,'UPDATE',$2,'hasil_qc',$3,'g2')").bind(i.sampel_id).bind(i.auth.actor).bind(parts.join(" · ")).statement().await?;
   changed.store(true,std::sync::atomic::Ordering::Relaxed);Ok(Ok(output))
  }).await;
- if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::invalidate_committed_marker(crate::business::Kind::Penyosohan)}
+ if matches!(&result,Ok(Ok(_)))&&changed.load(std::sync::atomic::Ordering::Relaxed){crate::persistence::dao::jeda_kondisi::invalidate_committed_marker(crate::business::services::jeda_kondisi::Kind::Penyosohan)}
  result.unwrap_or(Err(Error::Unavailable))
 }

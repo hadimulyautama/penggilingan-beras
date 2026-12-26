@@ -3,8 +3,8 @@
 use laravel::db::{self,sqlx::Row};
 use serde::Deserialize;
 use serde_json::Value;
-use crate::business::{Context,Metadata,Mode,Health};
-use crate::threshold_postgres::{Authority,VerifiedAdmin};
+use crate::business::services::ticket_policy::{Context,Metadata,Mode,Health};
+use crate::persistence::dao::ticket_threshold_settings::{Authority,VerifiedAdmin};
 #[derive(Deserialize)] #[serde(deny_unknown_fields)]
 pub struct Issued {pub company:u32,pub actor:i64,pub account:i64,pub schema:String,pub facts:Value}
 fn unavailable()->laravel::Error{laravel::Error::msg("Threshold authority unavailable")}

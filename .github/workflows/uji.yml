@@ -76,6 +76,10 @@ jobs:
       - name: Pasang Chromium untuk pengujian antarmuka
         run: python -m playwright install --with-deps chromium
 
+      - name: Bangun frontend yang dibaca uji antarmuka
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build && npm run sidik && npm test
+
       - name: Migrasi dari database KOSONG
         run: alembic upgrade head
 

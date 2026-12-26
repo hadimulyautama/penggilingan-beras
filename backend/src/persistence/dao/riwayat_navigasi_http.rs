@@ -12,7 +12,7 @@ pub async fn akun_sah(account: i64, actor: i64, version: i64) -> laravel::Result
 /// Caller must already own a read-only repeatable-read transaction.
 pub async fn akun_sah_dalam_snapshot(account:i64,actor:i64,version:i64)->laravel::Result<bool>{
     let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
-        crate::pelanggan::pastikan_ruang().await?;
+        crate::persistence::dao::ruang::pastikan_ruang().await?;
         let rows = conn.query("SELECT a.user_id,a.token_version,a.status AS account_status,u.status AS user_status FROM produksi_akun a JOIN users u ON u.id=a.user_id WHERE a.id=$1")
             .bind(account).select().await?;
         if rows.len()!=1 { return Ok(false); }

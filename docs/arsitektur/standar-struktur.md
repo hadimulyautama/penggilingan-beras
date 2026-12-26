@@ -40,12 +40,12 @@ penulis berdampingan.
 | Bagian | Sekarang | Yang tersisa |
 |---|---|---|
 | `contracts/openapi/`, `tests/`, `deploy/`, `docs/` | Sesuai | — |
-| `backend/src/` | Berlapis untuk QC dan jeda | `rust-reader/` dan dua crate di `backend/modules/` digabung menjadi satu crate |
-| `frontend/` | Empat paket terpisah: `fasilitas`, `operasional`, `integration-settings`, `riwayat-navigasi` | Digabung menjadi satu `frontend/src` seperti TeraFlow |
+| `backend/` | Satu crate berlapis dengan enam program di `src/bin/` | `persistence/pembaca/` masih memuat endpoint dan kueri sekaligus; pisahkan saat diubah |
+| `frontend/` | Satu paket; satu titik masuk per layar di `src/app/`, isinya di `src/features/` | `routes/`, `components/`, `api/`, dan `styles/` lahir saat navigasi dan formulir pindah ke React |
 | `app/` (Python) | Sebagian besar transaksi | Pindah per modul |
 | `migrations/` | Alembic, di akar | Pindah ke `backend/migrations` bersama migrasi Rust |
 
 `hmu_*` adalah paket bersama yang disalin dari repo lain dan tetap di akar.
-Sidik keluaran frontend dan sidik sumber sebagian pembaca Rust diperiksa saat
-build atau saat berjalan, jadi memindahkan berkasnya harus disertai pembaruan
-sidik dan uji kesetaraan.
+Sidik keluaran frontend (`frontend/dist.sha256`) diperiksa saat build, dan sidik
+sumber Python yang ditiru sebagian pembaca Rust diperiksa saat berjalan. Mengubah
+berkasnya harus disertai pembaruan sidik dan uji kesetaraan.

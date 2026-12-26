@@ -141,7 +141,7 @@ def canonical_part(node):
 async def test_real_webkit_complete_native_dom_typography_and_navigation(pg,world,monkeypatch,tmp_path,width,role):
  from playwright.async_api import expect
  c=await _client(pg,role,'Gudang 1');before=await facts(pg);out=Path(os.environ.get('BUKTI_QC_REACT',str(tmp_path)));out.mkdir(parents=True,exist_ok=True)
- bundle=Path(__file__).parents[2]/'frontend/riwayat-navigasi/dist/riwayat-nav.js';label=('operator' if role==OPERATOR else 'admin')+'-'+str(width)
+ bundle=Path(__file__).parents[2]/'frontend/dist/riwayat-nav.js';label=('operator' if role==OPERATOR else 'admin')+'-'+str(width)
  try:
   async with browser(c,width) as page:
    page.set_default_timeout(12000)
@@ -231,7 +231,7 @@ async def test_actual_repeatable_read_snapshot_across_metadata_query(pg,world):
 
 async def test_late_module_preserves_picker_focus_selection_and_cached_dom(pg,world):
  from playwright.async_api import expect
- bundle=Path(__file__).parents[2]/'frontend/riwayat-navigasi/dist/riwayat-nav.js';before=await facts(pg)
+ bundle=Path(__file__).parents[2]/'frontend/dist/riwayat-nav.js';before=await facts(pg)
  async with browser(world['c'],390) as page:
   async def delayed(route):await route.fulfill(status=200,content_type='application/javascript',body='/* late arrival */')
   await page.route('**/riwayat-ui/**',delayed)

@@ -3,7 +3,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use laravel::prelude::*;
 use serde::Deserialize;
 use sha2::{Digest,Sha256};
-use crate::business::services::{Kapabilitas,Keputusan};
+use crate::business::services::riwayat_navigasi::{Kapabilitas,Keputusan};
 
 
 #[derive(Deserialize, laravel::validation::Validate)]
@@ -35,7 +35,7 @@ pub async fn masuk(request:Request)->Response {
         return gagal(StatusCode::FORBIDDEN,"Bukti aktor tidak sah.");
     }
     let path=format!("{}#riwayat-v1:{:x}",p.entry_path,Sha256::digest(body.payload.as_bytes()));
-    if !crate::pelanggan::izinkan(&request,&path,"riwayat-navigasi:baca") {
+    if !crate::presentation::middleware::bukti::izinkan(&request,&path,"riwayat-navigasi:baca") {
         return gagal(StatusCode::FORBIDDEN,"Bukti aktor tidak sah.");
     }
     // Setelah MAC sah, cocokkan identitas aktor proof dengan relasi account payload.
@@ -44,8 +44,8 @@ pub async fn masuk(request:Request)->Response {
         .and_then(|v|v["actor"].as_i64());
     if actor!=Some(p.actor) {return gagal(StatusCode::FORBIDDEN,"Bukti aktor tidak sah.");}
     let cap=Kapabilitas{portal:false,admin:p.capability.admin,g1:p.capability.g1,g2:p.capability.g2};
-    let repo=crate::persistence::repositories::AkunPostgres;
-    match crate::presentation::controllers::masuk_http(&repo,p.account_id,p.actor,p.session_version,cap,&p.pairs).await {
+    let repo=crate::persistence::repositories::riwayat_navigasi::AkunPostgres;
+    match crate::presentation::controllers::riwayat_navigasi::masuk_http(&repo,p.account_id,p.actor,p.session_version,cap,&p.pairs).await {
         Keputusan::Alihkan(location)=>(StatusCode::SEE_OTHER,[("location",location),("cache-control","private, no-store".into())]).into_response(),
         Keputusan::Tolak{status,detail}=>gagal(StatusCode::from_u16(status).expect("status tetap"),detail),
     }

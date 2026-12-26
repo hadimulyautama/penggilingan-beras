@@ -328,7 +328,7 @@ async def test_long_history_is_complete_not_a_page_of_samples(pg,world):
 
 async def test_source_guard_uses_only_files_installed_by_production_dockerfile(tmp_path,monkeypatch):
  from app.web.qc_sosoh_detail_contract import SOURCES,BUILD_SOURCES
- assert set(BUILD_SOURCES)-set(SOURCES)=={'rust-reader/src/qc_sql.json'}
+ assert set(BUILD_SOURCES)-set(SOURCES)=={'backend/src/persistence/pembaca/qc_sql.json'}
  assert all(p.startswith('app/') for p in SOURCES)
  from shutil import copy2
  for name in SOURCES:

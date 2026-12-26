@@ -27,9 +27,8 @@ graphify-out/
 node_modules/
 KOMIT
 
-/app/web/static/fasilitas-react.js
-/app/web/static/fasilitas-react-LICENSES.txt
-
-/app/web/static/operasional-react.js
-
-/app/web/static/operasional-react-LICENSES.txt
+# Hasil build frontend dan backend
+/app/web/static/*-react.js
+/app/web/static/integration-settings.js
+/app/web/static/*-LICENSES.txt
+/backend/target/

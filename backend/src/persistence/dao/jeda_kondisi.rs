@@ -1,11 +1,11 @@
 //! Satu transaksi PostgreSQL untuk kondisi + kejadian + audit; tidak menyentuh stok.
 use laravel::db::{self,sqlx::Row};
 use serde_json::{json,Value};
-use crate::business::{self,Actor,Input,StatusInput,Output,Error,Facts,Kind};
+use crate::business::services::jeda_kondisi::{self as business,Actor,Input,StatusInput,Output,Error,Facts,Kind};
 
 pub(crate) fn unavailable()->laravel::Error{laravel::Error::msg("Writer unavailable")}
 pub(crate) async fn auth(a:&Actor)->laravel::Result<bool>{
- crate::pelanggan::pastikan_ruang().await?;
+ crate::persistence::dao::ruang::pastikan_ruang().await?;
  let conn=db::default_connection_for::<laravel::db::sqlx::Postgres>()?;
  let row=conn.query("SELECT a.user_id,a.token_version,a.status AS account_status,u.status AS user_status,lower(btrim(u.role)) AS master_role FROM produksi_akun a JOIN users u ON u.id=a.user_id WHERE a.id=$1 FOR SHARE OF a,u").bind(a.account_id).select().await?;
  let Some(r)=row.first()else{return Ok(false)};
