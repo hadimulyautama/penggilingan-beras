@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     console_website_url: str = ""
     # Kunci klien server Console, terpisah dari sandi akun dan penanda cookie.
     console_login_secret: SecretStr = SecretStr("")
+    # "Masuk dengan Console": asal Console baru dan kunci antar-servernya
+    # (minimal 32 karakter). Salah satu kosong = tombolnya tidak ada.
+    console_masuk_url: str = ""
+    console_masuk_secret: SecretStr = SecretStr("")
 
     # Pool per proses: empat web maksimal 28 koneksi, pekerja maksimal 5.
     db_pool_size: int = Field(default=3,ge=1,le=20)
