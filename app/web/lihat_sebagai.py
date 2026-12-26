@@ -78,7 +78,7 @@ async def pilih(request: Request, peran: str = Form(""), _=Depends(butuh_akun)):
         # Kuki sesi (tanpa umur): menyamar itu keadaan sementara untuk
         # menguji, bukan pengaturan yang menempel berhari-hari.
         balasan.set_cookie(NAMA_KUKI, pilih_, path="/", httponly=True,
-                           samesite="lax")
+                           samesite="lax", secure=request.url.scheme == "https")
     return balasan
 
 

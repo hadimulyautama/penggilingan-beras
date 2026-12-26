@@ -753,6 +753,9 @@ from app.performa import PerformaMiddleware
 app.add_middleware(PerformaMiddleware)
 from app.web.portal.security import PortalSessionMiddleware
 app.add_middleware(PortalSessionMiddleware)
+# Terakhir didaftarkan = terluar: semua lapisan di dalamnya melihat skema asli.
+from app.web.skema_asli import SkemaAsli
+app.add_middleware(SkemaAsli)
 
 from app.web.koreksi_bahan_berjalan import router as koreksi_bahan_berjalan_router
 app.include_router(koreksi_bahan_berjalan_router)
