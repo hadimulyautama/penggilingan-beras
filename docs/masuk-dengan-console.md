@@ -28,6 +28,10 @@ Super Admin tidak didaftarkan; penggantinya yang didaftarkan.
 Ini mencakup setel ulang oleh Super Admin, ganti sandi dari TeraFlow, dan tautan
 pemulihan, tanpa masing-masing harus memberi tahu Console.
 
+TeraFlow bertanya ke Console sendiri, tetapi sidiknya tetap satu dan disimpan di
+sini: TeraFlow membacanya lewat `GET /internal/akun/{id}/sandi-console` dan
+mencatat penyamaan lewat `POST` di alamat yang sama.
+
 Sidik hanya ditulis sesudah Console menerima sandinya. Penyamaan yang gagal
 tidak mengubah apa pun.
 

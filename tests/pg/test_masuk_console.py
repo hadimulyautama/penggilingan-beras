@@ -513,3 +513,50 @@ async def test_pendaftaran_yang_terputus_selesai_pada_login_berikutnya(pg, conso
         await ubah(pg, password_hash=S.hash_sandi(BARU))
         berhasil(await masuk(c, pg, BARU))
         assert await sidik(pg) == nilai and console.sandi == LAMA
+
+
+# ─────────────── Status sandi untuk TeraFlow ───────────────
+
+async def _dari_teraflow(pg, monkeypatch, cara, isi=None, akhir="sandi-console"):
+    monkeypatch.setattr(settings, "internal_api_token", "token-internal-uji")
+    from app.main import app
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://uji") as t:
+        return await t.request(cara, f"/internal/akun/{(await akun(pg)).id}/{akhir}", json=isi,
+                               headers={"X-Internal-Token": "token-internal-uji"})
+
+
+async def test_teraflow_membaca_dan_mencatat_status_sandi(pg, console, monkeypatch):
+    import hashlib
+    async with await _klien(pg, peran=P.OPERATOR) as c:
+        await siap(c, pg, console)
+        d = (await _dari_teraflow(pg, monkeypatch, "GET")).json()
+        kini = hashlib.sha256(("console:" + (await akun(pg)).password_hash).encode()).hexdigest()
+        assert (d["keadaan"], d["sidik"]) == ("belum", kini)
+        assert (await _dari_teraflow(pg, monkeypatch, "POST", {"sidik": "0" * 64})).status_code == 409
+        assert await sidik(pg) is None
+        assert (await _dari_teraflow(pg, monkeypatch, "POST", {"sidik": kini})).status_code == 200
+        assert (await _dari_teraflow(pg, monkeypatch, "GET")).json()["keadaan"] == "sama"
+        await ubah(pg, password_hash=S.hash_sandi(BARU))
+        assert (await _dari_teraflow(pg, monkeypatch, "GET")).json()["keadaan"] == "berubah"
+
+
+async def test_ganti_sandi_dari_teraflow_tak_mengambil_alih_pemilik(pg, console, monkeypatch):
+    async with await _klien(pg, peran=P.SUPERADMIN) as c:
+        await _pemilik(c, pg, console, pernah_masuk=True)
+        a = await akun(pg)
+        isi = {"versi": a.token_version, "hash": S.hash_sandi("sandi-titipan")}
+        assert (await _dari_teraflow(pg, monkeypatch, "POST", isi, "sandi")).status_code == 409
+        assert (await akun(pg)).password_hash == a.password_hash
+        # Console sudah membuktikan sandi lamanya: hash menyusul, tetap milik Console.
+        r = await _dari_teraflow(pg, monkeypatch, "POST", {**isi, "console": True}, "sandi")
+        assert r.json()["versi"] == a.token_version + 1
+        assert (await _dari_teraflow(pg, monkeypatch, "GET")).json()["keadaan"] == "console"
+
+
+async def test_ganti_sandi_dari_teraflow_untuk_akun_biasa(pg, console, monkeypatch):
+    async with await _klien(pg, peran=P.OPERATOR) as c:
+        await siap(c, pg, console)
+        berhasil(await masuk(c, pg, LAMA))
+        isi = {"versi": (await akun(pg)).token_version, "hash": S.hash_sandi(BARU)}
+        assert (await _dari_teraflow(pg, monkeypatch, "POST", isi, "sandi")).status_code == 200
+        assert (await _dari_teraflow(pg, monkeypatch, "GET")).json()["keadaan"] == "berubah"

@@ -117,6 +117,36 @@ async def pastikan_boleh_disetel(db: AsyncSession, akun_id: int) -> None:
     raise Tolak(403, DI_CONSOLE)
 
 
+# ── Akun bersama yang masuk lewat TeraFlow ────────────────────────────────
+
+async def keadaan_sandi(db: AsyncSession, akun: Akun) -> dict:
+    """Sandi mana yang berlaku untuk akun ini, dibaca TeraFlow saat login.
+
+    belum            Console belum pernah menerima sandi dari PadiFlow
+    sama             hash di sini sama dengan yang disamakan ke Console
+    berubah          hash di sini lebih baru; Console harus menyusul
+    console          sandinya milik Console, hash di sini belum berubah
+    console_berubah  sandinya milik Console, hash di sini sudah lain
+    """
+    sidik, kini = await _baca_sidik(db, akun.id), _sidik(akun.password_hash)
+    if not sidik:
+        keadaan = "belum"
+    elif sidik.startswith(MILIK_CONSOLE):
+        keadaan = "console" if sidik == MILIK_CONSOLE + kini else "console_berubah"
+    else:
+        keadaan = "sama" if sidik == kini else "berubah"
+    return {"keadaan": keadaan, "sidik": kini}
+
+
+async def catat_disamakan(db: AsyncSession, akun: Akun, sidik: str) -> bool:
+    """Console sudah menerima sandi ini dari TeraFlow. False bila hash-nya sudah lain."""
+    if sidik != _sidik(akun.password_hash):
+        return False
+    lama = await _baca_sidik(db, akun.id)
+    await _tulis_sidik(db, akun.id, (MILIK_CONSOLE if lama and lama.startswith(MILIK_CONSOLE) else "") + sidik)
+    return True
+
+
 async def _tanya(akun_id: int, sandi: str):
     try:
         return await mc.periksa_sandi(akun_id, sandi)
