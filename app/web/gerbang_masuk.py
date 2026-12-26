@@ -4,21 +4,30 @@ Sampai 11 September 2026 halaman masuk menerima percobaan tanpa batas sama
 sekali. Seluruh daftar sandi bisa dicoba satu per satu, dan tak ada satu baris
 pun di mana pun yang mencatat bahwa itu sedang terjadi. Temuan QA P-S-04.
 
-**Di memori, bukan di basis data.** Layanan ini berjalan satu replika (lihat
-CLAUDE.md), jadi satu proses melihat seluruh percobaan. Menyimpannya di
-Postgres berarti satu tulisan tiap kali ada yang salah ketik sandi, dan
-hitungan yang hilang saat restart bukan kerugian: penebak yang sabar menunggu
-deploy sudah tertahan oleh hal lain.
+**Di berkas SQLite sementara, bukan di Postgres dan bukan di memori proses.**
+`app/server.py` menjalankan sampai empat proses web dalam satu kontainer.
+Hitungan di memori membuat batas 5 kali menjadi sampai 20 kali, tergantung
+proses mana yang kebetulan menjawab. Berkasnya berada di direktori sementara
+yang sama dengan penanda cache, jadi hilang saat kontainer berhenti; itu bukan
+kerugian. Tanpa `HMU_GERBANG_MASUK` (lokal, uji) hitungannya di memori.
 
 **Pasangan nama+IP, bukan salah satunya saja.** Mengunci berdasarkan nama saja
 memberi penyerang cara mengunci orang lain: cukup salah ketik lima kali atas
 nama korbannya, dan korbannya tak bisa bekerja. Mengunci berdasarkan IP saja
 mengunci seluruh gudang, yang keluar lewat satu sambungan yang sama.
+
+**Alamatnya dari `X-Real-IP`** (lihat `alamat`): di Railway `request.client`
+adalah alamat proxy, sehingga pasangan di atas diam-diam menjadi nama saja.
 """
 from __future__ import annotations
 
+import ipaddress
+import logging
+import os
+import sqlite3
 import time
-from collections import defaultdict
+
+log = logging.getLogger("gerbang_masuk")
 
 #: Percobaan gagal berturut-turut sebelum ditahan.
 BATAS_GAGAL = 5
@@ -31,33 +40,112 @@ JEDA_DETIK = 300
 #: Hitungan dilupakan sesudah ini bila tak ada percobaan baru.
 UMUR_DETIK = 900
 
-_gagal: dict[tuple[str, str], list[float]] = defaultdict(list)
+#: Nama terpanjang yang disimpan; kolom akun paling panjang 80 huruf.
+_NAMA_MAKS = 128
+
+_SKEMA = """
+CREATE TABLE IF NOT EXISTS gagal (nama TEXT NOT NULL, ip TEXT NOT NULL, waktu REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS gagal_kunci ON gagal (nama, ip, waktu);
+CREATE INDEX IF NOT EXISTS gagal_waktu ON gagal (waktu);
+CREATE TABLE IF NOT EXISTS generasi (nama TEXT PRIMARY KEY, versi INTEGER NOT NULL);
+"""
+
+_sambungan: dict[str, sqlite3.Connection] = {}
+
+
+def alamat(request) -> str:
+    """Alamat pengunjung untuk kunci pembatas.
+
+    Di Railway hanya `X-Real-IP` yang dipakai: proxy menimpa salinan kiriman
+    pengunjung. `X-Forwarded-For` tidak dijamin Railway, jadi tidak dibaca.
+    Di luar Railway tak ada proxy yang menimpanya, jadi headernya diabaikan.
+    Panggilan jaringan dalam tak membawa header ini dan memakai alamat soket.
+
+    IPv6 dipotong ke /64: satu pelanggan internet memegang seluruh blok itu,
+    dan tanpa potongan ini ia bisa berganti alamat di setiap percobaan.
+    """
+    soket = request.client.host if request.client else ""
+    if not os.environ.get("RAILWAY_ENVIRONMENT_ID"):
+        return soket
+    nilai = request.headers.getlist("x-real-ip")
+    if len(nilai) != 1:
+        return soket
+    try:
+        ip = ipaddress.ip_address(nilai[0].strip())
+    except ValueError:
+        return soket
+    if ip.version == 6:
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network((int(ip), 64), strict=False))
+    return str(ip)
+
+
+def _nama(username: str) -> str:
+    return (username or "").strip().lower()[:_NAMA_MAKS]
 
 
 def _kunci(username: str, ip: str) -> tuple[str, str]:
-    return ((username or "").strip().lower(), (ip or "").strip())
+    return (_nama(username), (ip or "").strip())
 
 
-def _bersih(waktu: list[float], sekarang: float) -> list[float]:
-    return [t for t in waktu if sekarang - t < UMUR_DETIK]
+def _buka(lokasi: str) -> sqlite3.Connection:
+    db = _sambungan.get(lokasi)
+    if db is None:
+        # Tunggu paling lama 0,5 detik: pemanggilnya event loop.
+        db = sqlite3.connect(lokasi, timeout=0.5, isolation_level=None,
+                             check_same_thread=False)
+        try:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=OFF")
+            db.executescript(_SKEMA)
+        except sqlite3.Error:
+            db.close()
+            raise
+        _sambungan[lokasi] = db
+    return db
+
+
+def _jalankan(kerja):
+    """Kerjakan di berkas bersama; bila berkasnya terganggu, di memori proses.
+
+    Gangguan berkas tak boleh menutup pintu masuk seluruh pabrik, dan tak
+    boleh pula melepas pembatasnya sama sekali.
+    """
+    lokasi = os.environ.get("HMU_GERBANG_MASUK")
+    if lokasi:
+        try:
+            return kerja(_buka(lokasi))
+        except sqlite3.Error:
+            log.exception("Hitungan masuk bersama terganggu; memakai memori proses")
+    return kerja(_buka(":memory:"))
 
 
 def boleh_coba(username: str, ip: str) -> float | None:
     """None bila boleh mencoba; selain itu sisa detik penahanan."""
-    k = _kunci(username, ip)
+    # Jam monotonik berlaku untuk seluruh mesin, jadi sama di semua proses.
     kini = time.monotonic()
-    waktu = _bersih(_gagal.get(k, []), kini)
-    _gagal[k] = waktu
-    if len(waktu) < BATAS_GAGAL:
+    jumlah, terakhir = _jalankan(lambda db: db.execute(
+        "SELECT COUNT(*), MAX(waktu) FROM gagal WHERE nama=? AND ip=? AND waktu>?",
+        (*_kunci(username, ip), kini - UMUR_DETIK)).fetchone())
+    if jumlah < BATAS_GAGAL:
         return None
-    sisa = JEDA_DETIK - (kini - waktu[-1])
+    sisa = JEDA_DETIK - (kini - terakhir)
     return sisa if sisa > 0 else None
 
 
 def catat_gagal(username: str, ip: str) -> None:
-    k = _kunci(username, ip)
     kini = time.monotonic()
-    _gagal[k] = _bersih(_gagal.get(k, []), kini) + [kini]
+
+    def kerja(db):
+        db.execute("DELETE FROM gagal WHERE waktu<=?", (kini - UMUR_DETIK,))
+        db.execute("INSERT INTO gagal VALUES (?,?,?)", (*_kunci(username, ip), kini))
+    _jalankan(kerja)
+
+
+def _lupakan(username: str, ip: str) -> None:
+    _jalankan(lambda db: db.execute(
+        "DELETE FROM gagal WHERE nama=? AND ip=?", _kunci(username, ip)))
 
 
 def catat_berhasil(username: str, ip: str) -> None:
@@ -67,7 +155,7 @@ def catat_berhasil(username: str, ip: str) -> None:
     membawa empat hitungan itu, dan satu salah ketik berikutnya di hari yang
     sama menguncinya.
     """
-    _gagal.pop(_kunci(username, ip), None)
+    _lupakan(username, ip)
 
 
 def catat_sandi_benar(username: str, ip: str) -> None:
@@ -83,22 +171,26 @@ def catat_sandi_benar(username: str, ip: str) -> None:
     Produksi DAN app Gudang 2, kedua app yang sah baginya, menjawab "Terlalu
     banyak percobaan" selama lima menit. Ia tak pernah sekali pun salah ketik.
     """
-    _gagal.pop(_kunci(username, ip), None)
+    _lupakan(username, ip)
 
 
 def bersihkan() -> None:
     """Kosongkan seluruh hitungan. Dipakai uji; tak dipanggil aplikasi."""
-    _gagal.clear()
-    _generasi_console.clear()
+    _jalankan(lambda db: db.executescript("DELETE FROM gagal; DELETE FROM generasi;"))
 
-
-_generasi_console={}
 
 def pakai_generasi(username: str, versi: int) -> None:
-    username=(username or '').strip().lower()
-    lama=_generasi_console.get(username,0)
-    if lama!=versi:
-        for key in list(_gagal):
-            if key[0]==username:_gagal.pop(key,None)
-    if len(_generasi_console)>4096:_generasi_console.clear()
-    _generasi_console[username]=versi
+    """Buka penahanan nama ini bila admin menaikkan generasinya.
+
+    Generasi terakhir dicatat bersama hitungannya. Bila dicatat per proses,
+    tiap proses akan menghapus hitungan bersama sekali lagi.
+    """
+    nama = _nama(username)
+
+    def kerja(db):
+        baris = db.execute("SELECT versi FROM generasi WHERE nama=?", (nama,)).fetchone()
+        if (baris[0] if baris else 0) == versi:
+            return
+        db.execute("DELETE FROM gagal WHERE nama=?", (nama,))
+        db.execute("INSERT OR REPLACE INTO generasi VALUES (?,?)", (nama, versi))
+    _jalankan(kerja)

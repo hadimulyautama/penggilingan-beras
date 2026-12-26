@@ -88,7 +88,7 @@ async def proses_masuk(
 ):
     uname = username.strip().lower()
     tujuan = tujuan_aman(tujuan)
-    ip = request.client.host if request.client else ""
+    ip = gerbang.alamat(request)
     riwayat = baca_nama_perangkat(request.cookies.get(COOKIE_PERANGKAT))
 
     def gagal(pesan: str):

@@ -39,7 +39,7 @@ async def login_form(request:Request):
 @router.post('/masuk')
 async def login(request:Request, username:str=Form(...,min_length=1,max_length=80), sandi:str=Form(...,min_length=1,max_length=512)):
     name=username.strip().casefold()
-    limiter='portal:'+name;ip=request.client.host if request.client else ''
+    limiter='portal:'+name;ip=gerbang_masuk.alamat(request)
     from app.monitoring import petunjuk_masuk,catat_login
     await petunjuk_masuk(request,name,gerbang_masuk,portal=True)
     if gerbang_masuk.boleh_coba(limiter,ip):
