@@ -1,0 +1,224 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PadiFlow: daftar akun untuk pemetaan Console",
+    "version": "2.0.0",
+    "description": "Baca saja, antar-server. Tidak memuat sandi, hash, atau token."
+  },
+  "paths": {
+    "/internal/console/v2/akun": {
+      "get": {
+        "operationId": "daftarAkunConsole",
+        "security": [
+          {
+            "ServerConsole": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cari",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "in": "query",
+            "name": "halaman",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "ukuran",
+            "schema": {
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ],
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Satu halaman akun",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Daftar"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kunci antar-server salah"
+          },
+          "503": {
+            "description": "Masuk dengan Console belum dikonfigurasi"
+          },
+          "422": {
+            "description": "Isian tidak sah"
+          }
+        }
+      }
+    },
+    "/internal/console/v2/akun/{akun_id}": {
+      "get": {
+        "operationId": "satuAkunConsole",
+        "security": [
+          {
+            "ServerConsole": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "akun_id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Satu akun",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Satu"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kunci antar-server salah"
+          },
+          "503": {
+            "description": "Masuk dengan Console belum dikonfigurasi"
+          },
+          "404": {
+            "description": "Akun tidak ada"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ServerConsole": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Perusahaan": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nama": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nama"
+        ]
+      },
+      "Akun": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "akun_id": {
+            "type": "integer"
+          },
+          "username": {
+            "type": "string"
+          },
+          "nama": {
+            "type": "string"
+          },
+          "peran": {
+            "type": "string"
+          },
+          "aktif": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "akun_id",
+          "username",
+          "nama",
+          "peran",
+          "aktif"
+        ]
+      },
+      "Daftar": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "perusahaan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Perusahaan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "akun": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Akun"
+            }
+          },
+          "jumlah": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "perusahaan",
+          "akun",
+          "jumlah"
+        ]
+      },
+      "Satu": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "perusahaan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Perusahaan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "akun": {
+            "$ref": "#/components/schemas/Akun"
+          }
+        },
+        "required": [
+          "perusahaan",
+          "akun"
+        ]
+      }
+    }
+  }
+}

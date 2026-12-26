@@ -9,7 +9,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 import hmu_tampilan
 
 from app.config import settings
@@ -59,6 +59,7 @@ from app.web.security import (
     NAMA_COOKIE,
     akun_opsional,
     buat_token,
+    klaim_console,
     umur_sesi_detik,
 )
 from app.web.tampilan import BASE_DIR, render
@@ -168,6 +169,8 @@ from app.web.internal_pengiriman_status import router as pengiriman_status_route
 app.include_router(pengiriman_status_router)
 app.include_router(internal_kledo_router)
 app.include_router(auth_router)
+from app.web.masuk_console import router as masuk_console_router
+app.include_router(masuk_console_router)
 from app.web.portal.auth import router as portal_auth_router
 from app.web.portal.routes import router as portal_router
 from app.web.portal.pwa import router as portal_pwa_router
@@ -266,7 +269,7 @@ async def perpanjang_sesi_pendek(request: Request, call_next):
             and balasan.status_code < 400 and not sudah_diurus
             and not getattr(request.state, "lewat_meja", False)):
         balasan.set_cookie(
-            NAMA_COOKIE, buat_token(akun), max_age=umur_sesi_detik(akun),
+            NAMA_COOKIE, buat_token(akun, console=klaim_console(request)), max_age=umur_sesi_detik(akun),
             httponly=True, samesite="lax",
             secure=request.url.scheme == "https", path="/",
         )
@@ -350,6 +353,36 @@ async def penjaga_csrf(request: Request, call_next):
             httponly=False,   # dibaca skrip halaman untuk permintaan JSON
             samesite="lax", secure=secure_csrf, path="/",
         )
+    return balasan
+
+
+@app.middleware("http")
+async def periksa_sesi_console(request: Request, call_next):
+    """Sesi dari "Masuk dengan Console" berhenti saat Console mencabut aksesnya.
+
+    Di SINI, bukan di `akun_opsional`: sebagian kerangka halaman membaca token
+    langsung, dan pencabutan yang hanya berlaku di sebagian layar bukan
+    pencabutan. Sesi biasa tidak pernah bertanya ke Console.
+    """
+    jalur = request.url.path
+    if jalur.startswith(("/health", "/internal/", "/static/", "/pelanggan", "/masuk")) or jalur in ("/sw.js", "/keluar"):
+        return await call_next(request)
+    klaim = klaim_console(request)
+    if klaim is None:
+        return await call_next(request)
+    from app.services import masuk_console as mc
+    from app.web.security import baca_token
+    if await mc.masih_berlaku(klaim, baca_token(request.cookies.get(NAMA_COOKIE))[0]):
+        return await call_next(request)
+    if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+        balasan = RedirectResponse("/masuk?pesan=console-berakhir", status_code=303)
+        balasan.delete_cookie(NAMA_COOKIE, path="/")
+    else:
+        # Kuki DITAHAN: permintaan latar sering tiba lebih dulu, dan bila ia
+        # menghapusnya, halaman berikutnya tak tahu lagi kenapa sesinya
+        # berakhir. Kukinya sendiri tak membuka apa pun; tiap permintaan ditolak.
+        balasan = JSONResponse({"detail": "Akses Console Anda berakhir. Masuk kembali."}, status_code=401)
+    balasan.headers["Cache-Control"] = "no-store"
     return balasan
 
 
