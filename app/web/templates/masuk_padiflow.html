@@ -1,0 +1,10 @@
+{# Layar masuk bersama ditambah pintu Console. Paket `hmu_tampilan` tak diubah:
+   TeraFlow memakai layar yang sama dan belum mempunyai pintu ini. #}
+{% extends "masuk.html" %}
+{% block isi %}
+{{ super() }}
+<div class="grup" style="margin-top:18px">
+  <a class="btn" data-utuh href="/masuk/console{% if tujuan and tujuan != '/' %}?next={{ tujuan|urlencode }}{% endif %}">Masuk dengan Console</a>
+  <p class="bantu">Untuk akun yang sudah dihubungkan ke Console HMU.</p>
+</div>
+{% endblock %}

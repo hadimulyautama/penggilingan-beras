@@ -30,6 +30,7 @@ from app.web.security import (
     baca_nama_perangkat,
     buat_token,
     butuh_akun,
+    klaim_console,
     tujuan_aman,
     tulis_nama_perangkat,
     umur_sesi_detik,
@@ -53,6 +54,15 @@ def _bersihkan_nama(v: str | None) -> str:
     return nama if nama.replace("_", "").replace("-", "").isalnum() else ""
 
 
+KONSOL_BERAKHIR = "Akses Console Anda berakhir atau kata sandinya diganti. Masuk kembali untuk melanjutkan."
+
+
+def layar_masuk(request: Request, **konteks):
+    from app.services import masuk_console
+    nama = "masuk_padiflow.html" if masuk_console.aktif() else "masuk.html"
+    return render(request, nama, layar="masuk", **konteks)
+
+
 @router.get("/masuk")
 async def halaman_masuk(request: Request):
     akun = await akun_opsional(request)
@@ -60,9 +70,10 @@ async def halaman_masuk(request: Request):
         return redirect("/")
     pilih = _bersihkan_nama(request.query_params.get("u"))
     riwayat = baca_nama_perangkat(request.cookies.get(COOKIE_PERANGKAT))
-    return render(
-        request, "masuk.html",
+    return layar_masuk(
+        request,
         tujuan=tujuan_aman(request.query_params.get("next", "")),
+        pesan_err=(KONSOL_BERAKHIR if request.query_params.get("pesan") == "console-berakhir" else None),
         username=pilih,
         riwayat=[n for n in riwayat if n != pilih],
     )
@@ -84,7 +95,7 @@ async def proses_masuk(
         # Nama pengguna dikembalikan ke formulir. Mengosongkannya berarti
         # mengetik ulang hanya karena salah satu huruf sandi — hukuman untuk
         # kesalahan yang bukan di situ.
-        return render(request, "masuk.html", tujuan=tujuan, username=uname,
+        return layar_masuk(request, tujuan=tujuan, username=uname,
                       riwayat=[n for n in riwayat if n != uname], pesan_err=pesan)
 
     # ── Pembatas percobaan, per nama pengguna DAN alamat ──
@@ -114,11 +125,7 @@ async def proses_masuk(
             return gagal(e.pesan)
         # Pintu per aplikasi (keputusan pemilik 13 Sep 2026). Pos Produksi
         # masih menerima admin sampai Meja dipakai sungguhan.
-        from hmu_identitas.produk import hak_lokal,PADIFLOW,ProdukDitolak
-        try:
-            hak=await hak_lokal(db,produk=PADIFLOW,user_id=akun.user_id,peran_lama=akun.peran)
-            sebab=pintu.sebab_tolak(hak.peran,pintu.PRODUKSI)
-        except ProdukDitolak as e:sebab=str(e)
+        sebab = await tolak_pintu(db, akun)
         if sebab:
             catat_login(request,'peran')
             # Tidak dihitung sebagai percobaan gagal: sandinya benar, yang
@@ -135,18 +142,33 @@ async def proses_masuk(
         await db.refresh(akun)
 
     balasan = redirect("/ganti-sandi" if wajib_ganti else (tujuan or "/"))
-    balasan.set_cookie(
-        NAMA_COOKIE, buat_token(akun), max_age=umur_sesi_detik(akun),
-        httponly=True, samesite="lax", secure=request.url.scheme == "https", path="/",
-    )
+    pasang_sesi(balasan, request, akun)
     balasan.set_cookie(
         COOKIE_PERANGKAT,
         tulis_nama_perangkat(request.cookies.get(COOKIE_PERANGKAT), uname),
         max_age=_SETAHUN, httponly=True, samesite="lax",
         secure=request.url.scheme == "https", path="/",
     )
-    _reset_perangkat(balasan, request)
     return balasan
+
+
+async def tolak_pintu(db, akun: ProduksiAkun) -> str | None:
+    """Alasan akun ini tak boleh masuk PadiFlow, atau None. Dipakai kedua jalan masuk."""
+    from hmu_identitas.produk import hak_lokal, PADIFLOW, ProdukDitolak
+    try:
+        hak = await hak_lokal(db, produk=PADIFLOW, user_id=akun.user_id, peran_lama=akun.peran)
+        return pintu.sebab_tolak(hak.peran, pintu.PRODUKSI)
+    except ProdukDitolak as e:
+        return str(e)
+
+
+def pasang_sesi(balasan, request: Request, akun: ProduksiAkun, *, console: dict | None = None) -> None:
+    """Kuki sesi baru, dan sisa pemakai sebelumnya dibuang."""
+    balasan.set_cookie(
+        NAMA_COOKIE, buat_token(akun, console=console), max_age=umur_sesi_detik(akun),
+        httponly=True, samesite="lax", secure=request.url.scheme == "https", path="/",
+    )
+    _reset_perangkat(balasan, request)
 
 
 @router.post("/keluar")
@@ -236,7 +258,7 @@ async def proses_ganti_sandi(
         except identitas.Tolak as e:
             return gagal(e.pesan)
         akun_baru = await db.get(ProduksiAkun, akun.id)
-        token_baru = buat_token(akun_baru)
+        token_baru = buat_token(akun_baru, console=klaim_console(request))
         umur = umur_sesi_detik(akun_baru)
 
     # Selesai berarti selesai: kembali ke beranda dengan kabar baiknya, bukan

@@ -103,17 +103,21 @@ def umur_sesi_detik(akun: ProduksiAkun) -> int:
     return settings.sesi_hari * 24 * 3600
 
 
-def buat_token(akun: ProduksiAkun) -> str:
+def buat_token(akun: ProduksiAkun, *, console: dict | None = None) -> str:
     """Token sesi bertanda tangan (bentuknya milik `hmu_identitas.token`).
 
     `v` adalah versi token akun. Ia naik saat orangnya keluar dari semua
     perangkat, saat sandinya diganti atau direset, dan saat perannya berubah —
     dan token yang membawa versi lama berhenti berlaku saat itu juga. Temuan
     QA P-S-05.
+
+    `console` adalah klaim sesi yang lahir dari "Masuk dengan Console". Yang
+    memperbarui token WAJIB meneruskannya (`klaim_console`): tanpa itu sesinya
+    berubah jadi sesi biasa yang tak lagi putus saat Console mencabut akses.
     """
     return _token.buat_token(_kunci(), akun_id=int(akun.id),
                              versi=int(getattr(akun, "token_version", 1) or 1),
-                             umur_detik=umur_sesi_detik(akun), ekstra=klaim_sesi())
+                             umur_detik=umur_sesi_detik(akun), ekstra={**klaim_sesi(), **(console or {})})
 
 
 def baca_token(token: str | None) -> tuple[int, int] | None:
@@ -121,6 +125,13 @@ def baca_token(token: str | None) -> tuple[int, int] | None:
     Tak pernah melempar (QA P-S-12)."""
     d = _token.baca_token(_kunci(), token)
     return (d["akun_id"], d["versi"]) if sesi_sah(d) else None
+
+
+def klaim_console(request: Request) -> dict | None:
+    """Klaim Console pada sesi permintaan ini, atau None untuk sesi biasa."""
+    from app.services.masuk_console import klaim_dari
+    d = _token.baca_token(_kunci(), request.cookies.get(NAMA_COOKIE))
+    return klaim_dari(d) if sesi_sah(d) else None
 
 
 def token_masih_berlaku(dibaca: tuple[int, int] | None, *, versi_akun: int) -> bool:
