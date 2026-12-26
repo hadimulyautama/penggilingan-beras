@@ -1,3 +1,5 @@
+// JANGAN di-apply: nama layanan, basis data TeraFlow, dan daftar variabelnya
+// sudah tertinggal (26 Desember 2026). Lihat README.md di folder ini.
 import { defineRailway, github, postgres, preserve, project, service, volume } from "railway/iac";
 
 export default defineRailway(() => {

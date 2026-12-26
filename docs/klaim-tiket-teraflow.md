@@ -50,3 +50,5 @@ Sesudah basis datanya terpisah tidak ada jalan mundur ke `langsung`: mencatat da
 ## Mengganti nama layanan di Railway
 
 Rujukan `${{nama.VARIABEL}}` memakai nama layanan. Sesudah `timbangan` dan `penggilingan-beras` diganti menjadi `teraflow` dan `padiflow` (26 Desember 2026), tokennya terbaca kosong pada deploy berikutnya: `/health` menyebut `sambungan=belum-disetel-TERAFLOW_INTERNAL_TOKEN` dan penerimaan bertiket tertahan. Server yang sedang berjalan tidak terpengaruh sampai di-deploy, jadi perbaiki semua rujukan lalu deploy ulang setiap layanan yang merujuknya. Alamat `*.up.railway.app` tidak ikut berubah.
+
+Tulisan rujukan yang benar belum tentu terisi: di layar Variables nilainya tampil *empty string* walau tulisannya sudah `${{teraflow...}}`. Hapus variabelnya, buat lagi dengan memilih dari daftar, dan pastikan nilainya terisi sebelum Deploy.
