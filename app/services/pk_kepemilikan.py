@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select, text
 
 from app.database import now_local
-from app.domain.gudang import PersediaanError, kg
+from app.domain.gudang import kg
 from app.models import Peristiwa, User, Jasa, Pelanggan, Warehouse, PermintaanPk
 from app.services import kepemilikan as umum
 from app.services import pk_persediaan as persediaan

@@ -1,5 +1,4 @@
 """PDF serah terima resmi: satu penyaji untuk produksi dan portal pelanggan."""
-from html import escape
 from app.web.qc_warna import NilaiQC, GabunganQC, paragraf, warnai_tabel
 from app.services.serah_terima import waktu
 from app.web.pdf_dokumen import PenyajiDokumen
@@ -9,7 +8,7 @@ def buat_pdf(data):
     if not data['siap']:
         raise ValueError('Dokumen serah terima belum tersedia.')
     from reportlab.lib.units import mm
-    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle, PageBreak, KeepTogether
+    from reportlab.platypus import Spacer, Table, TableStyle, PageBreak, KeepTogether
     view = PenyajiDokumen()
     p, grid = view.p, view.grid
     normal, small, bold = view.normal, view.small, view.bold

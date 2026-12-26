@@ -166,16 +166,13 @@ def test_daftarnya_di_kode_bukan_di_templat():
     """Templat yang memegang daftarnya sendiri tak bisa diuji terhadap data —
     dan itulah yang membuat ketiga jenis hilang selama berminggu-minggu.
 
-    Dua templat sekarang, dan keduanya diperiksa: layar kedua yang mulai
-    mengetik daftarnya sendiri mengulang kesalahan yang sama, cuma di tempat
-    yang belum pernah dilihat orang.
+    Layar mutu sudah digabung ke Pekerjaan; templatnya dibuang.
     """
     import pathlib
 
     akar = pathlib.Path(__file__).resolve().parents[1] / "app/web/templates"
     for berkas, gelung, daftar in (
-            ("keputusan.html", "{% for aksi, judul in JENIS_KEPUTUSAN %}", JENIS_KEPUTUSAN),
-            ("mutu.html", "{% for aksi, judul in JENIS_MUTU %}", JENIS_MUTU)):
+            ("keputusan.html", "{% for aksi, judul in JENIS_KEPUTUSAN %}", JENIS_KEPUTUSAN),):
         tpl = (akar / berkas).read_text()
         assert gelung in tpl, berkas
         for aksi, _ in daftar:
@@ -211,10 +208,6 @@ def test_ada_jaring_untuk_jenis_yang_belum_punya_blok():
     # Jaringnya menyaring SELURUH kerja meja, bukan cuma yang digambar layar
     # ini — jenis tak dikenal yang kebetulan bergolongan mutu tetap tertangkap.
     assert 'semua_meja|rejectattr' in tpl
-    # Dan jaringnya SATU. Dua jaring akan menggambar jenis ketujuh dua kali:
-    # sekali di tiap layar, sebagai dua pekerjaan yang sebenarnya satu.
-    mutu = (akar / "mutu.html").read_text()
-    assert "rejectattr" not in mutu, "layar mutu tak boleh punya jaring kedua"
 
 
 # ── Lencana: tiap layar menjanjikan tepat yang digambarnya ──
@@ -238,8 +231,7 @@ def test_lencana_tiap_layar_sama_dengan_isinya():
 def test_pintu_mutu_padam_saat_pencatatan_mutu_dimatikan():
     """Pabrik yang mematikan pencatatan mutu tak boleh ditawari pintu yang
     isinya SELALU nol — lencana yang tak pernah bisa dinolkan mengajari orang
-    mengabaikan lencana. Halamannya tetap bisa dibuka lewat alamat, dan di sana
-    ia menyebut sebabnya."""
+    mengabaikan lencana."""
     from app.services.berjalan import Berjalan
 
     # "stok_produk" SELALU padam sejak 5 Oktober 2026 (diserap sub-menu
@@ -247,13 +239,6 @@ def test_pintu_mutu_padam_saat_pencatatan_mutu_dimatikan():
     # terpisah dari "mutu" di sini, bukan lewat kesamaan tuple penuh.
     assert "mutu" in Berjalan().lencana()["PINTU_MATI"]  # Pintunya digabung ke Pekerjaan.
     assert "mutu" in Berjalan(mutu_aktif=False).lencana()["PINTU_MATI"]
-
-    import pathlib
-    tpl = (pathlib.Path(__file__).resolve().parents[1]
-           / "app/web/templates/mutu.html").read_text()
-    assert "{% if not MUTU_AKTIF %}" in tpl
-    assert "Pencatatan mutu dimatikan" in tpl
-    assert "/pengaturan" in tpl, "sebabnya disebut tanpa jalan membetulkannya"
 
 
 def test_laci_menawarkan_mutu_hanya_ke_view_meja():

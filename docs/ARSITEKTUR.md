@@ -86,6 +86,9 @@ repo ini menyalinnya (vendored) ke `hmu_core/`.
 
 ### Membaca susunan berkasnya
 
+Sasaran dan sisa pekerjaannya: [standar-struktur.md](arsitektur/standar-struktur.md).
+Susunan di bawah adalah bagian Python yang belum pindah.
+
 ```
 app/
   config.py  database.py  main.py  seed.py     ← fondasi

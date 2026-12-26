@@ -118,7 +118,7 @@ async def setujui_banyak(db,*,user,items,commit=True):
     ids=[x['permintaan_id'] for x in items]
     if not ids or len(ids)!=len(set(ids)):raise PengirimanError('Pilih permintaan berbeda sedikitnya satu.')
     rows={r.id:r for r in (await db.scalars(select(PermintaanPk).where(PermintaanPk.id.in_(ids)).order_by(PermintaanPk.id).with_for_update())).all()}
-    from app.penggilingan.gudang2.service import _tujuan_and_silo,Gudang2Error
+    from app.penggilingan.gudang2.service import Gudang2Error
     from app.services.transfer import pending_transfer_kg
     from app.services.jasa import cocok_pemilik,pemilik_silo_g2
     from app.services.permintaan_pk import _jejak as jejak_minta,_kabar,_kode_lot

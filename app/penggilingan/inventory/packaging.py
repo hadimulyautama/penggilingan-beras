@@ -11,7 +11,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import input_time, now_local
+from app.database import input_time
 from app.models import (
     Brand,
     FinishedGoodsStock,
@@ -25,7 +25,6 @@ from app.models import (
 )
 from app.services.activity_log import log_activity
 from app.services.codegen import next_packaging_purchase_code
-from app.services.notification import create_notification
 
 
 class InventoryError(Exception):
@@ -450,7 +449,7 @@ async def stok_kemasan_rinci(
         )
     ).all()
     from app.models import Warehouse
-    from app.services.cakupan_fasilitas import batas,lokasi
+    from app.services.cakupan_fasilitas import lokasi
     warehouses=list((await db.scalars(select(Warehouse))).all())
     from hmu_identitas import peran as P
     if user is not None and not P.admin_keatas(user.role):warehouses=[w for w in warehouses if w.id==user.default_warehouse_id]

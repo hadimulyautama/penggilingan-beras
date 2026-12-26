@@ -11,7 +11,7 @@
 
 Backend = FastAPI + bot Telegram (long-polling) dalam **satu proses**, plus
 PostgreSQL. Deploy pakai **Dockerfile** yang sudah ada (migrasi jalan otomatis
-saat start via `docker/entrypoint.sh`). Port dari `$PORT` (disuntik Railway).
+saat start via `deploy/entrypoint.sh`). Port dari `$PORT` (disuntik Railway).
 
 > ⚠️ **WAJIB 1 replica.** Long-polling menuntut hanya SATU proses yang polling
 > tiap token. `railway.json` sudah set `numReplicas: 1` — jangan menaikkannya,

@@ -53,27 +53,6 @@ def test_satu_baris_silo_tak_bisa_masuk_dua_kali():
     assert uq, "tanpa ini, satu baris silo bisa terhitung ganda"
 
 
-def test_rapor_supplier_membaca_daftar_isi_yang_sama():
-    """Dua jawaban untuk satu pertanyaan cepat atau lambat berbeda.
-
-    Dulu HPP dan rapor supplier masing-masing menyelesaikan sendiri "apa isi
-    proses giling ini" dari penunjuk tunggal `MillingProcess`; keduanya
-    dipindahkan ke `milling.sumber_batch`.
-
-    HPP-nya sendiri DIBUANG 28 September 2026 bersama seluruh harga (keputusan
-    pemilik), jadi yang tersisa dijaga sendirian — dan ia masih perlu dijaga:
-    rapor supplier membagi rendemen menurut porsi berat tiap batch, dan porsi
-    yang dihitung dari penunjuk tunggal akan menyebut satu supplier saja untuk
-    lot yang isinya campuran.
-
-    Uji kembarannya, `test_biaya_pengeringan_dihitung_per_batch`, ikut dibuang:
-    seluruh subjeknya (`costing._sumber_info`) sudah tidak ada.
-    """
-    from app.services import analytics
-
-    assert "sumber_batch" in inspect.getsource(analytics._proc_batches)
-
-
 def test_silo_tidak_lagi_berbatas():
     """Dicabut setelah HPP & analitik membaca daftar isi baru — urutannya
     penting, dan uji sebelumnya yang menjaganya."""

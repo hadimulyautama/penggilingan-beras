@@ -65,7 +65,6 @@ async def halaman_stok_produk(request: Request, akun=Depends(butuh_akun), jenis:
 
 
 async def _halaman_stok_produk(request: Request, akun=Depends(butuh_akun), jenis: str | None = None):
-    from app.web.layar import SELEPAN
 
     view = getattr(request.state, "view", "tamu")
     # Produk yang diterima lewat Transfer ikut stok gudang aktual; hak baca
@@ -227,7 +226,6 @@ async def _halaman_stok_produk_jasa(request: Request, akun=Depends(butuh_akun),
     from app.penggilingan.inventory.models import (ByproductStock,
                                                     FinishedGoodsStock, ProductSku)
     from app.peran import can_see_financials
-    from app.web.layar import SELEPAN
     from hmu_identitas import peran as P
     from app.web.api import _is_g2_operator
 
@@ -557,7 +555,6 @@ async def _halaman_stok_karung(request: Request, akun=Depends(butuh_akun)):
     """
     from app.penggilingan.inventory import packaging as kms
     from app.peran import can_see_financials
-    from app.web.layar import gudang1, gudang2
 
     view = getattr(request.state, "view", "tamu")
     async with SessionLocal() as db:
@@ -600,7 +597,6 @@ async def _halaman_stok_karung_jasa(request: Request, akun=Depends(butuh_akun)):
 
     from app.models import Pelanggan
     from app.penggilingan.inventory import packaging as kms
-    from app.web.layar import gudang2
 
     view = getattr(request.state, "view", "tamu")
     async with SessionLocal() as db:

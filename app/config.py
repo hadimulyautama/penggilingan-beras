@@ -55,17 +55,8 @@ class Settings(BaseSettings):
     claude_model: str = "claude-sonnet-5"
     # AGENT (loop reasoning multi-tool untuk pertanyaan bebas/analitik) → Sonnet.
     agent_model: str = "claude-sonnet-5"
-    # MINI APP (UI terstruktur, tugas AI ringan spt input cepat) → Haiku (murah).
-    miniapp_model: str = "claude-haiku-4-5"
     # Batas iterasi tool-loop agent (jaring anti-loop tak berujung).
     agent_max_iterations: int = 6
-    # Router domain agen Kantor: pangkas tool ke domain relevan (deterministik,
-    # 0 token). Default OFF (bundel penuh + prompt-cache utuh). Nilai utama: akurasi.
-    router_aktif: bool = False
-
-    # Auto-watch invoice: pantau _TRANSIT → usul (arsip + update IT) lewat gerbang.
-    # Default OFF (jaga biaya OCR/LLM; nyalakan setelah divalidasi, mis. saat GajiHub).
-    invoice_auto: bool = False
 
     # Mode lama tetap dapat dipakai untuk pengembangan langsung via uvicorn.
     peran_proses: Literal['gabungan','web','pekerja'] = 'gabungan'
@@ -105,11 +96,6 @@ class Settings(BaseSettings):
     # ── Seam Kantor ↔ Produksi (dua repo/service, satu DB) ──
     # Sisi PRODUKSI: token API internal (/internal/produksi/*). Kosong = API mati.
     internal_api_token: str = ""
-    # Sisi KANTOR: alamat + token service produksi yang dipanggil klien_produksi.
-    # Selama masih satu proses, isi produksi_api_url dengan http://127.0.0.1:8000.
-    produksi_api_url: str = ""
-    produksi_api_token: str = ""
-    produksi_api_timeout: float = 120.0   # agent pabrik bisa lama (loop multi-tool)
 
     # ── Seam Produksi → Timbangan (klaim tiket) ──
     # Tokennya sama dengan TERAFLOW_INTERNAL_TOKEN di layanan TeraFlow.

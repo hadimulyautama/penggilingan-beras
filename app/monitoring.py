@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app import database
 from hmu_identitas import peran as P
 from hmu_identitas.model import Akun
-from hmu_identitas.monitoring import PengumpulPemakaian,PelakuPemakaian,PembukaanMasuk,layar_dari
+from hmu_identitas.monitoring import PengumpulPemakaian, PelakuPemakaian, PembukaanMasuk
 from hmu_identitas.ruang_data import RuangData
 
 pengumpul=PengumpulPemakaian(lambda:database.SessionLocal(),'padiflow',os.getenv('RAILWAY_GIT_COMMIT_SHA',''))

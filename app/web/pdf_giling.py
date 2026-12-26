@@ -5,12 +5,8 @@ from app.database import now_local
 from app.web.pdf_penerimaan import Laporan, angka, waktu, tanggal_bersama
 from app.web.pdf_proses import angka as angka_stok, durasi
 from app.web.qc_warna import NilaiQC
-from reportlab.lib import colors
-from reportlab.lib.units import mm
-from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Table, TableStyle, Spacer, PageBreak
-from app.web.identitas_dokumen import NAMA_PERUSAHAAN
 
 
 def persen(v):

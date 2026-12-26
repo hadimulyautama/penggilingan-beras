@@ -4,9 +4,8 @@ import re
 from decimal import Decimal as D
 
 from sqlalchemy import select, or_, func
-from app.models import Peristiwa, ActivityLog, FinishedGoodsStock as FG, ProductSku
+from app.models import Peristiwa, ActivityLog, ProductSku
 from app.services import peristiwa as buku
-from app.services.kepemilikan import raw
 from app.services.koreksi_pengiriman import cap
 from app.services.activity_log import log_activity
 from app.peran import can_see_financials

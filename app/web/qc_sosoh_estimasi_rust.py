@@ -5,7 +5,7 @@ This adapter formats existing presentation objects. It never saves or rereads DB
 """
 import base64,hashlib,hmac,json,math,os,time
 from datetime import datetime
-from decimal import Decimal,InvalidOperation
+from decimal import Decimal
 import httpx
 from app.services import qc_sosoh as native,spesifikasi_beras as rice
 from app.web import pelanggan_rust as reader

@@ -1,7 +1,7 @@
 """Diagnosis dan pemulihan akun; seluruh writer terbatas kredensial/metadata."""
 from datetime import timedelta
 import hashlib,json,secrets,uuid
-from sqlalchemy import select,text,update,func
+from sqlalchemy import select, update, func
 from sqlalchemy.dialects.postgresql import insert
 from hmu_identitas import peran as P,pintu
 from hmu_identitas.model import Akun

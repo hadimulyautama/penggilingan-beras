@@ -205,34 +205,6 @@ async def _tiket(db: AsyncSession, pemasok: dict[str, int]) -> int:
     return dibuat
 
 
-async def _mundurkan(hari: int, kode_lot: str | None, kode_proses: str | None) -> None:
-    """Geser jam satu siklus yang sudah selesai ke belakang.
-
-    Bentuk datanya tetap dibuat aplikasi lewat jalurnya sendiri; yang digeser
-    hanya JAMNYA. Tanpa ini seluruh riwayat bertanggal hari ini, dan laporan
-    per hari — satu-satunya alasan riwayat itu dibuat — jadi tak menunjukkan
-    apa pun. Hanya dipakai pada siklus yang SUDAH ditutup: yang masih berjalan
-    dibiarkan apa adanya supaya "sudah berapa lama" tetap jujur.
-    """
-    async with SessionLocal() as db:
-        if kode_lot:
-            await db.execute(text("""
-                UPDATE drying_lots SET
-                    waktu_mulai_pengeringan = waktu_mulai_pengeringan - make_interval(days => CAST(:h AS int)),
-                    waktu_selesai_pengeringan = waktu_selesai_pengeringan - make_interval(days => CAST(:h AS int)),
-                    waktu_selesai_pendinginan = waktu_selesai_pendinginan - make_interval(days => CAST(:h AS int))
-                 WHERE kode_lot = :k
-            """), {"h": hari, "k": kode_lot})
-        if kode_proses:
-            await db.execute(text("""
-                UPDATE milling_process SET
-                    waktu_mulai = waktu_mulai - make_interval(days => CAST(:h AS int)),
-                    waktu_selesai = waktu_selesai - make_interval(days => CAST(:h AS int))
-                 WHERE kode_proses = :k
-            """), {"h": hari, "k": kode_proses})
-        await db.commit()
-
-
 async def isi(akun: ProduksiAkun) -> list[str]:
     """Isi data uji: pemasok & TIKET TIMBANG, tidak lebih.
 

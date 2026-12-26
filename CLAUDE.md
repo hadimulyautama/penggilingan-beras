@@ -456,7 +456,7 @@ menghitung barang pelanggan sebagai persediaan pabrik, lalu pabrik menjualnya �
 dan itu tak melempar satu pun galat. Yang sudah disaring: `stok_pk_g1`,
 `dashboard._stok_pk`, `tumpukan.jumlah_kg`, `beranda.angka_gudang`,
 `gudang2.hitung_stok_silo`/`hitung_stok_tumpukan`, seluruh laporan pembelian
-(`report.py`, `analytics.py`), dan daftar barang yang bisa keluar
+(`report.py`), dan daftar barang yang bisa keluar
 (`aksi_inventory`) berikut penjaganya di `barang_keluar.tersedia`.
 
 ⚠⚠ **TETAPI MENYARING BUKAN MENYEMBUNYIKAN — ATURANNYA PUNYA DUA SISI.**

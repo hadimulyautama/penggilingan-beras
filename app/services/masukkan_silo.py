@@ -6,8 +6,7 @@ PK luar tanpa N tetap data lama, bukan bukti bahwa barangnya curah.
 """
 from decimal import Decimal
 from sqlalchemy import select, func
-from app.models import (PkGudang2Intake, PkPurchaseBatch, PkTumpukanToSilo,
-                        InternalTransfer, MillingProcess)
+from app.models import PkPurchaseBatch, PkTumpukanToSilo, InternalTransfer, MillingProcess
 
 
 def urai(nilai):

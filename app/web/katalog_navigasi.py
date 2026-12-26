@@ -17,7 +17,6 @@ async def tujuan_duplikat(buka, nilai, params):
                             + f'#pesanan-{pesanan.id}', '', '', '')
         return '', 'Pilih pesanan yang sesuai pada Pesanan Jasa. Konteks pesanan belum lengkap atau tidak ditemukan.', '/jasa', 'Buka Pesanan Jasa'
     if buka == 'masukkan_beras_silo':
-        from app.services.stok import BERAS_JENIS
         bagian = nilai.split('|')
         # Jenis/pemilik adalah format medan lama. Titipan tanpa nomor pesanan
         # tidak boleh dipetakan ke stok pelanggan tertentu berdasarkan tebakan.

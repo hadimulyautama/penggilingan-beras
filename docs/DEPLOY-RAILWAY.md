@@ -2,7 +2,7 @@
 
 Alternatif paling sederhana: deploy langsung dari GitHub, tanpa VM/SSH/jaringan.
 Railway otomatis mem-build `Dockerfile` di repo ini dan menjalankan migrasi
-lewat `docker/entrypoint.sh`.
+lewat `deploy/entrypoint.sh`.
 
 > **Biaya:** Railway tidak gratis-selamanya. Ada kredit trial, lalu paket
 > **Hobby ~$5/bulan** (sudah termasuk pemakaian $5) untuk jalan 24 jam. Bot +

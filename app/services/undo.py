@@ -16,25 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hmu_identitas import peran as _P
 
 from app.models import (
-    ActivityLog,
-    DryingCoolingLog,
-    DryingLot,
-    DryingLotBatch,
-    DryingMoistureLog,
-    InternalTransfer,
-    MillingProcess,
-    MillingProcessVerification,
-    MillingProgressLog,
-    MillingQcLog,
-    PkGudang2Intake,
-    PkPurchaseBatch,
-    PkPurchaseVerification,
-    PurchaseBatch,
-    PurchaseBatchVerification,
-    Silo,
-    SiloMovingLog,
-    SiloStorage,
-    User,
+    ActivityLog, DryingCoolingLog, DryingLot, DryingLotBatch, DryingMoistureLog,
+    InternalTransfer, MillingProcess, MillingProcessVerification, MillingProgressLog,
+    MillingQcLog, PkGudang2Intake, PkPurchaseBatch, PkPurchaseVerification, PurchaseBatch,
+    Silo, SiloMovingLog, SiloStorage, User,
 )
 from app.services.activity_log import log_activity
 from app.database import now_local

@@ -2,7 +2,7 @@
 import json,os
 from uuid import UUID
 from decimal import Decimal
-from sqlalchemy import select,text
+from sqlalchemy import text
 from app.services import ticket_process_policy as policy
 from app.services.retur_pemeriksaan import HasilPemeriksaan
 

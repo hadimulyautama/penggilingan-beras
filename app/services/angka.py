@@ -65,13 +65,3 @@ def angka_wajar(nilai, nama: str, *, maksimum: float | None = None,
         raise AngkaError(f"{nama} melebihi batas wajar ({n:g} > {maksimum:g}).")
     return n
 
-
-def angka_opsional(nilai, nama: str, **kw) -> float | None:
-    """Sama, tetapi `None` dan kosong dibiarkan lewat — bukan dipaksa nol.
-
-    Memaksa nol pada nilai yang belum diketahui adalah kebohongan yang paling
-    mudah dipercaya: ia terbaca sebagai "sudah diukur, hasilnya nol".
-    """
-    if nilai is None or (isinstance(nilai, str) and not nilai.strip()):
-        return None
-    return angka_wajar(nilai, nama, **kw)

@@ -65,11 +65,12 @@ def _batch(b,scope):
 
 
 async def baca(db,scope,d):
-    from app.models import (PurchaseBatch,DryingLot,DryingLotBatch,Dryer,Silo,
-        SiloStorage,Warehouse,GabahKeringLot,GabahKeringBongkar,
-        PkGudang2Intake,PolishingProcess,PolishingSiloUsage,PkTumpukanToSilo,
-        PkPurchaseBatch,InternalTransfer,BerasKeSilo,BrokenKeSilo,HasilSampingKeSilo,ByproductStock,
-        CustomerReturn)
+    from app.models import (
+        PurchaseBatch, DryingLot, Dryer, Silo, SiloStorage, Warehouse, GabahKeringLot,
+        GabahKeringBongkar, PkGudang2Intake, PolishingProcess, PolishingSiloUsage,
+        PkTumpukanToSilo, PkPurchaseBatch, InternalTransfer, BerasKeSilo, BrokenKeSilo,
+        HasilSampingKeSilo, ByproductStock, CustomerReturn,
+    )
     from app.penggilingan.gudang1.services.bobot import dari_batch,dari_batches,Bobot,PASTI,PERKIRAAN
     from app.penggilingan.gudang1.services.drying import _loose_dryer_batches,_lot_batches
     from app.penggilingan.gudang1.services.silo import _row_bobot,giling_berjalan_untuk_silo

@@ -27,7 +27,6 @@ from app.services.activity_log import log_activity
 from app.penggilingan.gudang1.services.bobot import (
     NOL, PASTI, Bobot, dari_batch, dari_batches, kurang)
 from app.penggilingan.gudang1.services.bobot import jumlah as jumlah_bobot
-from app.services.codegen import next_drying_lot_code
 from app.services.jasa import (
     JasaError,
     kunci_silo,
@@ -862,7 +861,6 @@ async def masuk_silo(
                        pemilik=await nama_pemilik(db, pemilik_baris))
 
 
-# ─────────────────── Log pemindahan dryer -> silo ───────────────────
 async def _lot_active_storage(db: AsyncSession, lot_id: int) -> SiloStorage | None:
     return (
         await db.execute(

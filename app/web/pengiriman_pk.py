@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from typing import Annotated,Literal
 from fastapi import APIRouter, Depends, Request, HTTPException, Header, Path
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel,Field,PositiveInt,ConfigDict,field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.database import SessionLocal
@@ -146,7 +146,6 @@ async def daftar(request:Request,user=Depends(pengguna_aksi)):
             journeys.extend(await catatan_lama(db,user=user,ids=selection['journeys']['lama'] if selection is not None else None))
             journeys.sort(key=lambda j:j['waktu'],reverse=True)
             if selection is None:journeys=journeys[:100]
-            from app.penggilingan.gudang2.service import _g2_warehouse_id
             from app.penggilingan.silo_policy import boleh_masuk
             target=default_target
             silos=[x for x in (await db.scalars(select(Silo).where(Silo.warehouse_id==(target.id if target else None),Silo.aktif.is_(True)).order_by(Silo.nama_silo))).all() if boleh_masuk(x,'pk','g2')]
