@@ -85,7 +85,7 @@ curl -s https://<host>/masuk | grep -o "v=[0-9]*" | sort -u
 saat yang berubah hanya tampilan. Status deploy terbaru:
 
 ```
-railway deployment list --service penggilingan-beras
+railway deployment list --service padiflow
 ```
 
 ## Update / redeploy

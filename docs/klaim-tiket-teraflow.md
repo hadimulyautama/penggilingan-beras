@@ -42,7 +42,11 @@ Header `X-PadiFlow-Klaim` di `/health`: `cara; selesai; tertunda; macet; selisih
 ## Menyalakan
 
 1. Rilis TeraFlow, lalu PadiFlow. Keduanya belum mengubah perilaku.
-2. Setel token yang sama sebagai `TERAFLOW_INTERNAL_TOKEN` di kedua layanan, dan `TERAFLOW_API_URL` di PadiFlow. Nilainya lewat `--stdin`, tidak dicetak.
+2. Setel token yang sama sebagai `TERAFLOW_INTERNAL_TOKEN` di kedua layanan, dan `TERAFLOW_API_URL` di PadiFlow. Nilainya lewat `--stdin`, tidak dicetak. Di Railway, token di layanan `padiflow` adalah rujukan `${{teraflow.TERAFLOW_INTERNAL_TOKEN}}`.
 3. `KLAIM_MASUK=api`. Pastikan `sambungan=ok; tertunda=0; macet=0`.
 
 Sesudah basis datanya terpisah tidak ada jalan mundur ke `langsung`: mencatat dari salinan tanpa klaim bisa memakai tiket yang sudah batal atau sudah dipakai.
+
+## Mengganti nama layanan di Railway
+
+Rujukan `${{nama.VARIABEL}}` memakai nama layanan. Sesudah `timbangan` dan `penggilingan-beras` diganti menjadi `teraflow` dan `padiflow` (26 Desember 2026), tokennya terbaca kosong pada deploy berikutnya: `/health` menyebut `sambungan=belum-disetel-TERAFLOW_INTERNAL_TOKEN` dan penerimaan bertiket tertahan. Server yang sedang berjalan tidak terpengaruh sampai di-deploy, jadi perbaiki semua rujukan lalu deploy ulang setiap layanan yang merujuknya. Alamat `*.up.railway.app` tidak ikut berubah.
