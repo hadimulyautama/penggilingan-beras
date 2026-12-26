@@ -178,7 +178,6 @@ async def halaman_barang_masuk(request: Request, akun=Depends(butuh_akun)):
         from app.web.barang_masuk_pencarian import halaman
         return await halaman(request,akun)
     from app.web.api import _is_g1_operator, _is_g2_operator
-    from app.services.kelompok_kerja import dapat_ditindak
     async with SessionLocal() as db:
         b = await svc.untuk(db, akun.user, read_scope=getattr(request.state,'portal_scope',None))
         pending = bagi(b).masuk
@@ -236,7 +235,7 @@ async def halaman_barang_masuk(request: Request, akun=Depends(butuh_akun)):
 async def sumber_detail_barang_masuk(db, tid, request, akun):
     """Gerbang dan catatan asal untuk detail serta PDF; tidak menyusun aksi."""
     from app.penggilingan.gudang1.services.timbang_link import ambil_tiket
-    from app.web.api import _is_g1_operator,_is_g2_operator,_is_gabah_operator
+    from app.web.api import _is_g2_operator, _is_gabah_operator
     g1,g2 = (True,True) if is_customer_read(request) else (await _is_gabah_operator(akun.user),await _is_g2_operator(akun.user))
     data = await masuk.riwayat(db,g1=True,g2=True,tid=tid,user=None if is_customer_read(request) else akun.user,
         jasa_ids=request.state.portal_scope.jasa_ids if is_customer_read(request) else None)

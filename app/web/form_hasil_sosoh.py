@@ -2,9 +2,7 @@
 from sqlalchemy import select
 
 from app.models import PolishingSiloUsage, Silo
-from app.penggilingan.gudang2.polishing import (
-    Gudang2Error, jenis_hasil, _get_proc, _total_output,
-)
+from app.penggilingan.gudang2.polishing import Gudang2Error, _get_proc, _total_output
 from app.penggilingan.gudang1.services.jeda import jeda_terbuka
 from app.services.jasa import nama_pemilik
 

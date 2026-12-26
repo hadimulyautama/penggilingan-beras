@@ -2,7 +2,7 @@
 from copy import deepcopy
 from dataclasses import asdict
 from decimal import Decimal as D
-from sqlalchemy import select, or_
+from sqlalchemy import select
 from app.models import (CustomerReturn as M, CustomerReturnItem as Item, Peristiwa,
     OutgoingRecord, OutgoingItem, FinishedGoodsStock as FG, ByproductStock as BP,
     PkGudang2Intake as PK, ProyeksiPkMasukG2 as Proyeksi, InternalTransfer,

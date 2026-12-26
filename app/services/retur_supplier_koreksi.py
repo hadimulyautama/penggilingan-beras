@@ -7,10 +7,12 @@ from datetime import datetime
 from decimal import Decimal as D,ROUND_HALF_UP,InvalidOperation
 from types import SimpleNamespace
 import json,re
-from sqlalchemy import select,text,func
+from sqlalchemy import select, text
 from app.database import now_local
-from app.models import ProductSku,KemasanTara,User
-from app.models.retur_supplier import ReturSupplierAktual as A,ReturSupplierItem as I,ReturSupplierKeluar as K,ReturSupplierPemeriksaan as C
+from app.models import ProductSku, KemasanTara
+from app.models.retur_supplier import (
+    ReturSupplierAktual as A, ReturSupplierItem as I, ReturSupplierKeluar as K,
+)
 from app.models.retur_supplier_koreksi import ReturSupplierEfektif as E,ReturSupplierPerubahan as P,ReturSupplierDrafKoreksi as F
 from app.services import retur_supplier as s,retur_supplier_selesai as f,retur_supplier_stok as stok,peristiwa as buku,retur_supplier_kembali as kembali
 from app.services.activity_log import log_activity

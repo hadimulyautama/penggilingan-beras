@@ -10,7 +10,6 @@ Acuan: MASTER_RULES_AND_LOGIC.md §12.
   produk-jadi. Di sini fokus: run + konsumsi PK + output + rendemen.
 """
 from __future__ import annotations
-from app.services.jenis_hasil_samping import adalah_samping
 from app.services.spesifikasi_beras import jenis_hasil, jenis_beras, adalah_spek
 from app.services.cakupan_fasilitas import lokasi as lokasi_proses
 
@@ -23,7 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from hmu_core import ArusProses, JenisProses, StatusProses, buat_produk
 
-from app.database import input_time
+from app.database import input_time, now_local
 from app.models import (
     BrokenKeSilo,
     ByproductStock,

@@ -1,5 +1,4 @@
 """Pemilik akun menentukan sandi lewat cap sekali pakai di fragment URL."""
-import re
 from pathlib import Path
 from typing import Literal
 from fastapi import APIRouter,Request,HTTPException
@@ -7,7 +6,6 @@ from fastapi.responses import FileResponse,JSONResponse
 from pydantic import BaseModel,ConfigDict,Field,SecretStr
 from sqlalchemy import select
 from app.database import SessionLocal
-from app.config import settings
 from app.web.tampilan import render
 from app.services import console_bantuan as svc
 from hmu_core import Perusahaan

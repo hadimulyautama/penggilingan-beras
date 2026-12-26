@@ -15,9 +15,8 @@ from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.services import berjalan as svc
-from app.web.layar import GUDANG, MEJA
 from app.web.security import butuh_akun
-from app.web.tampilan import render, render_laci
+from app.web.tampilan import render_laci
 from app.services import proses_aktif
 
 router = APIRouter(tags=["webapp"])

@@ -3,7 +3,9 @@
 Riwayat tiket dan batch warisan tetap memakai pembaca/rumus asli. Query ini
 hanya memilih identitas yang ditampilkan dan menghitung seluruh hasil cari.
 """
-from sqlalchemy import select, union_all, literal, null, func, table, column, case, or_, Integer, String, cast
+from sqlalchemy import (
+    select, union_all, literal, func, table, column, case, or_, Integer, String, cast,
+)
 from app.models import Jasa, PurchaseBatch, PkPurchaseBatch, FinishedGoodsStock, ByproductStock
 from app.performa import dalam
 

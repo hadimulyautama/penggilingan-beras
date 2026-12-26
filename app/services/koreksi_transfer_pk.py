@@ -149,7 +149,6 @@ async def rancang_permintaan(db, rid, req, user):
         if value > allocated and await _aktif_lain(db, r):
             raise kirim.PengirimanError('Lot sudah mempunyai permintaan aktif lain. Lanjutkan permintaan tersebut.')
         if req.get('tujuan'):
-            from app.penggilingan.gudang2.service import _tujuan_and_silo
             target, sid, wid = await kirim.pilihan_tujuan(db,r,req['tujuan'])
             if allocated and (target != r.tujuan or sid != r.silo_id or wid != r.tujuan_warehouse_id):
                 raise kirim.PengirimanError('Tujuan transfer yang sudah tercatat tetap. Tutup sisa, lalu minta tujuan baru.')

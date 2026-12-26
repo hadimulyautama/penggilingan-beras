@@ -11,7 +11,7 @@ from app.services.stok import output_sosoh
 
 
 async def saldo_sumber(db, jenis, jasa_id, *, user=None):
-    from app.services.cakupan_fasilitas import batas,lokasi
+    from app.services.cakupan_fasilitas import batas
     scope=batas(user,PolishingProcess)
     local_packed=select(FinishedGoodsStock.source_id).join(ProductSku).where(FinishedGoodsStock.source_type=='polishing',ProductSku.kategori==jenis,FinishedGoodsStock.jasa_id==jasa_id,batas(user,FinishedGoodsStock))
     local_proc=set((await db.scalars(select(PolishingProcess.id).where(scope))).all())

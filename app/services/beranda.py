@@ -13,7 +13,6 @@ menyadari, sebab tak ada yang membuka keduanya berdampingan.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import timedelta
 
 from sqlalchemy import func, select
 
@@ -21,7 +20,7 @@ from app.config import settings
 from app.database import now_local
 from app.services import keputusan as K
 from app.services.berjalan import Baris, _kg, _lama
-from app.web.layar import GUDANG, NAMA_GUDANG
+from app.web.layar import GUDANG
 
 #: Tiga golongan keputusan yang disebut Beranda, dan alasannya satu: "3 menunggu"
 #: tak memberi tahu apakah yang tertahan harga, output, atau mutu — dan ketiganya

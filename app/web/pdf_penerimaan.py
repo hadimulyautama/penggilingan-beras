@@ -1,19 +1,16 @@
 """Laporan penerimaan A4 dari pembaca lama; layout tidak menghitung transaksi."""
-from io import BytesIO
 from html import escape
 from decimal import Decimal
 
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import (BaseDocTemplate, Frame, PageTemplate, Paragraph,
-    Table, TableStyle, Spacer, KeepTogether, CondPageBreak, PageBreak)
+from reportlab.platypus import (
+    Paragraph, Table, TableStyle, Spacer, KeepTogether, CondPageBreak, PageBreak,
+)
 
 from app.database import berzona
 from app.web.pdf_dokumen import PenyajiDokumen
-from app.web.identitas_dokumen import NAMA_PERUSAHAAN
 
 from app.web.qc_warna import NilaiQC, paragraf, warnai_tabel
 

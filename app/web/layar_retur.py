@@ -9,9 +9,8 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, text
 
-from app.database import SessionLocal, now_local
-from app.models import (Brand, CustomerReturn, CustomerReturnItem, FinishedGoodsStock,
-                        PackageSize, PackagingMaterial, ProductSku, RiceQualityStandard)
+from app.database import SessionLocal
+from app.models import CustomerReturn, RiceQualityStandard
 from app.penggilingan.inventory.models import ReturRincian
 from app.services import retur as layanan_retur
 from app.web.security import butuh_akun

@@ -21,8 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import berzona
 from app.penggilingan.gudang1.services.bobot import (
-    MUATAN_MAKS_X_TARA, SQL_NORM_NOPOL, SUMBER_MENUNGGU, SUMBER_PERKIRAAN,
-    UMUR_TARA_HARI, norm_nopol, perkiraan)
+    SQL_NORM_NOPOL, SUMBER_MENUNGGU, SUMBER_PERKIRAAN, UMUR_TARA_HARI, norm_nopol, perkiraan,
+)
 
 # Tiket MASUK yang BELUM ditaut batch mana pun — apa pun status tiketnya.
 #

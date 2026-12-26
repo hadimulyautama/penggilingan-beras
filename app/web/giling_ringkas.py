@@ -3,19 +3,21 @@ from app.services.fasilitas import label_fasilitas
 from app.web.api import _is_jenis_operator
 import hashlib,hmac,json
 from types import SimpleNamespace
-from fastapi import APIRouter,Depends,HTTPException,Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel,ConfigDict,FiniteFloat,ValidationError
 from sqlalchemy import select,or_,cast,literal
 from app.database import SessionLocal,now_local
-from app.models import (MillingProcess,MillingProcessSource,MillingProgressLog,MillingQcLog,
-    MillingProcessVerification,SiloStorage,Silo,PurchaseBatch,DryingLot,DryingLotBatch,
-    User,ActivityLog,JedaProses,JedaCatatan,InternalTransfer,Jasa)
+from app.models import (
+    MillingProcess, MillingProcessSource, MillingProgressLog, MillingQcLog,
+    MillingProcessVerification, SiloStorage, PurchaseBatch, DryingLot, DryingLotBatch, User,
+    ActivityLog, JedaProses, JedaCatatan, InternalTransfer, Jasa,
+)
 from app.penggilingan.gudang1.services import milling as m,jeda,silo as si
 from app.web import form_selesai_giling as akhir,form_tambah_silo_giling as mix
 from app.web import form_hasil_giling as hasil,form_bebaskan_silo_giling as bebas
-from app.web.api import _is_g1_operator,_wajib_mutu,HasilGilingReq,SelesaiGilingReq,QcGilingReq
+from app.web.api import _wajib_mutu, HasilGilingReq, SelesaiGilingReq, QcGilingReq
 from app.web.security import _kunci
 from app.web.deps import pengguna_aksi
 from app.web.tampilan import render_laci,templates

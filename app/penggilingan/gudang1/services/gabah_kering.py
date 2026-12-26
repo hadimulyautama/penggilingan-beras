@@ -34,7 +34,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import input_time
-from app.models import GabahKeringLot, OutgoingItem, OutgoingRecord, SiloStorage
+from app.models import GabahKeringLot, OutgoingItem, SiloStorage
 from app.services.activity_log import log_activity
 from app.services.codegen import next_gabah_kering_code
 from app.services.jasa import kunci_silo

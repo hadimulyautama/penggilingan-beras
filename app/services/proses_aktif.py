@@ -12,9 +12,10 @@ from sqlalchemy import func, select
 
 from app.config import settings
 from app.database import now_local
-from app.models import (Dryer, DryingCoolingLog, DryingLot, DryingMoistureLog,
-                        JedaProses, MillingProcessSource, MillingProgressLog,
-                        MillingQcLog, PurchaseBatch, Silo, SiloStorage, Supplier, User)
+from app.models import (
+    Dryer, DryingCoolingLog, DryingLot, DryingMoistureLog, MillingProcessSource,
+    MillingProgressLog, MillingQcLog, PurchaseBatch, Silo, SiloStorage, Supplier, User,
+)
 from app.penggilingan.gudang2.models import PolishingOutputLog, PolishingSiloUsage
 from app.penggilingan.gudang1.services.bobot import dari_batch, dari_batches
 from app.services import berjalan as svc

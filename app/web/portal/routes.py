@@ -340,8 +340,9 @@ async def notice_status(request:Request,notice_id:int|None=None,reader=Depends(r
 
 
 async def notice_target(db,scope,n):
-    from app.models import (DryingLot,MillingProcess,PolishingProcess,PurchaseBatch,
-                            PkPurchaseBatch,PkGudang2Intake)
+    from app.models import (
+        DryingLot, MillingProcess, PolishingProcess, PurchaseBatch, PkPurchaseBatch,
+    )
     table=n.table_name;rid=n.record_id
     names={'drying_lots':('pengeringan',DryingLot),'milling_process':('giling',MillingProcess),
            'polishing_process':('sosoh',PolishingProcess)}

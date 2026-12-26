@@ -2,7 +2,7 @@
 from collections import defaultdict
 from decimal import Decimal
 from types import SimpleNamespace
-from reportlab.platypus import Table, TableStyle, Spacer, PageBreak
+from reportlab.platypus import Table, TableStyle, PageBreak
 from reportlab.lib.styles import ParagraphStyle
 from app.database import now_local
 from app.web.pdf_giling import LaporanGiling

@@ -56,7 +56,6 @@ async def halaman(kind:str,id:int,request:Request,curah:str='',curah_page:int=Qu
     async with SessionLocal() as db:
         try:data=await service(kind).konteks(db,user=akun.user,kind=kind,id=id,bulk_key=curah,bulk_page=curah_page)
         except (PermissionError,InventoryError) as e:raise gagal(e)
-    from app.web.stok_navigasi import kembali_aman
     from urllib.parse import urlencode
     from app.peran import can_see_financials
     part=data['parts'][0];transfer_href=''

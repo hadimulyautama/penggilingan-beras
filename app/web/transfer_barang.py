@@ -1,7 +1,7 @@
 """Pemilihan sumber dan permintaan transfer lokasi berbagai barang."""
 from typing import Literal
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field, ConfigDict, PositiveInt
+from pydantic import BaseModel, Field, ConfigDict
 from app.database import SessionLocal
 from app.web.deps import pengguna_aksi
 from app.services import transfer_barang as s

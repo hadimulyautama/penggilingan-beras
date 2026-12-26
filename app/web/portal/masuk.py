@@ -1,5 +1,4 @@
 """Susun daftar penerimaan pelanggan untuk komponen daftar Produksi."""
-from app.performa import dalam
 from urllib.parse import urlencode
 from sqlalchemy import select
 

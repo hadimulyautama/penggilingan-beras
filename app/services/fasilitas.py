@@ -107,7 +107,6 @@ async def pilih_lini(db, *, user, kode_jenis, lini_id=None, warehouse_id=None, d
     return row
 
 async def simpan_jenis(db, *, user, nama, kode, aktif=True, id=None, versi=None):
-    from hmu_identitas import peran as P
     if not await boleh_kelola(db,user): raise PermissionError('Tidak berhak mengatur fasilitas.')
     nama, kode = nama.strip(), kode.strip().lower()
     if not 2 <= len(nama) <= 100 or not re.fullmatch(r'[a-z][a-z0-9_-]{1,39}',kode):
@@ -131,7 +130,6 @@ async def simpan_jenis(db, *, user, nama, kode, aktif=True, id=None, versi=None)
     return row
 
 async def simpan_lini(db, *, user, nama, kode, warehouse_id, jenis_proses_id, dryer_id=None, aktif=True, id=None, versi=None):
-    from hmu_identitas import peran as P
     if not await boleh_kelola(db,user): raise PermissionError('Tidak berhak mengatur fasilitas.')
     nama,kode=nama.strip(),kode.strip().lower()
     if not 2 <= len(nama) <= 100 or not re.fullmatch(r'[a-z][a-z0-9_-]{1,39}',kode):
@@ -183,18 +181,6 @@ async def seed_fasilitas(db):
                 db.add(LiniProduksi(kode=kode,nama=nama+' 1',warehouse_id=w.id,jenis_proses_id=j.id,aktif=True,versi=1));dibuat+=1
         await db.flush()
     return dibuat
-
-async def dryer_diizinkan(db, *, user, dryer_id):
-    d=await db.get(Dryer,dryer_id) if dryer_id else None
-    if not d or not izin_gudang(user,d.warehouse_id):
-        raise FasilitasError('Dryer tidak tersedia atau di luar gudang kerja Anda.')
-    return d
-
-async def lot_diizinkan(db, *, user, lot):
-    if lot is None:raise FasilitasError('Pengeringan tidak tersedia.')
-    if lot.dryer_id is None:
-        raise FasilitasError('Catatan ini bukan pengeringan dengan dryer.')
-    return await dryer_diizinkan(db,user=user,dryer_id=lot.dryer_id)
 
 async def identitas_fasilitas(db, proc):
     """Label dari relasi nyata; ID line historis yang tidak diketahui tidak ditebak."""

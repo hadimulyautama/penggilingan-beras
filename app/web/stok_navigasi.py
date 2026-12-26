@@ -8,7 +8,6 @@ from urllib.parse import urlencode, urlsplit, parse_qs
 from fastapi import HTTPException
 
 from app.database import SessionLocal
-from app.web.layar import MEJA, POLESAN, gudang2
 
 HALAMAN = {
     'stok.html': ('bahan', 'pabrik'),

@@ -5,7 +5,7 @@ dipakai juga oleh pratinjau. Kunci tetap diambil pada jalur simpan; pembaca
 tidak menjalankan pembukuan, audit, penggabungan pemilik, atau mutasi silo.
 """
 from decimal import Decimal, ROUND_HALF_UP
-from sqlalchemy import select,func
+from sqlalchemy import select
 from app.models import PolishingProcess, PolishingOutputLog, FinishedGoodsStock, ProductSku
 from app.penggilingan.inventory.finished_goods import (
     _packed_kg, _proc_by_kode, get_standard, sisa_karung_per_sumber,
@@ -159,7 +159,6 @@ async def rencana_beras(db, *, jenis, sumber_stok, berat_kg=None, jasa_id=None,
                 or row.jasa_id != jasa_id or sku is None or sku.kategori != kategori_sku
                 or row.rice_quality_standard_id != (std.id if std else None)):
             raise Gudang2Error("Stok curah tidak cocok dengan jenis beras dan pemilik yang dipilih.")
-        from app.services.retur_supplier_reservasi import terikat
         from app.services.beras_curah_keluar import saldo_baris
         bebas_curah=await saldo_baris(db,row)
         if berat_kg > float(bebas_curah):

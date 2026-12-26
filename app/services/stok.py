@@ -766,10 +766,9 @@ async def pk_gudang2(db: AsyncSession, *, user=None) -> list[LotPkG2]:  # noqa: 
     from app.models import InternalTransfer, OutgoingItem, PkGudang2Intake, Supplier
     from app.penggilingan.gudang2.models import (PkPurchaseBatch,
                                                  PkPurchaseQcLog)
-    from app.penggilingan.gudang2.service import (_JENIS_PK_LABEL,
-                                                   hitung_stok_tumpukan)
+    from app.penggilingan.gudang2.service import _JENIS_PK_LABEL
     from app.services.jasa import nama_pemilik_banyak
-    from sqlalchemy import func, or_
+    from sqlalchemy import func
 
     intakes = list((await db.execute(
         select(PkGudang2Intake)

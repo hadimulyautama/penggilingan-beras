@@ -15,31 +15,13 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.database import input_time, now_local
 from app.models import (
-    BrokenKeSilo,
-    ByproductPrice,
-    ByproductStock,
-    FinishedGoodsStock,
-    OutgoingItem,
-    OutgoingRecord,
-    PolishingOutputLog,
-    PolishingProcess,
-    PolishingSiloUsage,
-    ProductSku,
-    RiceQualityStandard,
+    BrokenKeSilo, ByproductStock, FinishedGoodsStock, OutgoingItem, PolishingProcess,
+    ProductSku, RiceQualityStandard,
 )
 from app.services.activity_log import log_activity
-from app.penggilingan.gudang2.polishing import BYPRODUCTS, GRADES
-from app.penggilingan.gudang2.service import _g2_warehouse_id
-from app.penggilingan.inventory.packaging import (
-    InventoryError,
-    find_or_create_sku,
-    get_material,
-    get_size,
-    get_standard,
-)
+from app.penggilingan.inventory.packaging import InventoryError, find_or_create_sku, get_standard
 
 _BERAS_KATEGORI = {"beras_putih", "beras_b"}
 
@@ -134,7 +116,7 @@ async def saldo_packing(db, proc, kategori, grade, std_id):
     # Beras yang menjadi bahan silo sudah keluar dari saldo curah. Kunci
     # proses (_proc_by_kode) juga dipakai pemindahan FIFO dan catat hasil,
     # sehingga dua operator tidak dapat memakai saldo yang sama.
-    from app.services.stok import adalah_grade_beras, BERAS_JENIS, _dipindah_silo_proc
+    from app.services.stok import adalah_grade_beras, _dipindah_silo_proc
     dipindah = (await _dipindah_silo_proc(db, [proc.id])).get(
         (proc.id, jenis_out), 0.0) if adalah_grade_beras(jenis_out) else 0.0
     tersedia = float(keluar) - sudah - dipindah
@@ -276,7 +258,7 @@ async def catat_curah(
     """
     from app.services.barang_keluar import _kunci_saldo_keluar
     from app.services.jasa import pemilik_hasil_proses
-    from app.services.stok import adalah_grade_beras, BERAS_JENIS, beras_curah, kategori_dan_mutu
+    from app.services.stok import adalah_grade_beras, beras_curah, kategori_dan_mutu
 
     if not kode_pol or not adalah_grade_beras(jenis):
         raise InventoryError("Pilih lot dan mutu beras hasil sosoh yang dijadikan curah.")
@@ -902,17 +884,6 @@ async def pindah_kepemilikan_bekatul_curah(
     return float(await initial(db,user=user,kind='curah',identity={'jenis':'bekatul'},owners=list(jasa_id) if isinstance(jasa_id,(list,tuple,set)) else [jasa_id],amount=berat_kg,commit=commit))
 
 
-# ─────────────────────────── HPP beras per proses ───────────────────────────
-class HppBeras:
-    hpp_per_kg: float | None
-    biaya_pk: float
-    biaya_kemasan: float
-    biaya_penyosohan: float
-    nilai_byproduct: float
-    total_beras_kg: float
-    lengkap: bool
-
-
 # `biaya_penyosohan_proses` dan `hitung_hpp_beras` DIBUANG 28 September 2026.
 #
 # Keduanya mati dengan sendirinya begitu harga pergi: HPP beras butuh HPP PK
@@ -962,8 +933,3 @@ async def laporan_stok_barang_jadi(db: AsyncSession) -> str:
 
 # `laporan_hpp_beras` DIBUANG 28 September 2026 — lihat catatan di atas.
 
-
-async def _pelanggan_pemilik(db, jasa_ids):
-    from app.models import Jasa
-    ids = jasa_ids if isinstance(jasa_ids, (list, tuple, set)) else [jasa_ids]
-    return set((await db.scalars(select(Jasa.pelanggan_id).where(Jasa.id.in_(ids)))).all())

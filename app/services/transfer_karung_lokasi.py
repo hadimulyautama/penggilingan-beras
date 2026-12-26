@@ -5,7 +5,7 @@ hanya menambah delta lokasi; jumlah seluruh gudang tidak berubah.
 """
 from decimal import Decimal
 from sqlalchemy import select
-from app.models import PackagingPurchase, TransferBarang, TransferBarangItem, Warehouse
+from app.models import PackagingPurchase, TransferBarang, TransferBarangItem
 from app.services.cakupan_fasilitas import lokasi_banyak
 from app.services.transfer_katalog_baca import once
 D=lambda x:Decimal(str(x or 0))

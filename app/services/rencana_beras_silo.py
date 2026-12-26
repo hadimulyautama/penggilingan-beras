@@ -15,7 +15,6 @@ from app.penggilingan.gudang2 import service as g2
 
 
 def urai(jenis, sumber):
-    from app.services.stok import BERAS_JENIS
     grade, _, scope = str(jenis or '').strip().lower().partition('|')
     asal, _, owner = str(sumber or '').strip().partition('|')
     if not adalah_grade_beras(grade) or scope not in {'pabrik', 'jasa'}:

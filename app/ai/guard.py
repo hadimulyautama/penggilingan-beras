@@ -64,28 +64,6 @@ async def _konfig(kunci: str, default: str | None = None) -> str | None:
         return default  # fail-open: jangan blokir hanya karena konfig tak terbaca
 
 
-async def set_konfig(kunci: str, nilai: str) -> None:
-    """Setel/ubah satu konfig runtime (upsert). Mis. kill-switch & spend-cap."""
-    async with SessionLocal() as s:
-        row = (
-            await s.execute(select(KantorConfig).where(KantorConfig.kunci == kunci))
-        ).scalar_one_or_none()
-        if row is None:
-            s.add(KantorConfig(kunci=kunci, nilai=nilai))
-        else:
-            row.nilai = nilai
-        await s.commit()
-
-
-async def status_biaya() -> dict:
-    """Ringkasan untuk pemantauan: kill-switch, cap, spend bulan berjalan."""
-    return {
-        "kill_switch": (await _konfig("kill_switch", "off")),
-        "spend_cap_usd_bulan": (await _konfig("spend_cap_usd_bulan", "0")),
-        "spend_bulan_ini_usd": round(await _spend_bulan_ini(), 4),
-    }
-
-
 async def _spend_bulan_ini() -> float:
     try:
         awal = datetime.now(timezone.utc).replace(

@@ -8,7 +8,10 @@ import copy,hmac
 from datetime import datetime,date
 from decimal import Decimal
 from sqlalchemy import select,func,Numeric,DateTime,Date
-from app.models import PermintaanTransferBarang as Permintaan,TransferBarang as Transfer,TransferBarangItem as Item,Peristiwa,Warehouse
+from app.models import (
+    PermintaanTransferBarang as Permintaan, TransferBarang as Transfer,
+    TransferBarangItem as Item, Peristiwa,
+)
 from app.services import transfer_barang as s,transfer_barang_sumber as stok
 from app.services.kepemilikan import raw,fingerprint,sign
 from app.services.peristiwa import catat

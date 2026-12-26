@@ -13,12 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import now_local
-from app.models import (
-    InternalTransfer,
-    MillingProcess,
-    MillingProcessVerification,
-    MillingProgressLog,
-)
+from app.models import InternalTransfer, MillingProcess
 from app.models.peristiwa import PK_DIPINDAH_G1G2
 from app.services import peristiwa as buku
 from app.services.activity_log import log_activity
@@ -195,7 +190,6 @@ async def create_internal_transfer(
     if proc is None:
         raise TransferError(f"Proses {kode_proses} tidak ditemukan.")
     owner=proc.jasa_id if pemilik_id is ... else pemilik_id
-    from app.models import Warehouse
     from app.services.cakupan_fasilitas import lokasi
     from app.penggilingan.gudang2.service import _g2_warehouse_id
     asal_warehouse_id=await db.scalar(select(lokasi(MillingProcess)).where(MillingProcess.id==proc.id))

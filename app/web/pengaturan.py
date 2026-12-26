@@ -25,7 +25,7 @@ from app.web.layar import view_untuk
 from hmu_identitas import peran as _P
 from app.web.security import (ada_superadmin, butuh_admin, butuh_akun,
                                butuh_super)
-from app.web.tampilan import redirect, render, render_laci
+from app.web.tampilan import redirect, render_laci
 from app.web import versi as _versi
 from app.web.pengaturan_navigasi import HALAMAN, tujuan_form
 from hmu_core import User
@@ -510,9 +510,9 @@ async def _halaman_alat(request, akun, *, isian_alat=None, kesalahan=""):
     async with SessionLocal() as master_db:
         await master_samping(master_db, termasuk_nonaktif=True)
     from app.penggilingan.silo_policy import daftar_diizinkan, label_komoditas
-    from app.penggilingan.gudang1.services.drying import dryers_g1,dryers_untuk
-    from app.penggilingan.gudang1.services.silo import _silo_content_kg, silos_g1
-    from app.penggilingan.gudang2.service import _g2_warehouse_id, hitung_stok_silo
+    from app.penggilingan.gudang1.services.drying import dryers_untuk
+    from app.penggilingan.gudang1.services.silo import _silo_content_kg
+    from app.penggilingan.gudang2.service import hitung_stok_silo
 
     async with SessionLocal() as db:
         # Bentuk kamus, bukan tuple `(silo, kg)`: `alat.html` satu berkas di
@@ -617,7 +617,6 @@ async def tambah_dryer(
     truk atau menerima muatan yang tak kering merata — keduanya diam-diam.
     """
     from app.models import Dryer
-    from app.penggilingan.gudang1.services.drying import dryers_g1,dryers_untuk
     from app.penggilingan.gudang1.services.silo import _g1_warehouse_id
     from app.services.setelan import target_kadar_air
 
@@ -667,7 +666,6 @@ async def edit_dryer(
     akun: ProduksiAkun = Depends(butuh_super),
 ):
     from app.models import Dryer
-    from app.penggilingan.gudang1.services.drying import dryers_g1,dryers_untuk
 
     nama = " ".join(nama.split())
     try:
@@ -833,7 +831,7 @@ async def hapus_silo(
 
     from app.models import Silo
     from app.penggilingan.gudang1.services.silo import _g1_warehouse_id, _silo_content_kg
-    from app.penggilingan.gudang2.service import _g2_warehouse_id, hitung_stok_silo
+    from app.penggilingan.gudang2.service import hitung_stok_silo
     from app.penggilingan.gudang2.models import PolishingProcess, PolishingSiloUsage
     from app.penggilingan.gudang1.services.silo import giling_berjalan_untuk_silo
 

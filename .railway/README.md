@@ -14,7 +14,7 @@
 >
 > JANGAN menghapus `railway.json` sebelum `railway config apply` sungguh
 > dijalankan dan terbukti. Tanpa `builder: DOCKERFILE` dari sana, build
-> berpindah ke Railpack, `docker/entrypoint.sh` tak dijalankan, dan
+> berpindah ke Railpack, `deploy/entrypoint.sh` tak dijalankan, dan
 > `alembic upgrade head` berhenti diam-diam — deploy tampak berhasil dengan
 > skema yang tertinggal.
 >

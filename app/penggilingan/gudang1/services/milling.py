@@ -36,10 +36,9 @@ from app.models import (
 )
 from app.services.activity_log import log_activity
 from app.services.mutu_pk import KOMPONEN_KUALITATIF, LABEL_KUALITATIF, wajib_kualitatif
-from app.services.codegen import next_drying_lot_code, next_milling_code
+from app.services.codegen import next_milling_code
 from app.services.jasa import JasaError, kunci_silo, nama_pemilik, pastikan_satu_pemilik
-from app.penggilingan.gudang1.services.bobot import (
-    NOL, PASTI, TAK_DIKETAHUI, Bobot, dari_batch, dari_batches)
+from app.penggilingan.gudang1.services.bobot import PASTI, TAK_DIKETAHUI, Bobot, dari_batch
 from app.penggilingan.gudang1.services.bobot import jumlah as jumlah_bobot
 from app.penggilingan.gudang1.services.silo import (
     _silo_active_rows, get_g1_silo, giling_berjalan_untuk_silo)
@@ -54,19 +53,6 @@ async def get_process_by_kode(db: AsyncSession, kode: str, user=None) -> Milling
     return (
         await db.execute(select(MillingProcess).where(batas(user,MillingProcess),MillingProcess.kode_proses == kode))
     ).scalars().first()
-
-
-async def sole_active_milling_kode(db: AsyncSession) -> str | None:
-    """Kode proses bila TEPAT ADA SATU milling yang sedang 'proses'; else None.
-
-    Memungkinkan 'giling selesai' / 'progress 5 ton' tanpa menyebut kode.
-    """
-    rows = (
-        await db.execute(
-            select(MillingProcess.kode_proses).where(MillingProcess.status == "proses")
-        )
-    ).scalars().all()
-    return rows[0] if len(rows) == 1 else None
 
 
 async def _storage_bobot(db: AsyncSession, st: SiloStorage, *, sebelum_sumber: int | None = None) -> Bobot:
@@ -87,13 +73,6 @@ async def _storage_bobot(db: AsyncSession, st: SiloStorage, *, sebelum_sumber: i
     """
     from app.penggilingan.gudang1.services.silo import _row_bobot
     return await _row_bobot(db, st, sebelum_sumber=sebelum_sumber)
-
-
-async def _storage_kg(db: AsyncSession, st: SiloStorage) -> float:
-    """Angka yang DIKETAHUI saja — untuk penjumlah lama. Yang butuh kepastian
-    memakai `_storage_bobot`; "belum diketahui" di sini terbaca 0, dan itulah
-    sebabnya ia tak boleh dipakai sebagai pagar (QA P6)."""
-    return (await _storage_bobot(db, st)).angka()
 
 
 async def _active_storage(db: AsyncSession, silo_id: int) -> SiloStorage | None:
@@ -1563,57 +1542,6 @@ async def laporan_milling(db: AsyncSession, kode_proses: str | None = None) -> s
         lines.append(
             f"• {proc.kode_proses}: PK{jlbl} {_kg(prog) if prog is not None else '0 kg'} — {jam:.1f} jam"
         )
-    return "\n".join(lines)
-
-
-async def stok_pk_gudang1(db: AsyncSession) -> str:
-    """Stok PK siap kirim di Gudang 1 = hasil produksi tiap proses − yang sudah dikirim."""
-    procs = (
-        await db.execute(
-            select(MillingProcess).order_by(MillingProcess.kode_proses)
-        )
-    ).scalars().all()
-    items: list[tuple[str, str | None, PkBreakdown]] = []
-    # PK JASA dipisah, bukan disembunyikan dan bukan dijumlah bersama. Barangnya
-    # memang berdiri di lantai Gudang 1 — menyembunyikannya membuat laporan
-    # berselisih dengan apa yang dilihat orang di gudang — tetapi ia bukan "siap
-    # kirim": yang berhak mengambilnya pemiliknya.
-    jasa_items: list[tuple[str, str, PkBreakdown]] = []
-    for proc in procs:
-        bd = await _pk_breakdown(db, proc.id)
-        if bd.tersedia <= 0:
-            continue
-        if proc.jasa_id is not None:
-            jasa_items.append((proc.kode_proses,
-                               await nama_pemilik(db, proc.jasa_id) or "jasa", bd))
-        else:
-            items.append((proc.kode_proses, await pk_jenis(db, proc), bd))
-    if not items and not jasa_items:
-        return "📦 Stok PK Gudang 1 kosong."
-    if not items:
-        return "\n".join(
-            ["📦 Stok PK Gudang 1 kosong (milik pabrik).",
-             "",
-             "🤝 PK JASA di Gudang 1 — menunggu diambil pemiliknya:"]
-            + [f"• {pemilik}: {_kg(bd.tersedia)} dari {kode}"
-               for kode, pemilik, bd in jasa_items])
-    total = sum(bd.tersedia for _, _, bd in items)
-    sub: dict[str, float] = {}
-    for _, jenis, bd in items:
-        sub[jenis or "?"] = sub.get(jenis or "?", 0.0) + bd.tersedia
-    ringkas = " · ".join(f"{j} {_kg(v)}" for j, v in sorted(sub.items()))
-    lines = [f"📦 Stok PK siap kirim Gudang 1: {_kg(total)}  ({ringkas})"]
-    for kode, jenis, bd in items:
-        detail = f"• {jenis or '-'} dari {kode}: {_kg(bd.tersedia)}"
-        if bd.transferred > 0:
-            detail += f" (dari {_kg(bd.produced)}, terkirim {_kg(bd.transferred)})"
-        lines.append(detail)
-    if jasa_items:
-        lines.append("")
-        lines.append("🤝 PK JASA di Gudang 1 — menunggu diambil pemiliknya "
-                     "(di luar jumlah di atas):")
-        for kode, pemilik, bd in jasa_items:
-            lines.append(f"• {pemilik}: {_kg(bd.tersedia)} dari {kode}")
     return "\n".join(lines)
 
 

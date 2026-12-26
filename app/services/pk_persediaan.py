@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import select, func
+from sqlalchemy import select
 
 from app.domain.gudang import Gudang, StokPK, PersediaanError
 from app.performa import baca_sekali

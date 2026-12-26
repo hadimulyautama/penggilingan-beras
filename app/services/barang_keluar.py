@@ -456,8 +456,7 @@ async def tersedia(db: AsyncSession, b: BarisPerintah,
         from app.penggilingan.gudang2.service import (hitung_stok_silo,
                                                        hitung_stok_tumpukan,
                                                        label_tujuan)
-        from app.services.jasa import (nama_pemilik, pemilik_silo_g2,
-                                       pemilik_tumpukan_g2)
+        from app.services.jasa import nama_pemilik, pemilik_silo_g2
 
         nama_tempat = await label_tujuan(db, None, b.silo_id)
         pemilik_ids = (await pemilik_silo_g2(db, b.silo_id) if b.silo_id is not None
@@ -1980,7 +1979,6 @@ async def verifikasi(db: AsyncSession, *, user, rec_id: int,
         berat_tiket, kode_tiket = await _tiket_keluar(db, timbangan_transaksi_id)
         if otomatis:
             from sqlalchemy import text
-            from decimal import Decimal
             tiket = (await db.execute(text("SELECT berat_barang_kg,timbang2_kg,total_tara_kg FROM timbangan_transaksi WHERE id=:id FOR UPDATE"),
                                       {"id": timbangan_transaksi_id})).mappings().one()
             berat_tiket=periksa_angka_otomatis(tiket,total)

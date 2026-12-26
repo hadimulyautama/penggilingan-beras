@@ -1,18 +1,13 @@
 """Perakitan data dan PDF laporan satu penyosohan yang sudah ditutup."""
 from __future__ import annotations
-from app.web.qc_warna import NilaiQC, GabunganQC, paragraf, warnai_tabel
 
 from datetime import datetime
-from html import escape
-from io import BytesIO
-from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.config import settings
 from app.database import SessionLocal
-from app.web.pdf_proses import angka, persen, teks_angka, laju_kadar_air, bagian_jeda, bagian_silo, durasi as durasi_teks
+from app.web.pdf_proses import laju_kadar_air
 
 
 def _angka(value) -> float:
@@ -28,8 +23,6 @@ async def ambil_data(process_id: int) -> dict:
         PkTumpukanToSilo, PolishingProcess, PolishingSiloUsage,
         PurchaseBatch, PurchaseBatchQcSample, Silo, Supplier, User,
     )
-    from app.penggilingan.gudang2.models import PolishingOutputLog
-    from app.penggilingan.inventory.models import ByproductStock
     from app.services.jasa import nama_pemilik_banyak
     from app.services.stok import output_sosoh_banyak
     from app.penggilingan.gudang2.polishing import neraca_sosoh

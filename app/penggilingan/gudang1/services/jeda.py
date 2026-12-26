@@ -20,7 +20,7 @@ Dua hal yang dijaga di sini:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, asdict
 import hashlib
 import json
 from datetime import datetime
