@@ -614,6 +614,8 @@ async def health(response: Response = None) -> dict:
         from app.services.salinan.layanan import ringkasan_kesehatan
         try:response.headers['X-PadiFlow-Salinan']=await ringkasan_kesehatan()
         except Exception:response.headers['X-PadiFlow-Salinan']='tak-terbaca'
+        from app.services.kontak_console import ringkasan as ringkasan_kontak
+        response.headers['X-PadiFlow-Kontak']=await ringkasan_kontak()
     from app.services.console_kesehatan import lokal
     return dict(await lokal(), model=settings.claude_model)
 

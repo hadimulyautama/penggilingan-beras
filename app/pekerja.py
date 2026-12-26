@@ -24,3 +24,8 @@ async def kledo_status():
 async def kledo_mulai():
     from app.services.kledo_sinkron import mulai
     return {'dimulai':mulai()}
+
+@app.get('/kontak/status')
+async def kontak_status():
+    from app.services.kontak_console import status
+    return {'status':status()}

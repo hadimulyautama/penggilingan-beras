@@ -86,14 +86,14 @@ def aktif() -> bool:
                 and len(settings.console_masuk_secret.get_secret_value()) >= 32)
 
 
-def _klien() -> httpx.AsyncClient:
+def klien() -> httpx.AsyncClient:
     """Satu tempat membuat klien, supaya uji bisa menggantinya."""
     return httpx.AsyncClient(base_url=_alamat(), timeout=3.0, follow_redirects=False, trust_env=False)
 
 
 async def _minta(jalur: str, isi: dict) -> httpx.Response:
     try:
-        async with _klien() as c:
+        async with klien() as c:
             return await c.post(f"/api/console/v2/apps/padiflow/login/{jalur}", json=isi, headers={
                 "Authorization": "Bearer " + settings.console_masuk_secret.get_secret_value()})
     except httpx.HTTPError as e:

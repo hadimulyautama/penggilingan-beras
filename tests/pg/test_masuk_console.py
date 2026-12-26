@@ -93,7 +93,7 @@ def console(monkeypatch):
     monkeypatch.setattr(settings, "console_masuk_url", "https://console.uji")
     monkeypatch.setattr(settings, "console_masuk_secret", SecretStr(KUNCI))
     tiruan = Console()
-    monkeypatch.setattr(mc, "_klien", lambda: httpx.AsyncClient(
+    monkeypatch.setattr(mc, "klien", lambda: httpx.AsyncClient(
         transport=httpx.MockTransport(tiruan), base_url="https://console.uji"))
     mc.bersihkan()
     yield tiruan
