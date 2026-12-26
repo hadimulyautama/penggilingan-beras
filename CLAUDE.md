@@ -1307,10 +1307,10 @@ sintaks, lalu buktikan penjaganya benar-benar gagal pada kasus lama.
 
 | Layanan | Cara |
 |---|---|
-| `penggilingan-beras` (produksi) | `git push origin main` — terbit sendiri |
-| ~~`pos-produksi-uji` (staging)~~ | **SUDAH TIDAK ADA** (24 Sep 2026). Cabang `origin/uji` masih ada, tetapi tak ada layanan yang menontonnya — `push main:uji` tidak menerbitkan apa pun. Proyek `penggilingan-beras` kini berisi: `penggilingan-beras`, `timbangan`, `kantor`, dan dua Postgres. |
+| `padiflow` (repo ini, dulu `penggilingan-beras`) | `git push origin main` — terbit sendiri |
+| ~~`pos-produksi-uji` (staging)~~ | **SUDAH TIDAK ADA** (24 Sep 2026). Cabang `origin/uji` masih ada, tetapi tak ada layanan yang menontonnya — `push main:uji` tidak menerbitkan apa pun. Layanannya sejak 26 Desember 2026: `padiflow`, `teraflow`, `kantor`, dan Postgres masing-masing. |
 | `kantor` | **`railway up --service kantor`** dari repo `kantor/` — TIDAK tertaut GitHub |
-| `timbangan` | repo `timbangan/` |
+| `teraflow` (dulu `timbangan`) | repo `timbangan/` |
 
 **App Gudang 2 dan app Meja DIHAPUS 24 September 2026** (keputusan pemilik:
 tidak dipakai lagi — operator Gudang 2 maupun staf administrasi memakai Pos

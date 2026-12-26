@@ -1,5 +1,12 @@
 # Railway configuration
 
+> ⛔ **JANGAN `railway config apply` (per 26 Desember 2026).** Berkas ini
+> tertinggal dari keadaan sebenarnya: layanannya kini bernama `padiflow` dan
+> `teraflow`, `Postgres-TeraFlow` belum tercatat, dan daftar variabelnya belum
+> lengkap. Di berkas ini "tidak disebut" berarti "hapus". Tarik ulang dulu
+> dengan `railway config pull` (tanpa `--include-variables`), lalu periksa
+> `railway config plan`.
+
 > ⚠ **BERKAS INI BELUM DIPAKAI (per 25 September 2026).** Yang menyetel
 > produksi masih `railway.json` di akar repo. Buktinya: berkas ini sempat
 > mendeklarasikan layanan `pos-produksi-uji` yang sudah dihapus, dan sesudah
