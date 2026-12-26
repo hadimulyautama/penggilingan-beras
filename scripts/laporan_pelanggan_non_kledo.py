@@ -12,7 +12,7 @@ dihapus. Aman dijalankan langsung terhadap basis data produksi.
 Dijalankan DENGAN environment Railway produksi (`DATABASE_URL`-nya),
 supaya yang dihitung adalah basis data sungguhan, bukan salinan lokal:
 
-    railway run --service penggilingan-beras \\
+    railway run --service padiflow \\
         .venv/bin/python scripts/laporan_pelanggan_non_kledo.py
 
 Nilai `DATABASE_URL` tidak pernah dibaca atau dicetak oleh skrip ini — ia
