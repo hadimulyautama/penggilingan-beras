@@ -35,6 +35,8 @@ basis data; `presentation` hanya HTTP; aturan di `business`; SQL hanya di
 satu modul utuh, lalu versi lamanya dihapus pada rilis berikutnya, bukan dua
 penulis berdampingan.
 
+Urutan pemindahan modul ada di [peta-migrasi.md](peta-migrasi.md).
+
 ## Keadaan PadiFlow
 
 | Bagian | Sekarang | Yang tersisa |
@@ -43,7 +45,7 @@ penulis berdampingan.
 | `backend/` | Satu crate berlapis dengan enam program di `src/bin/` | `persistence/pembaca/` masih memuat endpoint dan kueri sekaligus; pisahkan saat diubah |
 | `frontend/` | Satu paket; satu titik masuk per layar di `src/app/`, isinya di `src/features/` | `routes/`, `components/`, `api/`, dan `styles/` lahir saat navigasi dan formulir pindah ke React |
 | `app/` (Python) | Sebagian besar transaksi | Pindah per modul |
-| `migrations/` | Alembic, di akar | Pindah ke `backend/migrations` bersama migrasi Rust |
+| `migrations/` | Alembic, di akar | Pindah ke `backend/migrations` sesudah Python terakhir hilang |
 
 `hmu_*` adalah paket bersama yang disalin dari repo lain dan tetap di akar.
 Sidik keluaran frontend (`frontend/dist.sha256`) diperiksa saat build, dan sidik
