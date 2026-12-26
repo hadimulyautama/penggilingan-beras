@@ -111,7 +111,7 @@ def buat_token(akun: ProduksiAkun, *, console: dict | None = None) -> str:
     dan token yang membawa versi lama berhenti berlaku saat itu juga. Temuan
     QA P-S-05.
 
-    `console` adalah klaim sesi yang lahir dari "Masuk dengan Console". Yang
+    `console` adalah klaim sesi yang sandinya diperiksa Console. Yang
     memperbarui token WAJIB meneruskannya (`klaim_console`): tanpa itu sesinya
     berubah jadi sesi biasa yang tak lagi putus saat Console mencabut akses.
     """

@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from app.database import SessionLocal, now_local
 from app.models import ProduksiAkun
 from app.web import gerbang_masuk as gerbang
+from app.services import masuk_akun, masuk_console
 from app.web.security import (
     COOKIE_PERANGKAT,
     NAMA_COOKIE,
@@ -54,13 +55,11 @@ def _bersihkan_nama(v: str | None) -> str:
     return nama if nama.replace("_", "").replace("-", "").isalnum() else ""
 
 
-KONSOL_BERAKHIR = "Akses Console Anda berakhir atau kata sandinya diganti. Masuk kembali untuk melanjutkan."
+KONSOL_BERAKHIR = "Akses Anda berakhir atau kata sandinya diganti. Masuk kembali untuk melanjutkan."
 
 
 def layar_masuk(request: Request, **konteks):
-    from app.services import masuk_console
-    nama = "masuk_padiflow.html" if masuk_console.aktif() else "masuk.html"
-    return render(request, nama, layar="masuk", **konteks)
+    return render(request, "masuk.html", layar="masuk", **konteks)
 
 
 @router.get("/masuk")
@@ -113,14 +112,15 @@ async def proses_masuk(
         )
 
     async with SessionLocal() as db:
-        # Kredensial diperiksa paket identitas: waktu jawab yang sama untuk
-        # nama yang tak ada (QA P-S-13), scrypt di threadpool (QA P-S-04),
-        # status akun DAN status orangnya di master (QA X-11). Pesan yang
-        # sama untuk nama tak dikenal maupun sandi salah.
+        # Console yang menjawab sandinya benar dan aksesnya berlaku; aturan
+        # peralihannya di `masuk_akun`. Waktu jawab yang sama untuk nama yang
+        # tak ada (QA P-S-13), status akun DAN orangnya di master (QA X-11),
+        # pesan yang sama untuk nama tak dikenal maupun sandi salah.
         try:
-            akun = await identitas.periksa_kredensial(db, uname, sandi)
+            hasil = await masuk_akun.masuk(db, uname, sandi)
+            akun = hasil.akun
         except identitas.Tolak as e:
-            catat_login(request,'kredensial' if e.kode==401 else 'nonaktif')
+            catat_login(request,{401:'kredensial',429:'ditahan'}.get(e.kode,'nonaktif'))
             gerbang.catat_gagal(uname, ip)
             return gagal(e.pesan)
         # Pintu per aplikasi (keputusan pemilik 13 Sep 2026). Pos Produksi
@@ -142,7 +142,9 @@ async def proses_masuk(
         await db.refresh(akun)
 
     balasan = redirect("/ganti-sandi" if wajib_ganti else (tujuan or "/"))
-    pasang_sesi(balasan, request, akun)
+    if hasil.akses is not None:
+        masuk_console.catat_berlaku(hasil.akses)
+    pasang_sesi(balasan, request, akun, console=masuk_console.klaim(hasil.akses) if hasil.akses else None)
     balasan.set_cookie(
         COOKIE_PERANGKAT,
         tulis_nama_perangkat(request.cookies.get(COOKIE_PERANGKAT), uname),
@@ -153,7 +155,7 @@ async def proses_masuk(
 
 
 async def tolak_pintu(db, akun: ProduksiAkun) -> str | None:
-    """Alasan akun ini tak boleh masuk PadiFlow, atau None. Dipakai kedua jalan masuk."""
+    """Alasan akun ini tak boleh masuk PadiFlow, atau None."""
     from hmu_identitas.produk import hak_lokal, PADIFLOW, ProdukDitolak
     try:
         hak = await hak_lokal(db, produk=PADIFLOW, user_id=akun.user_id, peran_lama=akun.peran)
@@ -253,12 +255,13 @@ async def proses_ganti_sandi(
             # Sandi yang diganti memutus sesi LAMA di semua perangkat (versi
             # naik di paket). Tanpa ini, sandi yang sudah dicuri tetap
             # berguna sesudah diganti — yang justru alasan orang menggantinya.
-            await identitas.ganti_sandi(db, akun, sandi_lama=sandi_lama,
-                                        sandi_baru=sandi_baru, wajib_lama=not wajib)
+            akses = await masuk_akun.ganti_sandi(db, akun, lama=sandi_lama, baru=sandi_baru)
         except identitas.Tolak as e:
             return gagal(e.pesan)
         akun_baru = await db.get(ProduksiAkun, akun.id)
-        token_baru = buat_token(akun_baru, console=klaim_console(request))
+        if akses is not None:
+            masuk_console.catat_berlaku(akses)
+        token_baru = buat_token(akun_baru, console=masuk_console.klaim(akses) if akses else klaim_console(request))
         umur = umur_sesi_detik(akun_baru)
 
     # Selesai berarti selesai: kembali ke beranda dengan kabar baiknya, bukan
